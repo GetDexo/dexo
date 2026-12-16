@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,9 @@ type fixture struct {
 
 func startFixture(t *testing.T) fixture {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("test fixture requires a Unix SSH agent socket")
+	}
 	_, userKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
