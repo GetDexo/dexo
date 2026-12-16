@@ -105,7 +105,8 @@ changes.
 
 ```sh
 python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
-python3 scripts/package_extensions.py --output dist/extensions
+python3 scripts/package_extensions.py --version v0.2.12 --output dist/extensions
+python3 scripts/validate_store_upload.py --version v0.2.12 --output dist/extensions
 ```
 
 The build writes deterministic unsigned `dexo-chrome.zip`, `dexo-edge.zip`,
@@ -114,6 +115,13 @@ source is packaged under two names; each store applies its own signing. The scri
 malformed icon assets and symlinks. Re-run
 `python3 scripts/generate_extension_icons.py` only when changing the mark,
 then review and commit the resulting assets.
+
+Run the preflight against the **exact archives to upload** using their release
+tag. It checks their manifest versions, permission disclosures, referenced
+files, CRCs and SHA-256 file, Chrome/Edge parity, and the committed listing
+PNG dimensions and integrity. It runs automatically before the draft release
+is created. A passing preflight does not replace the publisher dashboard's
+privacy questionnaire, policy review, or human screenshot review.
 
 On a Git tag release, the release workflow packages the same unsigned archives
 with `--version "$GITHUB_REF_NAME"` and attaches them to the draft alongside the
