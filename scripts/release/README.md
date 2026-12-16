@@ -12,6 +12,9 @@ For one target during development:
 
 ```sh
 go run ./scripts/release -version v0.1.0 -targets darwin/arm64 -out /tmp/dexo-release-check
+go run ./scripts/release/verify -version v0.1.0 -targets darwin/arm64 -dir /tmp/dexo-release-check
 ```
 
-Pushing a `v*` tag triggers `.github/workflows/release.yml`. It runs the tests, builds all six archives, and creates a **draft** GitHub release for human review. The workflow does not sign binaries or publish the release.
+Run `go run ./scripts/release/verify -version v0.1.0 -dir dist` after a full build. It checks every archive against `SHA256SUMS`, rejects missing or unexpected output files, inspects archive paths and required binaries, documentation, and extension files, and runs `dxo version` from the archive for the machine's own operating system and architecture. Cross-platform archives are inspected but cannot be executed on the build host. The verifier requires the output directory to contain only the archives and `SHA256SUMS`.
+
+Pushing a `v*` tag triggers `.github/workflows/release.yml`. It runs the tests, builds and verifies all six archives, then creates a **draft** GitHub release for human review. The workflow does not sign binaries or publish the release.
