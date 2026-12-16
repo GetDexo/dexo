@@ -113,7 +113,7 @@ jobs:
           node --check safari/Extension/Resources/theme.js
           node --test internal/ui/batch.test.cjs internal/ui/mirrors.test.cjs internal/ui/auth.test.cjs internal/ui/torrent.test.cjs internal/ui/bootstrap.test.cjs internal/ui/theme.test.cjs extensions/test_handoff.cjs extensions/test_popup_focus.cjs extensions/test_theme.cjs safari/tests/*.test.cjs site/assets/site.test.cjs site/assets/download.test.cjs
           python3 scripts/sync_privacy_page.py --check
-          python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
+          python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Verify Firefox native handoff against isolated service
         if: matrix.os == 'ubuntu-latest'
         run: node extensions/firefox_integration_smoke.cjs

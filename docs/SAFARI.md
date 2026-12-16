@@ -20,6 +20,18 @@ For an unsigned build that does not use your Xcode DerivedData directory, run `D
 
 For a versioned, unsigned **developer package**, run `scripts/package_safari_dev.sh v0.2.9` from the repository root (or pass an output directory as its second argument). The script makes a universal Release Xcode archive with one installable app and its embedded extension, aligns the bundled Web Extension manifest version, checks the containing app's and extension's bundle IDs, versions, executable files, and web resources, then writes `dist/safari/dexo-safari-v0.2.9-unsigned-dev.zip` with a SHA-256 digest. Extract the ZIP and copy `DexoSafari.app` into `~/Applications` for a local development attempt. In Safari 17 or later, enable **Allow unsigned extensions** in Safari Settings → Developer, then enable Dexo under Settings → Extensions. [Apple notes](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension) that the unsigned-extension permission resets when Safari quits. An archive check does not prove that the sandboxed App Group bridge works without a developer identity; verify token selection, native messaging, and a completed queue job in Safari before treating this as usable. Do not publish this unsigned ZIP as an end-user release.
 
+## Check a signed archive
+
+Once an Apple Developer team has registered both bundle IDs and the `group.net.getdexo.safari` App Group, enable signing and create a Release archive in Xcode. Point the verifier at the app inside that archive, passing the expected release version and your public ten-character Team ID:
+
+```sh
+python3 scripts/verify_safari_signed.py \
+  /path/to/DexoSafari.xcarchive/Products/Applications/DexoSafari.app \
+  --version v0.2.12 --team-id ABCDE12345
+```
+
+The verifier reads the **built artifact**, not the source entitlement files. It checks both bundle IDs and matching versions, universal arm64/x86_64 executables, the Safari extension point, both cryptographic signatures and signing team IDs, the signed sandbox/network/App Group entitlements, the app's user-selected-file entitlement, and the absence of a development debug entitlement. It does not sign anything, request a signing identity, or read a private key. Change `--app-id`, `--extension-id`, and `--group` if your registered identifiers differ from the project defaults, and update the Xcode project and Safari app's extension identifier consistently. A passing result checks artifact integrity and configuration only; it does not prove App Store acceptance, notarization, Safari runtime handoff, or that the app is ready for general distribution. Submit through App Store Connect or sign and notarize a Developer ID build only after those separate checks.
+
 For source-level checks without full Xcode, run `node --test safari/tests/*.test.cjs`, `node --check safari/Extension/Resources/background.js`, `node --check safari/Extension/Resources/popup.js`, and the Swift protocol checks below. Set `CLANG_MODULE_CACHE_PATH` and `SWIFT_MODULE_CACHE_PATH` to writable directories if your shell cannot write the default compiler caches.
 
 ```sh
