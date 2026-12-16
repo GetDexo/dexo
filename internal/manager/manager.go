@@ -1,0 +1,276 @@
+package manager
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/GetDexo/dexo/internal/transfer"
+)
+
+type State string
+
+const (
+	Queued    State = "queued"
+	Running   State = "running"
+	Paused    State = "paused"
+	Completed State = "completed"
+	Failed    State = "failed"
+	Canceled  State = "canceled"
+)
+
+type Job struct {
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	Output    string    `json:"output"`
+	Parts     int       `json:"parts"`
+	State     State     `json:"state"`
+	Error     string    `json:"error,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type Manager struct {
+	mu     sync.Mutex
+	path   string
+	jobs   map[string]*Job
+	cancel map[string]context.CancelFunc
+	wake   chan struct{}
+	client *http.Client
+}
+
+func Open(dir string) (*Manager, error) {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1)}
+	data, err := os.ReadFile(m.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return m, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var jobs []*Job
+	if err := json.Unmarshal(data, &jobs); err != nil {
+		return nil, fmt.Errorf("read jobs: %w", err)
+	}
+	for _, j := range jobs {
+		if j.State == Running {
+			j.State = Queued
+			j.Error = ""
+		}
+		m.jobs[j.ID] = j
+	}
+	return m, m.saveLocked()
+}
+
+func (m *Manager) saveLocked() error {
+	jobs := make([]*Job, 0, len(m.jobs))
+	for _, j := range m.jobs {
+		jobs = append(jobs, j)
+	}
+	data, err := json.MarshalIndent(jobs, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(m.path), ".jobs-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), m.path)
+}
+
+func (m *Manager) signal() {
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) Add(rawURL, output string, parts int) (Job, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL")
+	}
+	if parts < 1 || parts > 32 {
+		return Job{}, errors.New("parts must be between 1 and 32")
+	}
+	if output == "" {
+		return Job{}, errors.New("output is required")
+	}
+	output, err = filepath.Abs(output)
+	if err != nil {
+		return Job{}, err
+	}
+	if info, err := os.Stat(filepath.Dir(output)); err != nil || !info.IsDir() {
+		return Job{}, errors.New("output directory does not exist")
+	}
+	if _, err := os.Stat(output); err == nil {
+		return Job{}, errors.New("output already exists")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return Job{}, err
+	}
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return Job{}, err
+	}
+	now := time.Now().UTC()
+	j := Job{ID: hex.EncodeToString(b[:]), URL: rawURL, Output: output, Parts: parts, State: Queued, CreatedAt: now, UpdatedAt: now}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.jobs[j.ID] = &j
+	if err := m.saveLocked(); err != nil {
+		delete(m.jobs, j.ID)
+		return Job{}, err
+	}
+	m.signal()
+	return j, nil
+}
+
+func (m *Manager) List(all bool) []Job {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result := make([]Job, 0, len(m.jobs))
+	for _, j := range m.jobs {
+		if all || j.State == Queued || j.State == Running || j.State == Paused {
+			result = append(result, *j)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].CreatedAt.Before(result[j].CreatedAt) })
+	return result
+}
+
+func (m *Manager) Get(id string) (Job, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j := m.jobs[id]
+	if j == nil {
+		return Job{}, os.ErrNotExist
+	}
+	return *j, nil
+}
+
+func (m *Manager) Action(id, action string) (Job, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j := m.jobs[id]
+	if j == nil {
+		return Job{}, os.ErrNotExist
+	}
+	old := *j
+	switch action {
+	case "pause":
+		if j.State != Queued && j.State != Running {
+			return Job{}, fmt.Errorf("cannot pause %s job", j.State)
+		}
+		j.State = Paused
+	case "resume":
+		if j.State != Paused && j.State != Failed {
+			return Job{}, fmt.Errorf("cannot resume %s job", j.State)
+		}
+		j.State = Queued
+		j.Error = ""
+	case "cancel":
+		if j.State != Queued && j.State != Running && j.State != Paused {
+			return Job{}, fmt.Errorf("cannot cancel %s job", j.State)
+		}
+		j.State = Canceled
+	default:
+		return Job{}, errors.New("unknown action")
+	}
+	j.UpdatedAt = time.Now().UTC()
+	if err := m.saveLocked(); err != nil {
+		*j = old
+		return Job{}, err
+	}
+	if stop := m.cancel[id]; stop != nil && (action == "pause" || action == "cancel") {
+		stop()
+	}
+	if action == "resume" {
+		m.signal()
+	}
+	return *j, nil
+}
+
+func (m *Manager) Run(ctx context.Context) {
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		m.mu.Lock()
+		var next *Job
+		for _, j := range m.jobs {
+			if j.State == Queued && (next == nil || j.CreatedAt.Before(next.CreatedAt)) {
+				next = j
+			}
+		}
+		if next == nil {
+			m.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return
+			case <-m.wake:
+				continue
+			}
+		}
+		id := next.ID
+		next.State = Running
+		next.UpdatedAt = time.Now().UTC()
+		if err := m.saveLocked(); err != nil {
+			next.State = Failed
+			next.Error = err.Error()
+			m.mu.Unlock()
+			return
+		}
+		job := *next
+		jobCtx, stop := context.WithCancel(ctx)
+		m.cancel[id] = stop
+		m.mu.Unlock()
+
+		err := transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client})
+		stop()
+		m.mu.Lock()
+		delete(m.cancel, id)
+		current := m.jobs[id]
+		if current.State == Running {
+			if ctx.Err() != nil {
+				current.State = Queued
+			} else if err == nil {
+				current.State = Completed
+			} else {
+				current.State = Failed
+				current.Error = err.Error()
+			}
+			current.UpdatedAt = time.Now().UTC()
+			_ = m.saveLocked()
+		}
+		m.mu.Unlock()
+	}
+}
