@@ -1,0 +1,26 @@
+name: Hostile HTTP transfer matrix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hostile-server:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Repeat hostile, changing, and range-free server cases
+        run: >-
+          go test ./internal/transfer
+          -run 'Test(ChangingValidatorOverHTTP|MisbehavingHTTPRange|RangeFreeHTTP|EmptyHTTPResource|UnsatisfiedNonemptyRange|HTTPRangeValidatorStrength|ParallelRangesFromSlowHTTPServer|RejectsRangesRedirectedToDifferentResources|ParallelRangesFollowStableRedirect|DownloadRetriesInterruptedRangeBody|ChangedValidatorRestartsPartial)'
+          -shuffle=on -count=10 -timeout=10m

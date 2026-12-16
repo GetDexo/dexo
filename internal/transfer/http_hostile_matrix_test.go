@@ -61,6 +61,22 @@ func TestMisbehavingHTTPRangeResponsesStayUnpublished(t *testing.T) {
 		respond         func(http.ResponseWriter, []byte, int, int)
 	}{
 		{
+			name: "range ignored after probe", errorText: "returned 200 OK",
+			respond: func(w http.ResponseWriter, data []byte, start, end int) {
+				w.Header().Set("ETag", `"stable"`)
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(data)
+			},
+		},
+		{
+			name: "range omits validator", errorText: "changed or returned invalid metadata",
+			respond: func(w http.ResponseWriter, data []byte, start, end int) {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(data[start : end+1])
+			},
+		},
+		{
 			name: "wrong total", errorText: "changed or returned invalid metadata",
 			respond: func(w http.ResponseWriter, data []byte, start, end int) {
 				w.Header().Set("ETag", `"stable"`)
