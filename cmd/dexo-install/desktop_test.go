@@ -31,7 +31,7 @@ func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
 					t.Fatalf("desktop path = %s", spec.path)
 				}
 				content := string(spec.files[""])
-				if !strings.Contains(content, `Exec="`) || !strings.Contains(content, `\$ Apps`) || !strings.Contains(content, "Terminal=false") {
+				if !strings.Contains(content, `Exec="`) || !strings.Contains(content, `\$ Apps`) || !strings.Contains(content, "Terminal=false") || !strings.Contains(content, "Icon="+filepath.Join(target, "extensions", "chromium", "icons", "dexo-128.png")) {
 					t.Fatalf("desktop entry = %s", content)
 				}
 			} else {
@@ -66,6 +66,15 @@ func TestDesktopInstallUpgradeAndUninstall(t *testing.T) {
 	}
 	if _, err := os.Stat(spec.path); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "linux" {
+		icon := filepath.Join(target, "extensions", "chromium", "icons", "dexo-128.png")
+		if _, err := os.Stat(icon); err != nil {
+			t.Fatalf("desktop entry icon is missing: %v", err)
+		}
+		if !strings.Contains(string(spec.files[""]), "Icon="+icon+"\n") {
+			t.Fatalf("desktop entry does not point at installed icon: %s", spec.files[""])
+		}
 	}
 	// The receipt keeps the launcher registered even when upgrade omits -desktop.
 	if err := installFrom(source, target, browserOptions{}); err != nil {

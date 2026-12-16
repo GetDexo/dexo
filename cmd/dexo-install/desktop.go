@@ -46,7 +46,9 @@ func launcherFor(target, home, goos string) (desktopLauncher, error) {
 		}
 		// Desktop Entry Exec uses double quotes, with reserved characters escaped.
 		quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`", `%`, `%%`).Replace(executable)
-		content := "[Desktop Entry]\nType=Application\nName=Dexo\nComment=Download manager\nExec=\"" + quoted + "\"\nTerminal=false\nCategories=Network;FileTransfer;\n"
+		// The packaged toolbar art uses the same light-theme colors as the website.
+		icon := strings.ReplaceAll(filepath.Join(target, "extensions", "chromium", "icons", "dexo-128.png"), `\`, `\\`)
+		content := "[Desktop Entry]\nType=Application\nName=Dexo\nComment=Download manager\nExec=\"" + quoted + "\"\nIcon=" + icon + "\nTerminal=false\nCategories=Network;FileTransfer;\n"
 		return desktopLauncher{path: filepath.Join(base, "applications", "dexo.desktop"), files: map[string][]byte{"": []byte(content)}}, nil
 	case "windows":
 		base := os.Getenv("APPDATA")
