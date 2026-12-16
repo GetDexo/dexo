@@ -1,4 +1,4 @@
-// dexo-host-install registers the Dexo native messaging host for the current user.
+// dexo-host-install registers or removes the Dexo native messaging host for the current user.
 package main
 
 import (
@@ -10,9 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const hostName = "net.getdexo.bridge"
+const hostDescription = "Dexo download manager browser bridge"
 
 type hostManifest struct {
 	Name              string   `json:"name"`
@@ -27,9 +29,24 @@ func main() {
 	host := flag.String("host", "", "absolute path to dexo-native-host binary")
 	chrome := flag.String("chrome-id", "", "installed Chrome extension ID")
 	edge := flag.String("edge-id", "", "installed Edge extension ID")
-	firefox := flag.Bool("firefox", false, "register Firefox extension")
+	chromeSelected := flag.Bool("chrome", false, "select Chrome for uninstall")
+	edgeSelected := flag.Bool("edge", false, "select Edge for uninstall")
+	firefox := flag.Bool("firefox", false, "select Firefox")
+	remove := flag.Bool("uninstall", false, "remove selected Dexo browser registrations")
 	flag.Parse()
-	if err := install(*host, *chrome, *edge, *firefox); err != nil {
+	var err error
+	if *remove {
+		if *host != "" {
+			err = errors.New("-host is not used with -uninstall")
+		} else {
+			err = uninstall(*chromeSelected || *chrome != "", *edgeSelected || *edge != "", *firefox)
+		}
+	} else if *chromeSelected || *edgeSelected {
+		err = errors.New("use -chrome and -edge only with -uninstall; installation requires extension IDs")
+	} else {
+		err = install(*host, *chrome, *edge, *firefox)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "dexo host install:", err)
 		os.Exit(1)
 	}
@@ -74,6 +91,13 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 		if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 			return err
 		}
+		if existing, err := os.ReadFile(destination); err == nil {
+			if !ownedManifest(existing, entry.browser) {
+				return fmt.Errorf("refusing to replace non-Dexo manifest at %s", destination)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		data, err := json.MarshalIndent(manifest, "", "  ")
 		if err != nil {
 			return err
@@ -82,7 +106,7 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 			return err
 		}
 		if runtime.GOOS == "windows" {
-			key := `HKCU\Software\` + map[string]string{"chrome": "Google\\Chrome", "edge": "Microsoft\\Edge", "firefox": "Mozilla"}[entry.browser] + `\NativeMessagingHosts\` + hostName
+			key := registryKey(entry.browser)
 			cmd := exec.Command("reg", "add", key, "/ve", "/t", "REG_SZ", "/d", destination, "/f")
 			if output, err := cmd.CombinedOutput(); err != nil {
 				return fmt.Errorf("register %s: %s: %w", entry.browser, output, err)
@@ -94,7 +118,7 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 }
 
 func newManifest(host, browser, id string) (hostManifest, error) {
-	m := hostManifest{Name: hostName, Description: "Dexo download manager browser bridge", Path: host, Type: "stdio"}
+	m := hostManifest{Name: hostName, Description: hostDescription, Path: host, Type: "stdio"}
 	switch browser {
 	case "chrome", "edge":
 		if len(id) != 32 {
@@ -115,16 +139,150 @@ func newManifest(host, browser, id string) (hostManifest, error) {
 }
 
 func manifestPath(home, browser string) (string, error) {
+	return manifestPathForOS(home, browser, runtime.GOOS)
+}
+
+func manifestPathForOS(home, browser, goos string) (string, error) {
+	dir, err := manifestRelativeDir(goos, browser)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, filepath.FromSlash(dir), hostName+".json"), nil
+}
+
+func manifestRelativeDir(goos, browser string) (string, error) {
+	if browser != "chrome" && browser != "edge" && browser != "firefox" {
+		return "", errors.New("unsupported browser")
+	}
 	var dir string
-	switch runtime.GOOS {
+	switch goos {
 	case "darwin":
 		dir = map[string]string{"chrome": "Library/Application Support/Google/Chrome/NativeMessagingHosts", "edge": "Library/Application Support/Microsoft Edge/NativeMessagingHosts", "firefox": "Library/Application Support/Mozilla/NativeMessagingHosts"}[browser]
 	case "linux":
 		dir = map[string]string{"chrome": ".config/google-chrome/NativeMessagingHosts", "edge": ".config/microsoft-edge/NativeMessagingHosts", "firefox": ".mozilla/native-messaging-hosts"}[browser]
 	case "windows":
-		dir = filepath.Join("AppData", "Local", "Dexo", "NativeMessagingHosts", browser)
+		dir = "AppData/Local/Dexo/NativeMessagingHosts/" + browser
 	default:
 		return "", errors.New("unsupported operating system")
 	}
-	return filepath.Join(home, dir, hostName+".json"), nil
+	return dir, nil
+}
+
+func registryKey(browser string) string {
+	return `HKCU\Software\` + map[string]string{"chrome": `Google\Chrome`, "edge": `Microsoft\Edge`, "firefox": `Mozilla`}[browser] + `\NativeMessagingHosts\` + hostName
+}
+
+type registryOps interface {
+	QueryDefault(key string) (string, bool, error)
+	DeleteDefault(key string) error
+}
+
+type commandRegistry struct{}
+
+func (commandRegistry) QueryDefault(key string) (string, bool, error) {
+	output, err := exec.Command("reg", "query", key, "/ve").CombinedOutput()
+	if err != nil {
+		message := strings.ToLower(string(output))
+		if strings.Contains(message, "unable to find") || strings.Contains(message, "does not exist") {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("query registry %s: %s: %w", key, output, err)
+	}
+	for _, line := range strings.Split(string(output), "\n") {
+		if _, data, ok := strings.Cut(line, "REG_SZ"); ok {
+			value := strings.TrimSpace(data)
+			if value != "" {
+				return value, true, nil
+			}
+		}
+	}
+	return "", false, fmt.Errorf("registry %s has no readable default REG_SZ value", key)
+}
+
+func (commandRegistry) DeleteDefault(key string) error {
+	output, err := exec.Command("reg", "delete", key, "/ve", "/f").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("delete registry %s: %s: %w", key, output, err)
+	}
+	return nil
+}
+
+func uninstall(chrome, edge, firefox bool) error {
+	if !chrome && !edge && !firefox {
+		return errors.New("select at least one browser with -chrome, -edge, or -firefox")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	return uninstallFrom(home, runtime.GOOS, chrome, edge, firefox, commandRegistry{})
+}
+
+func uninstallFrom(home, goos string, chrome, edge, firefox bool, registry registryOps) error {
+	for _, entry := range []struct {
+		name     string
+		selected bool
+	}{{"chrome", chrome}, {"edge", edge}, {"firefox", firefox}} {
+		if !entry.selected {
+			continue
+		}
+		path, err := manifestPathForOS(home, entry.name, goos)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		present := err == nil
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if present && !ownedManifest(data, entry.name) {
+			return fmt.Errorf("refusing to remove non-Dexo manifest at %s", path)
+		}
+		if goos == "windows" {
+			key := registryKey(entry.name)
+			value, found, err := registry.QueryDefault(key)
+			if err != nil {
+				return err
+			}
+			if found {
+				if !strings.EqualFold(filepath.Clean(value), filepath.Clean(path)) {
+					return fmt.Errorf("refusing to remove registry value at %s: it points to %s", key, value)
+				}
+				if err := registry.DeleteDefault(key); err != nil {
+					return err
+				}
+			}
+		}
+		if present {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		fmt.Println(entry.name + ": removed Dexo registration (if present)")
+	}
+	return nil
+}
+
+func ownedManifest(data []byte, browser string) bool {
+	var manifest hostManifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return false
+	}
+	if manifest.Name != hostName || manifest.Description != hostDescription || manifest.Type != "stdio" || manifest.Path == "" {
+		return false
+	}
+	switch browser {
+	case "chrome", "edge":
+		if len(manifest.AllowedOrigins) != 1 || len(manifest.AllowedExtensions) != 0 {
+			return false
+		}
+		id := strings.TrimPrefix(manifest.AllowedOrigins[0], "chrome-extension://")
+		id = strings.TrimSuffix(id, "/")
+		expected, err := newManifest(manifest.Path, browser, id)
+		return err == nil && manifest.AllowedOrigins[0] == expected.AllowedOrigins[0]
+	case "firefox":
+		return len(manifest.AllowedExtensions) == 1 && manifest.AllowedExtensions[0] == "bridge@getdexo.net" && len(manifest.AllowedOrigins) == 0
+	default:
+		return false
+	}
 }

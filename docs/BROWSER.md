@@ -29,6 +29,8 @@ Use a permanent installation path before registering the host. The browser's man
 
 The installer writes a per-user native messaging manifest. Chrome and Edge manifests authorize only the provided extension ID; Firefox authorizes only `bridge@getdexo.net`. Restart the browser after registration. Published browser store IDs can differ from unpacked IDs, so rerun the installer with the published IDs before release. The desktop installer should perform this registration automatically.
 
+To unregister the host, run `./dist/dexo-host-install -uninstall -chrome -edge -firefox` (or the `.exe` equivalent on Windows) before deleting the binaries. You can select individual browsers. Uninstall verifies that each manifest belongs to Dexo and, on Windows, that the registry value still points to that manifest. Missing registrations are skipped, so repeating the command is safe. Restart the browser afterward.
+
 File downloads go to the user's `Downloads` directory with a unique Dexo suffix in the filename. Site jobs use the same directory and require `yt-dlp` installed on `PATH`; some formats need FFmpeg. The bridge checks for `yt-dlp` before queueing a site job and shows an error if it is missing. A site job may still fail if the page is unsupported or the site changes; inspect its job in Dexo for the error. The bridge accepts only plain HTTP and HTTPS URLs and sends no cookies or authentication headers.
 
 The badge shows **OK** when a job is queued or **ERR** when submission fails. Hover over the toolbar action for details. Safari needs a containing macOS app and Safari Web Extension packaging.

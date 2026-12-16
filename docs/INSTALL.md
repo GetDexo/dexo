@@ -39,4 +39,12 @@ Windows may warn that an unsigned early build is unrecognized. Verify its checks
 
 For an upgrade, stop the running Dexo service, replace the files in the same stable folder, and start `dxo` again. The service has no stop command yet; stop the `dxo serve` process through your operating system's process manager. Re-register browser hosts if the binary path changes. Jobs and the private API token live outside the installation folder in the per-user config directory (`DEXO_HOME` can override it).
 
-To remove Dexo, stop `dxo serve`, remove the installation folder and any `PATH` entry or symlink you added, then remove the per-user native messaging manifests for browsers you registered. On Windows, also remove each corresponding `HKCU\Software\...\NativeMessagingHosts\net.getdexo.bridge` registry value. The installer currently has no uninstall command. You may retain the Dexo config directory to keep job history and resumable partial data, or delete it if you want that data removed. This manual removal guidance is a temporary substitute for an installer and uninstaller.
+To remove Dexo, stop `dxo serve`, then unregister the browser hosts **before** removing the installation folder:
+
+```sh
+./dexo-host-install -uninstall -chrome -edge -firefox
+```
+
+On Windows use `.\dexo-host-install.exe -uninstall -chrome -edge -firefox` in PowerShell. Select only the browsers you registered if you prefer. The command is safe to repeat: it removes only Dexo's matching per-user manifests. On Windows, it also removes a registry default value only if that value points to Dexo's expected manifest path; a different value is left in place and reported as an error.
+
+After unregistering, remove the installation folder and any `PATH` entry or symlink you added. You may retain the Dexo config directory to keep job history and resumable partial data, or delete it if you want that data removed. The application still has no full system installer or uninstaller.
