@@ -32,6 +32,9 @@ jobs:
           smoke_args=()
           if [[ "$(go env GOOS)" == windows ]]; then smoke_args+=(-windows-autostart); fi
           go run ./scripts/release/smoke -version v0.0.0-ci -dir "$RUNNER_TEMP/dexo-installed-archive" "${smoke_args[@]}"
+      - name: Verify public Windows update on isolated branch
+        if: matrix.os == 'windows-latest' && github.ref == 'refs/heads/feature/windows-update-smoke'
+        run: go run ./scripts/release/windows_update_smoke
       - run: go test ./...
       - name: Check forked torrent piece picker
         if: matrix.os == 'ubuntu-latest'
