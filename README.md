@@ -16,6 +16,7 @@ go build -o dxo ./cmd/dxo
 ./dxo add -type torrent -dir ./downloads 'magnet:?xt=urn:btih:…'
 ./dxo add -type torrent -dir ./downloads ./release.torrent
 ./dxo add -type file -o ./archive.zip -proxy http://proxy.example:8080 https://example.com/archive.zip
+./dxo add -type file -o ./archive.zip -category Work -not-before 2026-12-17T09:00:00+05:30 https://example.com/archive.zip
 ./dxo batch -dir ./downloads urls.txt
 ./dxo formats 'https://example.com/watch?v=123'
 ./dxo add -type site -format 18 -dir ./downloads 'https://example.com/watch?v=123'
@@ -34,7 +35,7 @@ go build -o dxo ./cmd/dxo
 
 The first job command starts the local service automatically. Run `./dxo serve` if you prefer to keep it in the foreground. Jobs are stored in your user config directory under `dexo/jobs.json`; set `DEXO_HOME` to use a different directory. It listens only on `127.0.0.1:39009` and requires a private bearer token saved in the same directory. Only one service instance can bind that address.
 
-The queue runs up to four jobs at once by default, with up to two per source host; both limits are saved and adjustable through `dxo settings` or the UI. Queued and running jobs survive a service restart. `pause` and `cancel` stop network work and keep the job record. `dxo rm JOB_ID` removes a finished job from history while keeping downloaded files. HTTP downloads with validated ranges keep completed parts and reuse them on resume after checking the remote resource and local part hashes. Servers without safe ranges restart from zero. The UI at `dxo ui` uses the same queue and controls. `dxo ps` and the UI show live progress when the source reports a size. `dxo watch JOB_ID` prints state and progress changes until a job finishes, and exits with an error if the job fails.
+The queue runs up to four jobs at once by default, with up to two per source host; both limits are saved and adjustable through `dxo settings` or the UI. Queued and running jobs survive a service restart. Use `-not-before` with an RFC3339 timestamp to schedule a start within the next 365 days; use `-category` to label jobs for the UI filter. Both options also work with `dxo batch`. `pause` and `cancel` stop network work and keep the job record. `dxo rm JOB_ID` removes a finished job from history while keeping downloaded files. HTTP downloads with validated ranges keep completed parts and reuse them on resume after checking the remote resource and local part hashes. Servers without safe ranges restart from zero. The UI at `dxo ui` uses the same queue and controls. `dxo ps` and the UI show live progress when the source reports a size. `dxo watch JOB_ID` prints state and progress changes until a job finishes, and exits with an error if the job fails.
 
 For a one-shot download without the service:
 

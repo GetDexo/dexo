@@ -81,6 +81,8 @@ func run(ctx context.Context, args []string) error {
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		limitBPS := f.Int64("limit-bps", 0, "maximum aggregate bytes per second (0 = unlimited)")
 		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL for file and Metalink jobs")
+		category := f.String("category", "", "optional category label")
+		notBefore := f.String("not-before", "", "start after this RFC3339 time")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest for a file")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
@@ -99,6 +101,12 @@ func run(ctx context.Context, args []string) error {
 			}
 		})
 		payload := map[string]any{"type": *jobType, "url": f.Arg(0)}
+		if *category != "" {
+			payload["category"] = *category
+		}
+		if *notBefore != "" {
+			payload["not_before"] = *notBefore
+		}
 		switch *jobType {
 		case "file":
 			if *format != "" {
@@ -511,4 +519,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"

@@ -19,6 +19,14 @@ function setMessage(node, text, error = false) {
   node.classList.toggle("error", error);
 }
 
+function scheduledTime(value) {
+  if (!value) return "";
+  const when = new Date(value);
+  const delay = when.getTime() - Date.now();
+  if (!Number.isFinite(delay) || delay <= 0 || delay > 365 * 24 * 60 * 60 * 1000) throw new Error("Choose a start time within the next 365 days.");
+  return when.toISOString();
+}
+
 function setConnected(connected) {
   document.getElementById("auth-message").classList.toggle("hidden", connected);
   for (const current of [form, batchForm, settingsForm]) current.querySelectorAll("input, button, select, textarea").forEach((element) => { element.disabled = !connected; });
@@ -104,6 +112,7 @@ function jobCard(job) {
     ["Connections", job.type === "site" ? "Managed by yt-dlp" : job.type === "torrent" ? "Managed by BitTorrent" : String(job.parts)],
     ["Added", new Date(job.created_at).toLocaleString()],
     ["Updated", new Date(job.updated_at).toLocaleString()],
+    ...(job.not_before ? [["Start after", new Date(job.not_before).toLocaleString()]] : []),
     ...(job.sha256 ? [["Expected SHA-256", job.sha256]] : []),
     ...(job.format ? [["Site format", job.format]] : []),
     ...(job.proxy_url ? [["HTTP proxy", job.proxy_url]] : []),
@@ -180,6 +189,8 @@ form.addEventListener("submit", async (event) => {
     const limit = Number(form.elements.limitBps.value || 0);
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error("Speed limit must be a non-negative whole number.");
     const body = {type: form.elements.type.value, url: form.elements.url.value.trim(), category: form.elements.category.value.trim()};
+    const notBefore = scheduledTime(form.elements.notBefore.value);
+    if (notBefore) body.not_before = notBefore;
     if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); }
     else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
     else if (torrent) { body.dir = form.elements.output.value.trim(); }
@@ -234,9 +245,12 @@ batchForm.addEventListener("submit", async (event) => {
     if (!Number.isInteger(parts) || parts < 1 || parts > 32) throw new Error("Connections must be between 1 and 32.");
     if (!Number.isInteger(start) || start < 1 || start > 999999 || start + urls.length - 1 > 999999) throw new Error("Start number must keep all files within 1 to 999999.");
     const outputs = urls.map((url, index) => DexoBatch.output(directory, start + index, url));
+    const notBefore = scheduledTime(batchForm.elements.notBefore.value);
     setMessage(batchMessage, `Queueing 0 of ${urls.length} files…`);
     for (const [index, url] of urls.entries()) {
-      const job = await api("/v1/jobs", { method: "POST", body: { type: "file", url, output: outputs[index], parts, category: batchForm.elements.category.value.trim() } });
+      const body = { type: "file", url, output: outputs[index], parts, category: batchForm.elements.category.value.trim() };
+      if (notBefore) body.not_before = notBefore;
+      const job = await api("/v1/jobs", { method: "POST", body });
       queued++;
       batchResults.append(textElement("li", "", `${job.id}: ${url}`));
       setMessage(batchMessage, `Queueing ${queued} of ${urls.length} files…`);

@@ -165,7 +165,7 @@ func TestScheduledStartAPI(t *testing.T) {
 		at     string
 		status int
 	}{{due, http.StatusCreated}, {"2025-01-01T00:00:00Z", http.StatusBadRequest}, {"bad", http.StatusBadRequest}} {
-		body, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/video", "dir": t.TempDir(), "not_before": tc.at})
+		body, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/video", "dir": t.TempDir(), "category": "Work", "not_before": tc.at})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,8 +181,8 @@ func TestScheduledStartAPI(t *testing.T) {
 			if err := json.Unmarshal(res.Body.Bytes(), &job); err != nil {
 				t.Fatal(err)
 			}
-			if job.NotBefore == nil || job.NotBefore.Format(time.RFC3339) != due {
-				t.Fatalf("API schedule = %+v", job.NotBefore)
+			if job.NotBefore == nil || job.NotBefore.Format(time.RFC3339) != due || job.Category != "Work" {
+				t.Fatalf("API schedule/category = %+v", job)
 			}
 		} else if !strings.Contains(res.Body.String(), "not_before") {
 			t.Fatalf("validation = %s", res.Body.String())

@@ -21,6 +21,8 @@ func runBatch(ctx context.Context, stateDir string, args []string) error {
 	f := flag.NewFlagSet("batch", flag.ContinueOnError)
 	dir := f.String("dir", ".", "existing destination directory")
 	parts := f.Int("parts", 4, "maximum HTTP connections per job")
+	category := f.String("category", "", "optional category label for every job")
+	notBefore := f.String("not-before", "", "start jobs after this RFC3339 time")
 	jsonOutput := f.Bool("json", false, "print one JSON job per line")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -62,6 +64,12 @@ func runBatch(ctx context.Context, stateDir string, args []string) error {
 	}
 	for i, raw := range urls {
 		payload := map[string]any{"type": "file", "url": raw, "output": outputs[i], "parts": *parts}
+		if *category != "" {
+			payload["category"] = *category
+		}
+		if *notBefore != "" {
+			payload["not_before"] = *notBefore
+		}
 		var job manager.Job
 		if err := request(ctx, stateDir, "POST", "/v1/jobs", payload, &job); err != nil {
 			return fmt.Errorf("queued %d of %d jobs; item %d: %w", i, len(urls), i+1, err)

@@ -28,6 +28,8 @@
           <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="torrent">Torrent</option><option value="site">Site media</option></select>
           <label for="category">Category (optional)</label>
           <input id="category" name="category" type="text" maxlength="48" placeholder="For example, Work" autocomplete="off"><small>Up to 48 letters, numbers, spaces, periods, hyphens, or underscores.</small>
+          <label for="not-before">Start after (optional)</label>
+          <input id="not-before" name="notBefore" type="datetime-local"><small>Uses your local time. Choose a time within the next 365 days.</small>
           <label for="url" id="url-label">Download URL</label>
           <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url">
           <div class="form-row">
@@ -56,6 +58,8 @@
           <textarea id="batch-urls" name="urls" rows="6" required aria-describedby="batch-help" placeholder="https://example.com/first.zip&#10;https://example.com/second.zip"></textarea>
           <label for="batch-category">Category (optional)</label>
           <input id="batch-category" name="category" type="text" maxlength="48" placeholder="For example, Work" autocomplete="off">
+          <label for="batch-not-before">Start after (optional)</label>
+          <input id="batch-not-before" name="notBefore" type="datetime-local"><small>Uses your local time for every job in this batch.</small>
           <small id="batch-help">Up to 1,000 URLs and 1 MiB of text. Each line can be up to 4,096 bytes.</small>
           <div class="form-row">
             <div class="grow"><label for="batch-dir">Output folder</label><input id="batch-dir" name="dir" type="text" required placeholder="/path/to/Downloads" autocomplete="off"><small>Use an existing folder on this computer. Dexo gives files numbered names.</small></div>
