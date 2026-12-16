@@ -171,6 +171,14 @@ try {
     const popupWindow = await command("GET", prefix + "/window");
     const toggle = await command("POST", prefix + "/element", { using: "css selector", value: "#auto-handoff" });
     await command("POST", prefix + `/element/${toggle["element-6066-11e4-a52e-4f735466cecf"]}/click`, {});
+    await delay(1000);
+    await command("POST", prefix + "/moz/context", { context: "chrome" });
+    const permissionPanel = await command("POST", prefix + "/execute/sync", {
+      script: "const win = Services.wm.getMostRecentWindow('navigator:browser'); const panel = win?.PopupNotifications?.panel; return {state:panel?.state, buttons:[...(panel?.querySelectorAll('button')||[])].map(button=>({text:button.textContent,classes:button.className,hidden:button.hidden})), html:panel?.outerHTML.slice(0,4000)};",
+      args: [],
+    });
+    console.log(`Firefox permission panel: ${JSON.stringify(permissionPanel)}`);
+    await command("POST", prefix + "/moz/context", { context: "content" });
     await until("Firefox Downloads permission opt-in", async () => (await command("POST", prefix + "/execute/async", {
       script: "const done = arguments[arguments.length - 1]; browser.permissions.contains({permissions:['downloads']}).then(permission => browser.storage.local.get({autoHandoff:false}).then(state => done(permission && state.autoHandoff)));",
       args: [],
