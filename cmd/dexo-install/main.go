@@ -39,8 +39,8 @@ type browserOptions struct {
 }
 
 func main() {
-	if len(os.Args) < 2 || (os.Args[1] != "install" && os.Args[1] != "uninstall") {
-		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-desktop] [-autostart] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-desktop] [-autostart] [-chrome] [-edge] [-firefox]"))
+	if len(os.Args) < 2 || (os.Args[1] != "install" && os.Args[1] != "uninstall" && os.Args[1] != "status") {
+		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-desktop] [-autostart] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-desktop] [-autostart] [-chrome] [-edge] [-firefox] | dexo-install status [-to DIR] [-json]"))
 	}
 	action := os.Args[1]
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
@@ -53,6 +53,7 @@ func main() {
 	firefox := flags.Bool("firefox", false, "register or unregister Firefox native host")
 	desktop := flags.Bool("desktop", false, "install or remove a per-user desktop launcher")
 	autostart := flags.Bool("autostart", false, "start the per-user service at login")
+	jsonOutput := flags.Bool("json", false, "print installation status as JSON")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		fail(err)
 	}
@@ -68,6 +69,18 @@ func main() {
 		}
 	}
 	options := browserOptions{chromeID: *chromeID, edgeID: *edgeID, firefox: *firefox, chrome: *chrome, edge: *edge, desktop: *desktop, autostart: *autostart}
+	if action == "status" {
+		if *from != "" || *chromeID != "" || *edgeID != "" || *chrome || *edge || *firefox || *desktop || *autostart {
+			fail(errors.New("status accepts only -to and -json"))
+		}
+		result, err := collectStatus(target)
+		failIf(err)
+		failIf(printStatus(os.Stdout, result, *jsonOutput))
+		return
+	}
+	if *jsonOutput {
+		fail(errors.New("-json is only available with status"))
+	}
 	if action == "install" {
 		if *chrome || *edge {
 			fail(errors.New("use -chrome and -edge only with uninstall"))
@@ -487,22 +500,10 @@ func uninstallFrom(target string, browsers browserOptions) error {
 }
 
 func hostPointsTo(target, browser string) (bool, error) {
-	home, err := os.UserHomeDir()
+	manifest, err := hostManifestPath(browser)
 	if err != nil {
 		return false, err
 	}
-	var rel string
-	switch runtime.GOOS {
-	case "darwin":
-		rel = map[string]string{"chrome": "Library/Application Support/Google/Chrome/NativeMessagingHosts", "edge": "Library/Application Support/Microsoft Edge/NativeMessagingHosts", "firefox": "Library/Application Support/Mozilla/NativeMessagingHosts"}[browser]
-	case "linux":
-		rel = map[string]string{"chrome": ".config/google-chrome/NativeMessagingHosts", "edge": ".config/microsoft-edge/NativeMessagingHosts", "firefox": ".mozilla/native-messaging-hosts"}[browser]
-	case "windows":
-		rel = "AppData/Local/Dexo/NativeMessagingHosts/" + browser
-	default:
-		return false, errors.New("unsupported operating system")
-	}
-	manifest := filepath.Join(home, filepath.FromSlash(rel), "net.getdexo.bridge.json")
 	data, err := os.ReadFile(manifest)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -521,6 +522,25 @@ func hostPointsTo(target, browser string) (bool, error) {
 		return false, fmt.Errorf("browser registration %s points to another installation", manifest)
 	}
 	return true, nil
+}
+
+func hostManifestPath(browser string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	var rel string
+	switch runtime.GOOS {
+	case "darwin":
+		rel = map[string]string{"chrome": "Library/Application Support/Google/Chrome/NativeMessagingHosts", "edge": "Library/Application Support/Microsoft Edge/NativeMessagingHosts", "firefox": "Library/Application Support/Mozilla/NativeMessagingHosts"}[browser]
+	case "linux":
+		rel = map[string]string{"chrome": ".config/google-chrome/NativeMessagingHosts", "edge": ".config/microsoft-edge/NativeMessagingHosts", "firefox": ".mozilla/native-messaging-hosts"}[browser]
+	case "windows":
+		rel = "AppData/Local/Dexo/NativeMessagingHosts/" + browser
+	default:
+		return "", errors.New("unsupported operating system")
+	}
+	return filepath.Join(home, filepath.FromSlash(rel), "net.getdexo.bridge.json"), nil
 }
 
 func samePath(a, b string) bool {
