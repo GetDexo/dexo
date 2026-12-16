@@ -1,0 +1,33 @@
+name: UI update install smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_version:
+        description: Version stamped on the disposable installed build
+        required: true
+        default: v0.2.13
+
+permissions:
+  contents: read
+
+jobs:
+  ui-update:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Verify service update handoff and queue recovery
+        env:
+          DEXO_GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/release/ui_update_install_smoke.py --old-version "${{ inputs.old_version }}"

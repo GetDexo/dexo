@@ -11,8 +11,13 @@ latest public GitHub release. Use `dxo update check -json` for machine-readable
 output. The check makes one bounded, read-only HTTPS request to the public
 [GitHub latest-release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
 The desktop UI also has a **Check for updates** button. It makes the same
-read-only comparison when clicked and shows a link to the release page; it
-does not download or install anything.
+read-only comparison when clicked and shows a link to the release page. For a
+helper-managed installation, **Install verified update** asks for confirmation,
+rechecks the selected version, verifies the public archive, and hands the
+installation to the external helper after the service stops. Active downloads
+return to the saved queue. Read the reported `update-result.txt` and restart
+Dexo after the helper finishes. Homebrew and Scoop installations must be
+updated through their package managers.
 It ignores drafts and prereleases, verifies the release
 tag as semantic version data, and never downloads or installs a binary.
 Development builds (`dev`) report an unknown comparison rather than claiming
