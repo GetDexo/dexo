@@ -1,0 +1,58 @@
+name: Chrome optional Downloads permission smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Public Dexo release tag to test
+        required: true
+        default: v0.2.13
+
+permissions:
+  contents: read
+
+jobs:
+  permission-and-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Download and verify unmodified public Chrome ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEXO_RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$DEXO_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          mkdir -p "$RUNNER_TEMP/dexo-chrome-release"
+          gh release download "$DEXO_RELEASE_TAG" -R GetDexo/dexo \
+            -D "$RUNNER_TEMP/dexo-chrome-release" \
+            -p dexo-chrome.zip -p EXTENSION_SHA256SUMS
+          cd "$RUNNER_TEMP/dexo-chrome-release"
+          grep '  dexo-chrome.zip$' EXTENSION_SHA256SUMS | sha256sum -c -
+          echo "DEXO_EXTENSION_ARCHIVE=$RUNNER_TEMP/dexo-chrome-release/dexo-chrome.zip" >> "$GITHUB_ENV"
+      - name: Install official Chrome for Testing and X11 test tools
+        run: |
+          python3 scripts/download_chrome_for_testing.py
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xdotool imagemagick
+      - name: Accept real permission prompt and verify browser handoff
+        env:
+          DEXO_CHROME_NO_SANDBOX: '1'
+          DEXO_PERMISSION_SCREENSHOT: ${{ runner.temp }}/dexo-chrome-permission-prompt.png
+        run: xvfb-run -a -s '-screen 0 1280x800x24' node scripts/chromium_live_smoke.mjs --prompt-download-permission
+      - name: Preserve real Chrome permission prompt images
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dexo-chrome-permission-prompt
+          path: ${{ runner.temp }}/dexo-chrome-permission-prompt*.png
+          if-no-files-found: warn

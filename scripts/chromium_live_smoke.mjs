@@ -26,8 +26,8 @@ const promptDownloadPermission = process.argv.includes("--prompt-download-permis
 const captureStoreAssets = captureQueue || capturePopupOnly;
 if (edgeMode && captureStoreAssets) throw new Error("Store screenshot capture is supported only with Chrome for Testing.");
 if (extensionArchive && captureStoreAssets) throw new Error("Package smoke cannot capture store assets.");
-if (promptDownloadPermission && (!edgeMode || !extensionArchive || captureStoreAssets || !process.env.DISPLAY)) {
-  throw new Error("Edge permission prompt smoke requires an unmodified extension ZIP and a graphical X11 display.");
+if (promptDownloadPermission && (!extensionArchive || captureStoreAssets || !process.env.DISPLAY)) {
+  throw new Error("Browser permission prompt smoke requires an unmodified extension ZIP and a graphical X11 display.");
 }
 if (extensionArchive && (process.platform === "win32" || !path.isAbsolute(extensionArchive))) {
   throw new Error("DEXO_EXTENSION_ARCHIVE requires an absolute ZIP path on macOS or Linux.");
@@ -198,7 +198,7 @@ try {
     if (request.url === "/browser.bin") response.setHeader("Content-Disposition", 'attachment; filename="browser-fixture.bin"');
     response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": request.url === "/browser.bin" ? browserBody.length : 18 });
     const browserAgent = request.headers["user-agent"] || "";
-    if (request.url === "/browser.bin" && (/HeadlessChrome/.test(browserAgent) || (promptDownloadPermission && /Edg\//.test(browserAgent)))) {
+    if (request.url === "/browser.bin" && (/HeadlessChrome/.test(browserAgent) || (promptDownloadPermission && /Chrome\//.test(browserAgent)))) {
       // Keep the browser download in progress while the native host confirms
       // queueing. Dexo's own HTTP request receives the same bytes immediately.
       response.write(browserBody.subarray(0, 128 * 1024));
@@ -407,7 +407,7 @@ try {
     assert.equal(await popup.evaluate('(async () => await new Promise(resolve => chrome.permissions.contains({permissions:["downloads"]}, resolve)))()'), false);
     await root.call("Target.activateTarget", { targetId: popupTarget.id });
     await popup.evaluate('document.querySelector("#auto-handoff").click()');
-    await until("pending Edge Downloads permission prompt", async () => popup.evaluate(`(async () =>
+    await until(`pending ${browserName} Downloads permission prompt`, async () => popup.evaluate(`(async () =>
       document.querySelector("#auto-handoff").disabled &&
       !(await new Promise(resolve => chrome.permissions.contains({permissions:["downloads"]}, resolve))) &&
       !(await chrome.storage.local.get({autoHandoff:false})).autoHandoff)()`));
@@ -415,28 +415,28 @@ try {
     const screenshot = process.env.DEXO_PERMISSION_SCREENSHOT;
     if (screenshot) {
       const capture = spawnSync("import", ["-window", "root", "-silent", screenshot], { encoding: "utf8", timeout: 10000 });
-      if (capture.status !== 0) throw new Error(`Capturing Edge permission prompt failed: ${capture.stderr || capture.error}`);
+      if (capture.status !== 0) throw new Error(`Capturing ${browserName} permission prompt failed: ${capture.stderr || capture.error}`);
     }
     const windows = spawnSync("xdotool", ["search", "--onlyvisible", "--pid", String(chrome.pid)], { encoding: "utf8", timeout: 5000 });
     const windowID = windows.stdout.trim().split(/\s+/).filter(Boolean)[0];
-    if (windows.status !== 0 || !windowID) throw new Error(`Could not find Edge's disposable X11 window: ${windows.stderr || windows.error}`);
-    console.log(`Edge X11 window ${windowID}; screen ${spawnSync("xdpyinfo", [], { encoding: "utf8", timeout: 5000 }).stdout?.match(/dimensions:\s+[^\n]+/)?.[0] || "unknown"}`);
-    // The Xvfb screen is fixed at 1280x800. Edge focuses Deny by default, and
-    // keyboard Tab does not reliably move to Allow in its browser-owned modal.
-    // Click the Allow control at the position captured above instead.
+    if (windows.status !== 0 || !windowID) throw new Error(`Could not find ${browserName}'s disposable X11 window: ${windows.stderr || windows.error}`);
+    console.log(`${browserName} X11 window ${windowID}; screen ${spawnSync("xdpyinfo", [], { encoding: "utf8", timeout: 5000 }).stdout?.match(/dimensions:\s+[^\n]+/)?.[0] || "unknown"}`);
+    // The Xvfb screen is fixed at 1280x800. Chromium focuses Deny by default,
+    // and keyboard Tab does not reliably move to Allow in its browser-owned
+    // modal. Click the Allow control at the position captured above instead.
     const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "mousemove", "--sync", "827", "290", "click", "1"], { encoding: "utf8", timeout: 5000 });
-    if (accept.status !== 0) throw new Error(`Could not accept Edge's permission prompt: ${accept.stderr || accept.error}`);
-    // The first pointer event only activates Edge's browser-owned permission
+    if (accept.status !== 0) throw new Error(`Could not accept ${browserName}'s permission prompt: ${accept.stderr || accept.error}`);
+    // The first pointer event only activates the browser-owned permission
     // modal under Xvfb; a second click presses the now-hovered Allow button.
     await delay(200);
     const confirm = spawnSync("xdotool", ["click", "1"], { encoding: "utf8", timeout: 5000 });
-    if (confirm.status !== 0) throw new Error(`Could not confirm Edge's permission prompt: ${confirm.stderr || confirm.error}`);
-    console.log(`Edge prompt click: active window ${spawnSync("xdotool", ["getactivewindow"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}, ${spawnSync("xdotool", ["getmouselocation"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}`);
+    if (confirm.status !== 0) throw new Error(`Could not confirm ${browserName}'s permission prompt: ${confirm.stderr || confirm.error}`);
+    console.log(`${browserName} prompt click: active window ${spawnSync("xdotool", ["getactivewindow"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}, ${spawnSync("xdotool", ["getmouselocation"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}`);
     await delay(300);
     if (screenshot) {
       const after = screenshot.replace(/\.png$/, "-after.png");
       const capture = spawnSync("import", ["-window", "root", "-silent", after], { encoding: "utf8", timeout: 10000 });
-      if (capture.status !== 0) throw new Error(`Capturing Edge permission result failed: ${capture.stderr || capture.error}`);
+      if (capture.status !== 0) throw new Error(`Capturing ${browserName} permission result failed: ${capture.stderr || capture.error}`);
     }
   } else {
     await popup.evaluate('document.querySelector("#auto-handoff").click()');
