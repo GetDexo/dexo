@@ -456,8 +456,11 @@ func (m *Manager) Action(id, action string) (Job, error) {
 			return Job{}, fmt.Errorf("cannot pause %s job", j.State)
 		}
 		j.State = Paused
-	case "resume":
-		if j.State != Paused && j.State != Failed {
+	case "resume", "retry":
+		if action == "retry" && j.State != Failed {
+			return Job{}, fmt.Errorf("cannot retry %s job", j.State)
+		}
+		if action == "resume" && j.State != Paused && j.State != Failed {
 			return Job{}, fmt.Errorf("cannot resume %s job", j.State)
 		}
 		j.State = Queued
@@ -480,7 +483,7 @@ func (m *Manager) Action(id, action string) (Job, error) {
 	if stop := m.cancel[id]; stop != nil && (action == "pause" || action == "cancel") {
 		stop()
 	}
-	if action == "resume" {
+	if action == "resume" || action == "retry" {
 		m.signal()
 	}
 	if action == "cancel" && m.cancel[id] == nil {

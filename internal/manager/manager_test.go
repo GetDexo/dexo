@@ -86,6 +86,45 @@ func TestPauseResumeAndPersistence(t *testing.T) {
 	}
 }
 
+func TestFailedJobRetriesAfterSourceRecovers(t *testing.T) {
+	var healthy atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !healthy.Load() {
+			http.Error(w, "unavailable", http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte("recovered file"))
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(dir, "recovered.bin")
+	job, err := m.Add(server.URL+"/file", output, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, job.ID, Failed)
+	healthy.Store(true)
+	if _, err := m.Action(job.ID, "retry"); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, m, job.ID, Completed)
+	data, err := os.ReadFile(output)
+	if err != nil || string(data) != "recovered file" {
+		t.Fatalf("retried output = %q, error = %v", data, err)
+	}
+	if _, err := m.Action(job.ID, "retry"); err == nil {
+		t.Fatal("completed job was retried")
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

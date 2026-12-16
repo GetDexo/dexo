@@ -93,7 +93,7 @@ function actionButton(label, action, id, filename, dangerous = false) {
     try {
       if (action === "rm") await api(`/v1/jobs/${encodeURIComponent(id)}`, { method: "DELETE" });
       else await api(`/v1/jobs/${encodeURIComponent(id)}/${action}`, { method: "POST" });
-      setMessage(listMessage, `${{ pause: "Paused", resume: "Resumed", cancel: "Canceled", rm: "Removed" }[action]} job ${id}.${action === "rm" ? " Downloaded files were kept." : ""}`);
+      setMessage(listMessage, `${{ pause: "Paused", resume: "Resumed", retry: "Retrying", cancel: "Canceled", rm: "Removed" }[action]} job ${id}.${action === "rm" ? " Downloaded files were kept." : ""}`);
       await refresh();
       if (restoreFocus) {
         const row = [...jobsNode.querySelectorAll("[data-job-id]")].find(node => node.dataset.jobId === id);
@@ -168,7 +168,8 @@ function jobCard(job) {
   if (job.error) content.append(textElement("p", "job-error", job.error));
   const actions = textElement("div", "job-actions", "");
   if (["queued", "running"].includes(job.state)) actions.append(actionButton("Pause", "pause", job.id, filename));
-  if (["paused", "failed"].includes(job.state)) actions.append(actionButton("Resume", "resume", job.id, filename));
+  if (job.state === "paused") actions.append(actionButton("Resume", "resume", job.id, filename));
+  if (job.state === "failed") actions.append(actionButton("Retry", "retry", job.id, filename));
   if (["queued", "running", "paused"].includes(job.state)) actions.append(actionButton("Cancel", "cancel", job.id, filename, true));
   if (["completed", "failed", "canceled"].includes(job.state)) actions.append(actionButton("Remove from history", "rm", job.id, filename, true));
   row.append(content, actions);
