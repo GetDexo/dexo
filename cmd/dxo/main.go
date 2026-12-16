@@ -241,6 +241,45 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Print(result.Text)
+	case "settings":
+		f := flag.NewFlagSet("settings", flag.ContinueOnError)
+		maxConcurrent := f.Int("max-concurrent", 0, "maximum simultaneous jobs (1 to 16)")
+		perHost := f.Int("per-host", 0, "maximum simultaneous jobs per host")
+		jsonOutput := f.Bool("json", false, "print JSON")
+		if err := f.Parse(args[1:]); err != nil {
+			return err
+		}
+		if f.NArg() != 0 {
+			return usage()
+		}
+		var current struct {
+			MaxConcurrent int `json:"max_concurrent"`
+			PerHost       int `json:"per_host"`
+		}
+		if err := request(ctx, dir, "GET", "/v1/settings", nil, &current); err != nil {
+			return err
+		}
+		changed := false
+		f.Visit(func(item *flag.Flag) {
+			switch item.Name {
+			case "max-concurrent":
+				current.MaxConcurrent, changed = *maxConcurrent, true
+			case "per-host":
+				current.PerHost, changed = *perHost, true
+			}
+		})
+		if changed {
+			if current.MaxConcurrent < 1 || current.MaxConcurrent > 16 || current.PerHost < 1 || current.PerHost > current.MaxConcurrent {
+				return errors.New("settings require 1 <= per-host <= max-concurrent <= 16")
+			}
+			if err := request(ctx, dir, "PUT", "/v1/settings", current, &current); err != nil {
+				return err
+			}
+		}
+		if *jsonOutput {
+			return json.NewEncoder(os.Stdout).Encode(current)
+		}
+		fmt.Printf("MAX_CONCURRENT\tPER_HOST\n%d\t%d\n", current.MaxConcurrent, current.PerHost)
 	default:
 		return usage()
 	}
@@ -248,9 +287,6 @@ func run(ctx context.Context, args []string) error {
 }
 
 func progressText(j manager.Job) string {
-	if j.Type == "site" {
-		return "-"
-	}
 	if j.TotalBytes > 0 {
 		return fmt.Sprintf("%d/%d", j.BytesDone, j.TotalBytes)
 	}
@@ -415,4 +451,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"

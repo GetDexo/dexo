@@ -21,12 +21,14 @@ go build -o dxo ./cmd/dxo
 ./dxo resume JOB_ID
 ./dxo cancel JOB_ID
 ./dxo ps -a -json
+./dxo settings
+./dxo settings -max-concurrent 4 -per-host 2
 ./dxo ui
 ```
 
 The first job command starts the local service automatically. Run `./dxo serve` if you prefer to keep it in the foreground. Jobs are stored in your user config directory under `dexo/jobs.json`; set `DEXO_HOME` to use a different directory. It listens only on `127.0.0.1:39009` and requires a private bearer token saved in the same directory. Only one service instance can bind that address.
 
-The queue runs one job at a time. Queued and running jobs survive a service restart. `pause` and `cancel` stop network work and keep the job record. HTTP downloads with validated ranges keep completed parts and reuse them on resume after checking the remote resource and local part hashes. Servers without safe ranges restart from zero. The UI at `dxo ui` uses the same queue and controls. `dxo ps` and the UI show live HTTP progress when the server reports a size.
+The queue runs up to four jobs at once by default, with up to two per source host; both limits are saved and adjustable through `dxo settings` or the UI. Queued and running jobs survive a service restart. `pause` and `cancel` stop network work and keep the job record. HTTP downloads with validated ranges keep completed parts and reuse them on resume after checking the remote resource and local part hashes. Servers without safe ranges restart from zero. The UI at `dxo ui` uses the same queue and controls. `dxo ps` and the UI show live progress when the source reports a size.
 
 For a one-shot download without the service:
 

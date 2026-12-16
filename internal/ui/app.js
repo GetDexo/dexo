@@ -11,6 +11,8 @@ const form = document.getElementById("add-form");
 const batchForm = document.getElementById("batch-form");
 const batchMessage = document.getElementById("batch-message");
 const batchResults = document.getElementById("batch-results");
+const settingsForm = document.getElementById("settings-form");
+const settingsMessage = document.getElementById("settings-message");
 
 function setMessage(node, text, error = false) {
   node.textContent = text;
@@ -19,7 +21,7 @@ function setMessage(node, text, error = false) {
 
 function setConnected(connected) {
   document.getElementById("auth-message").classList.toggle("hidden", connected);
-  for (const current of [form, batchForm]) current.querySelectorAll("input, button, select, textarea").forEach((element) => { element.disabled = !connected; });
+  for (const current of [form, batchForm, settingsForm]) current.querySelectorAll("input, button, select, textarea").forEach((element) => { element.disabled = !connected; });
   form.elements.format.disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("list-formats").disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("refresh").disabled = !connected;
@@ -232,10 +234,32 @@ batchForm.addEventListener("submit", async (event) => {
     } else setMessage(batchMessage, error.message, true);
   } finally { button.disabled = false; }
 });
+async function loadSettings() {
+  const settings = await api("/v1/settings");
+  settingsForm.elements.maxConcurrent.value = String(settings.max_concurrent);
+  settingsForm.elements.perHost.value = String(settings.per_host);
+}
+settingsForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = settingsForm.querySelector("button");
+  const maxConcurrent = Number(settingsForm.elements.maxConcurrent.value);
+  const perHost = Number(settingsForm.elements.perHost.value);
+  if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 16 || !Number.isInteger(perHost) || perHost < 1 || perHost > maxConcurrent) {
+    setMessage(settingsMessage, "Use 1 to 16 simultaneous jobs and no more jobs per host than the global limit.", true);
+    return;
+  }
+  button.disabled = true;
+  try {
+    await api("/v1/settings", { method: "PUT", body: { max_concurrent: maxConcurrent, per_host: perHost } });
+    setMessage(settingsMessage, "Queue limits saved.");
+  } catch (error) { setMessage(settingsMessage, error.message, true); }
+  finally { button.disabled = false; }
+});
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("show-all").addEventListener("change", refresh);
 setConnected(Boolean(token));
 if (token) {
   refresh();
+  loadSettings().catch((error) => setMessage(settingsMessage, error.message, true));
   setInterval(() => { if (!document.hidden && !jobsNode.contains(document.activeElement)) refresh(); }, 3000);
 }

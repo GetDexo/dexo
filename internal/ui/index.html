@@ -61,6 +61,17 @@
           <ul id="batch-results" class="batch-results" aria-label="Queued batch jobs"></ul>
         </form>
       </section>
+      <section class="card settings-card" aria-labelledby="settings-title">
+        <h2 id="settings-title">Queue limits</h2>
+        <form id="settings-form">
+          <div class="form-row">
+            <div class="parts"><label for="max-concurrent">Simultaneous jobs</label><input id="max-concurrent" name="maxConcurrent" type="number" min="1" max="16" required></div>
+            <div class="parts"><label for="per-host">Jobs per host</label><input id="per-host" name="perHost" type="number" min="1" max="16" required></div>
+          </div>
+          <small>Lower limits let running jobs finish before new ones start.</small>
+          <div class="form-actions"><button type="submit">Save limits</button><p id="settings-message" class="message" role="status" aria-live="polite"></p></div>
+        </form>
+      </section>
       <section class="downloads" aria-labelledby="jobs-title">
         <div class="section-heading"><h2 id="jobs-title">Queue</h2><label class="check"><input id="show-all" type="checkbox" checked> Show finished</label></div>
         <p id="list-message" class="message" role="status" aria-live="polite"></p>

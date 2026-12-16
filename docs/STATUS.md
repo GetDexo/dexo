@@ -5,7 +5,7 @@ This tracks the first public desktop release. A feature is done only when its CL
 | Area | Current state | Release gate |
 | --- | --- | --- |
 | HTTP(S) engine | Parallel validated ranges; verified completed-part resume; one-stream fallback; live progress; bounded transient retries; optional expected SHA-256 verification | Rate and connection limits |
-| Job service and CLI | Persistent records; add/list/inspect/pause/resume/cancel; auto-start | Test shutdown/restart and large queue behavior on all three OSes |
+| Job service and CLI | Persistent records; add/list/inspect/pause/resume/cancel; auto-start; concurrent jobs and persisted per-host limits | Test shutdown/restart and large queue behavior on all three OSes |
 | Desktop UI | Local control panel with live HTTP progress, checksum input, Metalink and batch submission, and queue controls | Accessibility review and desktop packaging |
 | Site downloads | yt-dlp jobs share queue and CLI/UI controls; format listing and selection; live current-item progress | Dependency setup and broad site testing |
 | Browser extensions | Chrome, Edge, Firefox explicit handoff, recent-job popup, unsigned archives | Browser store release, signed Safari macOS container and packaging |
