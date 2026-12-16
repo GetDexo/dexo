@@ -20,6 +20,8 @@ function setMessage(node, text, error = false) {
 function setConnected(connected) {
   document.getElementById("auth-message").classList.toggle("hidden", connected);
   for (const current of [form, batchForm]) current.querySelectorAll("input, button, select, textarea").forEach((element) => { element.disabled = !connected; });
+  form.elements.format.disabled = !connected || form.elements.type.value !== "site";
+  document.getElementById("list-formats").disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("refresh").disabled = !connected;
 }
 
@@ -98,6 +100,7 @@ function jobCard(job) {
     ["Added", new Date(job.created_at).toLocaleString()],
     ["Updated", new Date(job.updated_at).toLocaleString()],
     ...(job.sha256 ? [["Expected SHA-256", job.sha256]] : []),
+    ...(job.format ? [["Site format", job.format]] : []),
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
   for (const file of job.files || []) lines.append(textElement("p", "", `Downloaded: ${file}`));
   for (const file of job.metalink || []) lines.append(textElement("p", "", `Manifest file: ${file.name}${file.sha256 ? " · SHA-256 expected" : " · size expected"}`));
@@ -131,6 +134,9 @@ function updateType() {
   form.elements.output.placeholder = site || metalink ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
   document.getElementById("parts-field").classList.toggle("hidden", site);
   document.getElementById("playlist-field").classList.toggle("hidden", !site);
+  document.getElementById("format-field").classList.toggle("hidden", !site);
+  form.elements.format.disabled = !site || !token;
+  document.getElementById("list-formats").disabled = !site || !token;
   document.getElementById("sha256-field").classList.toggle("hidden", site || metalink);
   form.elements.parts.required = !site;
 }
@@ -147,7 +153,7 @@ form.addEventListener("submit", async (event) => {
     const site = form.elements.type.value === "site";
     const metalink = form.elements.type.value === "metalink";
     const body = {type: form.elements.type.value, url: form.elements.url.value.trim()};
-    if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; }
+    if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); }
     else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); }
     else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); }
     const job = await api("/v1/jobs", { method: "POST", body });
@@ -155,9 +161,34 @@ form.addEventListener("submit", async (event) => {
     form.elements.url.value = "";
     form.elements.output.value = "";
     form.elements.sha256.value = "";
+    if (site) {
+      form.elements.format.value = "";
+      document.getElementById("format-list").classList.add("hidden");
+    }
     await refresh();
   } catch (error) { setMessage(formMessage, error.message, true); }
   finally { button.disabled = false; }
+});
+document.getElementById("list-formats").addEventListener("click", async () => {
+  const button = document.getElementById("list-formats");
+  const message = document.getElementById("format-message");
+  const list = document.getElementById("format-list");
+  const url = form.elements.url.value.trim();
+  if (!/^https?:\/\//i.test(url)) return setMessage(message, "Enter a site URL first.", true);
+  button.disabled = true;
+  list.classList.add("hidden");
+  setMessage(message, "Looking up formats…");
+  try {
+    const result = await api(`/v1/site/formats?url=${encodeURIComponent(url)}`);
+    list.textContent = result.text || "No formats reported.";
+    list.classList.remove("hidden");
+    setMessage(message, "Copy one format ID into the field above.");
+  } catch (error) { setMessage(message, error.message, true); }
+  finally { button.disabled = false; }
+});
+form.elements.url.addEventListener("input", () => {
+  document.getElementById("format-list").classList.add("hidden");
+  setMessage(document.getElementById("format-message"), "");
 });
 batchForm.addEventListener("submit", async (event) => {
   event.preventDefault();

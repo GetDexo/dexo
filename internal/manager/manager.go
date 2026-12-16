@@ -42,6 +42,7 @@ type Job struct {
 	BytesDone  int64           `json:"bytes_done"`
 	TotalBytes int64           `json:"total_bytes,omitempty"`
 	Playlist   bool            `json:"playlist,omitempty"`
+	Format     string          `json:"format,omitempty"`
 	Files      []string        `json:"files,omitempty"`
 	State      State           `json:"state"`
 	Error      string          `json:"error,omitempty"`
@@ -166,6 +167,10 @@ func (m *Manager) AddWithSHA256(rawURL, output string, parts int, sha256 string)
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
+	return m.AddSiteWithFormat(rawURL, dir, playlist, "")
+}
+
+func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format string) (Job, error) {
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
 	}
@@ -173,10 +178,10 @@ func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
-	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist}).Args(); err != nil {
+	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist, Format: format}).Args(); err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Playlist: playlist})
+	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Playlist: playlist, Format: format})
 }
 
 func (m *Manager) enqueue(j Job) (Job, error) {
@@ -345,7 +350,7 @@ func (m *Manager) Run(ctx context.Context) {
 		var files []string
 		switch job.Type {
 		case "site":
-			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist})
+			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format})
 		case "file":
 			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, OnProgress: func(p transfer.Progress) {
 				m.mu.Lock()

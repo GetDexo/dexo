@@ -16,9 +16,64 @@ func TestArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--quiet", "--paths", dir, "--print", "after_move:filepath", "--no-playlist", "--", "https://example.com/watch?v=1"}
+	want := []string{"--ignore-config", "--quiet", "--paths", dir, "--print", "after_move:filepath", "--no-playlist", "--", "https://example.com/watch?v=1"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %q; want %q", got, want)
+	}
+}
+
+func TestFormatArgsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	got, err := (Config{URL: "https://example.com/watch", Dir: dir, Format: "137"}).Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--ignore-config", "--quiet", "--paths", dir, "--print", "after_move:filepath", "--no-playlist", "--format", "137", "--", "https://example.com/watch"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("args = %q; want %q", got, want)
+	}
+	for _, format := range []string{"-f", "--exec", "bestvideo+bestaudio", "a b", strings.Repeat("x", 65)} {
+		if err := ValidateFormat(format); err == nil {
+			t.Fatalf("accepted format %q", format)
+		}
+	}
+	if _, err := (Config{URL: "https://user:pass@example.com/watch", Dir: dir}).Args(); err == nil {
+		t.Fatal("accepted embedded credentials")
+	}
+}
+
+func TestListFormatsUsesSafeArguments(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin := t.TempDir()
+	argsFile := filepath.Join(bin, "args")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$DEXO_ARGS_FILE\"\nprintf '%s\\n' 'ID EXT RESOLUTION' '18 mp4 360p'\n"
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DEXO_ARGS_FILE", argsFile)
+	got, err := ListFormats(context.Background(), "https://example.com/watch")
+	if err != nil || !strings.Contains(got, "18 mp4 360p") {
+		t.Fatalf("formats = %q, %v", got, err)
+	}
+	args, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(args) != "--ignore-config\n--no-playlist\n--list-formats\n--\nhttps://example.com/watch\n" {
+		t.Fatalf("args = %q", args)
+	}
+	if _, err := ListFormats(context.Background(), "https://user:pass@example.com/watch"); err == nil {
+		t.Fatal("accepted credentials")
+	}
+}
+
+func TestBoundedFormatOutput(t *testing.T) {
+	output := &boundedOutput{max: 3}
+	if n, err := output.Write([]byte("abcd")); n != 3 || err == nil || !output.exceeded || output.String() != "abc" {
+		t.Fatalf("bounded write = %d, %v, %t, %q", n, err, output.exceeded, output.String())
 	}
 }
 

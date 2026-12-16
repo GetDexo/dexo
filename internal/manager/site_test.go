@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,7 +26,7 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 	started := make(chan struct{})
 	var attempts atomic.Int32
 	m.siteRun = func(ctx context.Context, c site.Config) ([]string, error) {
-		if c.URL != "https://example.com/watch" || c.Dir != dir || !c.Playlist {
+		if c.URL != "https://example.com/watch" || c.Dir != dir || !c.Playlist || c.Format != "18" {
 			t.Errorf("unexpected site config: %+v", c)
 		}
 		if attempts.Add(1) == 1 {
@@ -34,11 +36,11 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 		}
 		return []string{filepath.Join(dir, "one.mp4"), filepath.Join(dir, "two.mp4")}, nil
 	}
-	j, err := m.AddSite("https://example.com/watch", dir, true)
+	j, err := m.AddSiteWithFormat("https://example.com/watch", dir, true, "18")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if j.Type != "site" || j.Output != dir || !j.Playlist {
+	if j.Type != "site" || j.Output != dir || !j.Playlist || j.Format != "18" {
 		t.Fatalf("new site job = %+v", j)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -66,7 +68,7 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := reopened.Get(j.ID)
-	if err != nil || stored.Type != "site" || len(stored.Files) != 2 {
+	if err != nil || stored.Type != "site" || stored.Format != "18" || len(stored.Files) != 2 {
 		t.Fatalf("stored site job = %+v, %v", stored, err)
 	}
 }
@@ -98,7 +100,7 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/watch", "dir": dir, "playlist": true})
+	input, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/watch", "dir": dir, "playlist": true, "format": "18"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +115,56 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &j); err != nil {
 		t.Fatal(err)
 	}
-	if j.Type != "site" || !j.Playlist {
+	if j.Type != "site" || !j.Playlist || j.Format != "18" {
 		t.Fatalf("API job = %+v", j)
+	}
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := reopened.Get(j.ID)
+	if err != nil || stored.Format != "18" {
+		t.Fatalf("stored site format = %+v, %v", stored, err)
+	}
+}
+
+func TestFormatDiscoveryRequiresAuth(t *testing.T) {
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/v1/site/formats?url=https%3A%2F%2Fexample.com%2Fwatch", nil)
+	res := httptest.NewRecorder()
+	Handler(m, "secret").ServeHTTP(res, req)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d", res.Code)
+	}
+}
+
+func TestFormatDiscoveryReturnsTable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte("#!/bin/sh\nprintf '%s\\n' 'ID EXT RESOLUTION' '18 mp4 360p'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/v1/site/formats?url=https%3A%2F%2Fexample.com%2Fwatch", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	res := httptest.NewRecorder()
+	Handler(m, "secret").ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", res.Code, res.Body.String())
+	}
+	var result struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil || !strings.Contains(result.Text, "18 mp4 360p") {
+		t.Fatalf("format result = %+v, %v", result, err)
 	}
 }

@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -12,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/GetDexo/dexo/internal/site"
 )
 
 func Token(dir string) (string, error) {
@@ -67,6 +70,16 @@ func Handler(m *Manager, token string) http.Handler {
 	mux.HandleFunc("GET /v1/jobs", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m.List(r.URL.Query().Get("all") == "true"))
 	})
+	mux.HandleFunc("GET /v1/site/formats", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		result, err := site.ListFormats(ctx, r.URL.Query().Get("url"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"text": result})
+	})
 	mux.HandleFunc("POST /v1/jobs", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Type     string `json:"type"`
@@ -76,6 +89,7 @@ func Handler(m *Manager, token string) http.Handler {
 			Parts    int    `json:"parts"`
 			SHA256   string `json:"sha256"`
 			Playlist bool   `json:"playlist"`
+			Format   string `json:"format"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -93,7 +107,7 @@ func Handler(m *Manager, token string) http.Handler {
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
-			j, err = m.AddSite(input.URL, input.Dir, input.Playlist)
+			j, err = m.AddSiteWithFormat(input.URL, input.Dir, input.Playlist, input.Format)
 		case "metalink":
 			if input.Dir == "" {
 				input.Dir = input.Output

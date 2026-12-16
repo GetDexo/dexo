@@ -34,6 +34,14 @@
           </div>
           <div id="sha256-field"><label for="sha256">Expected SHA-256 (optional)</label><input id="sha256" name="sha256" type="text" pattern="[A-Fa-f0-9]{64}" placeholder="64-character hex digest" autocomplete="off"><small>Dexo verifies the complete file before publishing it.</small></div>
           <label class="check hidden" id="playlist-field"><input id="playlist" name="playlist" type="checkbox"> Download playlist</label>
+          <div id="format-field" class="hidden">
+            <label for="format">Format ID (optional)</label>
+            <input id="format" name="format" type="text" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="For example, 18 or bestaudio" autocomplete="off" aria-describedby="format-help">
+            <small id="format-help">Choose one ID from the available formats. Leave blank for yt-dlp's default.</small>
+            <button type="button" id="list-formats" class="secondary">List available formats</button>
+            <p id="format-message" class="message" role="status" aria-live="polite"></p>
+            <pre id="format-list" class="format-list hidden" aria-label="Available site formats"></pre>
+          </div>
           <div class="form-actions"><button type="submit" id="add-button">Add download</button><p id="form-message" class="message" role="status" aria-live="polite"></p></div>
         </form>
       </section>
