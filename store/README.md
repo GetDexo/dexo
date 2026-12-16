@@ -89,9 +89,13 @@ changes.
   calls its 440×280 promotional tile optional. Edge accepts up to
   six 640×480 or 1280×800 screenshots and may accept a 440×280 tile. Do not
   submit a mockup as a product screenshot.
-- Firefox AMO listing screenshots and Mac App Store screenshots should be
-  captured from the actual installed extension/app. App Store Connect requires
-  Mac screenshots at supported sizes, such as 1280×800 or 1440×900.
+- `assets/firefox-extension-popup-1280x800.png` is a real Firefox 156.0.1
+  WebDriver capture of the temporarily installed popup after the native host
+  completed a local fixture job. The localhost URL and job ID are test data.
+  Review the image and AMO's current screenshot requirements before upload.
+  Mac App Store screenshots still need to be captured from the signed Safari
+  app. App Store Connect requires Mac screenshots at supported sizes, such as
+  1280×800 or 1440×900.
 
 ## Build artifacts
 

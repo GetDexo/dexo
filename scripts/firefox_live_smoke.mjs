@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { connect } from "node:net";
-import { access, mkdtemp, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,10 @@ import { fileURLToPath } from "node:url";
 const firefox = process.env.FIREFOX_BINARY;
 const geckodriver = process.env.GECKODRIVER;
 if (!firefox || !geckodriver) throw new Error("Set FIREFOX_BINARY and GECKODRIVER to executable paths.");
+const captureStoreAsset = process.argv.includes("--capture-store-asset");
+if (process.argv.some((argument) => argument.startsWith("--") && argument !== "--capture-store-asset")) {
+  throw new Error("Only --capture-store-asset is supported.");
+}
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(label, check, timeout = 30000) {
@@ -101,6 +105,7 @@ try {
   } } });
   sessionID = session.sessionId;
   const prefix = `/session/${sessionID}`;
+  if (captureStoreAsset) await command("POST", prefix + "/window/rect", { width: 1280, height: 800 });
   const addonID = await command("POST", prefix + "/moz/addon/install", { path: xpi, temporary: true });
   assert.equal(addonID, "bridge@getdexo.net");
 
@@ -131,6 +136,30 @@ try {
   const downloaded = files.find((name) => name.startsWith("firefox-real-dexo-") && name.endsWith(".bin"));
   assert.ok(downloaded, `missing downloaded file in ${files.join(", ")}`);
   assert.deepEqual(await readFile(path.join(home, "Downloads", downloaded)), body);
+  if (captureStoreAsset) {
+    await command("POST", prefix + "/execute/sync", {
+      script: "document.querySelector('#refresh').click();", args: [],
+    });
+    await until("completed job in Firefox popup", async () => (await command("POST", prefix + "/execute/sync", {
+      script: "return document.querySelector('#jobs').textContent;", args: [],
+    })).includes("completed"));
+    let png = Buffer.from(await command("GET", prefix + "/screenshot"), "base64");
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    const viewportWidth = png.readUInt32BE(16);
+    const viewportHeight = png.readUInt32BE(20);
+    if (viewportWidth !== 1280 || viewportHeight !== 800) {
+      // WebDriver sets the outer window; its screenshot contains the smaller
+      // content viewport. Adjust the outer dimensions by the observed delta.
+      await command("POST", prefix + "/window/rect", {
+        width: 1280 + (1280 - viewportWidth), height: 800 + (800 - viewportHeight),
+      });
+      png = Buffer.from(await command("GET", prefix + "/screenshot"), "base64");
+    }
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 800], "Firefox store screenshot dimensions");
+    const destination = path.join(repo, "store/assets/firefox-extension-popup-1280x800.png");
+    await writeFile(destination, png);
+    console.log(`Captured real Firefox popup at ${destination}`);
+  }
   console.log(`Real Firefox ${session.capabilities.browserVersion}: popup → registered native host → shared Dexo queue → verified file (${id})`);
 } catch (error) {
   error.message += driverLog ? `\nGeckodriver: ${driverLog.slice(-10000)}` : "";
