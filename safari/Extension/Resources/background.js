@@ -5,27 +5,23 @@ browser.runtime.onInstalled.addListener(() => {
   browser.contextMenus.create({ id: MENU_ID, title: "Download link with Dexo", contexts: ["link"] });
 });
 
-async function showResult(tabId, response, error) {
-  const ok = !error && response && response.ok;
-  await browser.action.setBadgeText({ tabId, text: ok ? "OK" : "ERR" });
-  await browser.action.setBadgeBackgroundColor({ tabId, color: ok ? "#16845b" : "#b42318" });
-  await browser.action.setTitle({ tabId, title: ok ? `Dexo queued ${response.job_id}` : `Dexo: ${error || response?.error || "No response"}` });
-}
-
 async function enqueue(tabId, url) {
-  if (!/^https?:\/\//i.test(url || "")) {
-    await showResult(tabId, null, "Only HTTP and HTTPS links are supported");
-    return;
-  }
+  const target = tabId == null ? {} : { tabId };
+  let response;
+  let error;
   try {
-    const response = await browser.runtime.sendNativeMessage(HOST, { type: "enqueue", url });
-    await showResult(tabId, response, null);
-  } catch (error) {
-    await showResult(tabId, null, error.message);
-  }
+    if (!/^https?:\/\//i.test(url || "")) throw new Error("Only HTTP and HTTPS links are supported");
+    response = await browser.runtime.sendNativeMessage(HOST, { type: "enqueue", url });
+    if (!response?.ok) throw new Error(response?.error || "No response");
+    const { recentJobs = [] } = await browser.storage.local.get({ recentJobs: [] });
+    const job = { id: response.job_id, kind: "File", url, state: response.state || "queued" };
+    await browser.storage.local.set({ recentJobs: [job, ...recentJobs.filter((entry) => entry.id !== job.id)].slice(0, 10) });
+  } catch (failure) { error = failure.message; }
+  await browser.action.setBadgeText({ ...target, text: error ? "ERR" : "OK" });
+  await browser.action.setBadgeBackgroundColor({ ...target, color: error ? "#b42318" : "#16845b" });
+  await browser.action.setTitle({ ...target, title: error ? `Dexo: ${error}` : `Dexo queued file job ${response.job_id}` });
 }
 
-browser.action.onClicked.addListener((tab) => enqueue(tab.id, tab.url));
 browser.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_ID) enqueue(tab?.id, info.linkUrl);
 });

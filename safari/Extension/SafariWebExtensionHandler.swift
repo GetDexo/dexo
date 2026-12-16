@@ -3,50 +3,83 @@ import SafariServices
 
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     private let groupID = "group.net.getdexo.safari"
+    private let service = URL(string: "http://127.0.0.1:39009")!
 
     func beginRequest(with context: NSExtensionContext) {
         guard let item = context.inputItems.first as? NSExtensionItem,
               let userInfo = item.userInfo as? [String: Any],
               let message = userInfo[SFExtensionMessageKey] as? [String: Any],
-              message["type"] as? String == "enqueue",
-              let rawURL = message["url"] as? String,
-              let url = URL(string: rawURL),
-              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              url.host != nil,
-              url.user == nil,
-              url.password == nil else {
-            respond(context, ["ok": false, "error": "A plain HTTP or HTTPS URL is required."])
+              let type = message["type"] as? String else {
+            respond(context, ["ok": false, "error": "Invalid Dexo request."])
             return
         }
 
-        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID),
-              let data = try? Data(contentsOf: group.appendingPathComponent("service.json")),
-              let config = try? JSONSerialization.jsonObject(with: data) as? [String: String],
-              let token = config["token"], token.count == 64,
-              let directory = config["downloadDirectory"], !directory.isEmpty else {
+        guard let config = loadConfig() else {
             respond(context, ["ok": false, "error": "Open Dexo for Safari once to connect it."])
             return
         }
 
+        switch type {
+        case "enqueue", "enqueue_site":
+            guard let rawURL = message["url"] as? String,
+                  let url = URL(string: rawURL),
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.host != nil, url.user == nil, url.password == nil else {
+                respond(context, ["ok": false, "error": "A plain HTTP or HTTPS URL is required."])
+                return
+            }
+            let payload: [String: Any]
+            if type == "enqueue_site" {
+                payload = ["type": "site", "url": rawURL, "dir": config.directory, "playlist": false]
+            } else {
+                let name = safeFilename(for: url)
+                let output = (config.directory as NSString).appendingPathComponent(name)
+                payload = ["type": "file", "url": rawURL, "output": output, "parts": 4]
+            }
+            send(context, method: "POST", path: "/v1/jobs", token: config.token, payload: payload)
+        case "status":
+            guard let id = message["id"] as? String,
+                  id.count == 12,
+                  id.unicodeScalars.allSatisfy({ ("0"..."9").contains(String($0)) || ("a"..."f").contains(String($0)) }) else {
+                respond(context, ["ok": false, "error": "Invalid job ID."])
+                return
+            }
+            send(context, method: "GET", path: "/v1/jobs/\(id)", token: config.token, payload: nil)
+        default:
+            respond(context, ["ok": false, "error": "Unknown Dexo request."])
+        }
+    }
+
+    private func loadConfig() -> (token: String, directory: String)? {
+        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID),
+              let data = try? Data(contentsOf: group.appendingPathComponent("service.json")),
+              let config = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              let token = config["token"], token.count == 64,
+              let directory = config["downloadDirectory"], !directory.isEmpty else { return nil }
+        return (token, directory)
+    }
+
+    private func safeFilename(for url: URL) -> String {
         let original = url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent
-        let allowed = CharacterSet(charactersIn: "<>:\"/\\|?*").union(.controlCharacters)
-        let cleaned = original.unicodeScalars.map { allowed.contains($0) ? "_" : String($0) }.joined()
+        let forbidden = CharacterSet(charactersIn: "<>:\"/\\|?*").union(.controlCharacters)
+        let cleaned = original.unicodeScalars.map { forbidden.contains($0) ? "_" : String($0) }.joined()
             .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         let base = cleaned.isEmpty ? "download" : String(cleaned.prefix(120))
         let ext = (base as NSString).pathExtension
         let stem = ext.isEmpty ? base : String(base.dropLast(ext.count + 1))
         let suffix = "-dexo-\(UUID().uuidString.prefix(8))"
-        let name = ext.isEmpty ? "\(stem)\(suffix)" : "\(stem)\(suffix).\(ext)"
-        let output = (directory as NSString).appendingPathComponent(name)
-        guard let endpoint = URL(string: "http://127.0.0.1:39009/v1/jobs") else {
-            respond(context, ["ok": false, "error": "Dexo service address is invalid."])
-            return
-        }
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
+        return ext.isEmpty ? "\(stem)\(suffix)" : "\(stem)\(suffix).\(ext)"
+    }
+
+    private func send(_ context: NSExtensionContext, method: String, path: String,
+                      token: String, payload: [String: Any]?) {
+        var request = URLRequest(url: service.appendingPathComponent(path))
+        request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["url": rawURL, "output": output, "parts": 4])
+        if let payload {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        }
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
             if let error {
@@ -57,10 +90,11 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             guard (200..<300).contains(status), let data,
                   let job = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let id = job["id"] as? String else {
-                self.respond(context, ["ok": false, "error": "Dexo could not queue this URL."])
+                self.respond(context, ["ok": false, "error": "Dexo could not \(method == "POST" ? "queue this URL" : "read this job")."])
                 return
             }
-            self.respond(context, ["ok": true, "job_id": id])
+            self.respond(context, ["ok": true, "job_id": id,
+                                   "state": job["state"] as? String ?? "unknown"])
         }.resume()
     }
 

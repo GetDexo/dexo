@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dexo</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header><strong>Dexo</strong><span>Download manager</span></header>
+    <section>
+      <button id="page" type="button">Find media on this page</button>
+      <p class="hint">Uses yt-dlp for supported sites.</p>
+      <form id="link-form">
+        <label for="url">Download a file from a link</label>
+        <input id="url" type="url" placeholder="https://example.com/file.zip" required>
+        <button type="submit">Add file download</button>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p>
+    </section>
+    <section>
+      <div class="row"><h2>Recent submissions</h2><button id="refresh" class="quiet" type="button">Refresh</button></div>
+      <p class="hint">Last 10 jobs sent from this browser.</p>
+      <ul id="jobs"></ul>
+    </section>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -48,6 +48,12 @@ targets:
         buildPhase: resources
       - path: Extension/Resources/background.js
         buildPhase: resources
+      - path: Extension/Resources/popup.html
+        buildPhase: resources
+      - path: Extension/Resources/popup.css
+        buildPhase: resources
+      - path: Extension/Resources/popup.js
+        buildPhase: resources
     info:
       path: Extension/Info.plist
       properties:

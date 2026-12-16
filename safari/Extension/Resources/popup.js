@@ -1,0 +1,105 @@
+const HOST = "net.getdexo.safari";
+const api = globalThis.browser || chrome;
+const isFirefox = Boolean(globalThis.browser);
+const message = document.querySelector("#message");
+const jobs = document.querySelector("#jobs");
+const pageButton = document.querySelector("#page");
+const linkForm = document.querySelector("#link-form");
+const urlInput = document.querySelector("#url");
+
+function native(request) {
+  if (isFirefox) return api.runtime.sendNativeMessage(HOST, request);
+  return new Promise((resolve, reject) => api.runtime.sendNativeMessage(HOST, request, (response) => {
+    const error = api.runtime.lastError;
+    if (error) reject(new Error(error.message));
+    else resolve(response);
+  }));
+}
+
+function storageGet() {
+  if (isFirefox) return api.storage.local.get({ recentJobs: [] });
+  return new Promise((resolve) => api.storage.local.get({ recentJobs: [] }, resolve));
+}
+
+function storageSet(value) {
+  if (isFirefox) return api.storage.local.set(value);
+  return new Promise((resolve) => api.storage.local.set(value, resolve));
+}
+
+function activeTab() {
+  if (isFirefox) return api.tabs.query({ active: true, currentWindow: true }).then((tabs) => tabs[0]);
+  return new Promise((resolve) => api.tabs.query({ active: true, currentWindow: true }, (tabs) => resolve(tabs[0])));
+}
+
+function notice(text, error = false) {
+  message.textContent = text;
+  message.classList.toggle("error", error);
+}
+
+function validURL(value) {
+  try { return ["http:", "https:"].includes(new URL(value).protocol); }
+  catch { return false; }
+}
+
+function render(list) {
+  jobs.replaceChildren();
+  if (!list.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No jobs submitted from this browser yet.";
+    jobs.append(empty);
+    return;
+  }
+  for (const job of list) {
+    const row = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = `${job.kind}: ${job.state || "unknown"}`;
+    const detail = document.createElement("span");
+    detail.textContent = `${job.id} · ${job.url}`;
+    detail.title = job.url;
+    row.append(title, detail);
+    jobs.append(row);
+  }
+}
+
+async function refresh() {
+  const { recentJobs = [] } = await storageGet();
+  const updated = await Promise.all(recentJobs.map(async (job) => {
+    try {
+      const reply = await native({ type: "status", id: job.id });
+      return reply?.ok ? { ...job, state: reply.state } : job;
+    } catch { return job; }
+  }));
+  const latest = (await storageGet()).recentJobs || [];
+  const states = new Map(updated.map((job) => [job.id, job.state]));
+  const merged = latest.map((job) => ({ ...job, state: states.get(job.id) || job.state }));
+  await storageSet({ recentJobs: merged });
+  render(merged);
+}
+
+async function submit(url, type, button) {
+  if (!validURL(url)) return notice("Enter an HTTP or HTTPS URL.", true);
+  button.disabled = true;
+  notice("Sending to Dexo…");
+  try {
+    const reply = await native({ type, url });
+    if (!reply?.ok) throw new Error(reply?.error || "Dexo did not respond.");
+    const kind = type === "enqueue_site" ? "Site media" : "File";
+    const { recentJobs = [] } = await storageGet();
+    await storageSet({ recentJobs: [{ id: reply.job_id, kind, url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });
+    notice(`Queued ${kind.toLowerCase()} job ${reply.job_id}.`);
+    await refresh();
+  } catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; }
+}
+
+pageButton.addEventListener("click", async () => {
+  const tab = await activeTab();
+  if (!tab?.url) return notice("No page URL is available in this tab.", true);
+  await submit(tab.url, "enqueue_site", pageButton);
+});
+linkForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submit(urlInput.value.trim(), "enqueue", linkForm.querySelector("button"));
+});
+document.querySelector("#refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message, true)));
+refresh().catch((error) => notice(error.message, true));
