@@ -8,6 +8,16 @@
   const modes = ["system", "light", "dark"];
   let preference = "system";
 
+  function syncToolbarIcon(dark) {
+    if (!api.action?.setIcon) return;
+    const suffix = dark ? "-dark" : "";
+    const path = Object.fromEntries([16, 32, 48, 128].map((size) => [size, `icons/dexo-${size}${suffix}.png`]));
+    try {
+      const result = api.action.setIcon({ path });
+      result?.catch?.(() => {});
+    } catch (_) { /* Popup appearance still works if the toolbar API is unavailable. */ }
+  }
+
   function storedTheme() {
     if (firefox) return api.storage.local.get({ theme: "system" }).then((data) => data.theme);
     return new Promise((resolve, reject) => api.storage.local.get({ theme: "system" }, (data) => {
@@ -27,9 +37,10 @@
   function render() {
     if (preference === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", preference);
+    const dark = preference === "dark" || (preference === "system" && system?.matches);
     const icon = document.querySelector(".brand img");
-    if (icon) icon.src = preference === "dark" || (preference === "system" && system?.matches)
-      ? "icons/dexo-32-dark.png" : "icons/dexo-32.png";
+    if (icon) icon.src = dark ? "icons/dexo-32-dark.png" : "icons/dexo-32.png";
+    syncToolbarIcon(dark);
     const next = modes[(modes.indexOf(preference) + 1) % modes.length];
     label.textContent = preference[0].toUpperCase() + preference.slice(1);
     button.setAttribute("aria-label", `Appearance: ${preference}. Activate to use ${next} appearance.`);

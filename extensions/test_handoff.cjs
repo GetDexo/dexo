@@ -8,11 +8,12 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
 const item = { id: 7, state: "in_progress", danger: "safe", url: "https://example.com/archive.zip" };
 const queued = { ok: true, job_id: "abc123abc123", state: "queued" };
 
-function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress", nativeError = "" } = {}) {
-  const calls = { native: [], canceled: [], badges: [] };
-  const state = { autoHandoff: enabled, recentJobs: [] };
+function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress", nativeError = "", theme = "system" } = {}) {
+  const calls = { native: [], canceled: [], badges: [], icons: [] };
+  const state = { autoHandoff: enabled, recentJobs: [], theme };
   let onCreated;
   let onAdded;
+  let onStorageChanged;
   let searches = 0;
   const chrome = {
     runtime: { onInstalled: { addListener() {} }, sendNativeMessage(_host, request, callback) {
@@ -22,11 +23,11 @@ function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAv
       delete chrome.runtime.lastError;
     } },
     contextMenus: { create() {}, onClicked: { addListener() {} } },
-    action: { setBadgeText(value) { calls.badges.push(value.text); }, setBadgeBackgroundColor() {}, setTitle() {} },
+    action: { setBadgeText(value) { calls.badges.push(value.text); }, setBadgeBackgroundColor() {}, setTitle() {}, setIcon(value) { calls.icons.push(value.path); } },
     storage: { local: {
       get(defaults, callback) { callback({ ...defaults, ...state }); },
       set(value) { Object.assign(state, value); },
-    } },
+    }, onChanged: { addListener(listener) { onStorageChanged = listener; } } },
     permissions: { contains(_query, callback) { callback(granted); }, onAdded: { addListener(listener) { onAdded = listener; } } },
     downloads: apiAvailable ? {
       onCreated: { hasListener(listener) { return onCreated === listener; }, addListener(listener) { onCreated = listener; }, fire(candidate) { onCreated(candidate); } },
@@ -36,14 +37,15 @@ function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAv
   };
   const source = fs.readFileSync(path.join(__dirname, "chromium/background.js"), "utf8");
   vm.runInNewContext(source, { chrome, URL });
-  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, chrome };
+  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, onStorageChanged, chrome };
 }
 
-function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress", nativeError = "" } = {}) {
-  const calls = { native: [], canceled: [], badges: [] };
-  const state = { autoHandoff: enabled, recentJobs: [] };
+function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress", nativeError = "", theme = "system" } = {}) {
+  const calls = { native: [], canceled: [], badges: [], icons: [] };
+  const state = { autoHandoff: enabled, recentJobs: [], theme };
   let onCreated;
   let onAdded;
+  let onStorageChanged;
   let searches = 0;
   const browser = {
     runtime: { onInstalled: { addListener() {} }, async sendNativeMessage(_host, request) {
@@ -52,11 +54,11 @@ function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAva
       return reply;
     } },
     contextMenus: { create() {}, onClicked: { addListener() {} } },
-    action: { async setBadgeText(value) { calls.badges.push(value.text); }, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    action: { async setBadgeText(value) { calls.badges.push(value.text); }, async setBadgeBackgroundColor() {}, async setTitle() {}, async setIcon(value) { calls.icons.push(value.path); } },
     storage: { local: {
       async get(defaults) { return { ...defaults, ...state }; },
       async set(value) { Object.assign(state, value); },
-    } },
+    }, onChanged: { addListener(listener) { onStorageChanged = listener; } } },
     permissions: { async contains() { return granted; }, onAdded: { addListener(listener) { onAdded = listener; } } },
     downloads: apiAvailable ? {
       onCreated: { hasListener(listener) { return onCreated === listener; }, addListener(listener) { onCreated = listener; }, fire(candidate) { onCreated(candidate); } },
@@ -66,10 +68,20 @@ function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAva
   };
   const source = fs.readFileSync(path.join(__dirname, "firefox/background.js"), "utf8");
   vm.runInNewContext(source, { browser, URL });
-  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, browser };
+  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, onStorageChanged, browser };
 }
 
 for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefoxFixture]]) {
+  test(`${name}: saved appearance restores toolbar art and follows explicit changes`, async () => {
+    const app = fixture({ theme: "dark" });
+    await tick();
+    assert.equal(app.calls.icons.at(-1)[32], "icons/dexo-32-dark.png");
+    app.onStorageChanged({ theme: { oldValue: "dark", newValue: "light" } }, "local");
+    assert.equal(app.calls.icons.at(-1)[32], "icons/dexo-32.png");
+    app.onStorageChanged({ theme: { oldValue: "light", newValue: "dark" } }, "sync");
+    assert.equal(app.calls.icons.at(-1)[32], "icons/dexo-32.png");
+  });
+
   test(`${name}: default-off behavior leaves browser download alone`, async () => {
     const app = fixture({ enabled: false });
     app.onCreated(item);

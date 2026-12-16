@@ -1,6 +1,18 @@
 const HOST = "net.getdexo.bridge";
 const MENU_ID = "dexo-download-link";
 
+function setSavedToolbarIcon(theme) {
+  if (theme !== "light" && theme !== "dark") return;
+  const suffix = theme === "dark" ? "-dark" : "";
+  const path = Object.fromEntries([16, 32, 48, 128].map((size) => [size, `icons/dexo-${size}${suffix}.png`]));
+  browser.action.setIcon({ path }).catch(() => {});
+}
+
+browser.storage.local.get({ theme: "system" }).then(({ theme }) => setSavedToolbarIcon(theme)).catch(() => {});
+browser.storage.onChanged?.addListener((changes, area) => {
+  if (area === "local" && changes.theme) setSavedToolbarIcon(changes.theme.newValue);
+});
+
 browser.runtime.onInstalled.addListener(() => {
   browser.contextMenus.create({ id: MENU_ID, title: "Download link with Dexo", contexts: ["link"] });
 });

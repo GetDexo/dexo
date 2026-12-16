@@ -4,7 +4,7 @@ The Chrome and Edge extension is in `extensions/chromium`; the Firefox extension
 
 The popup shows the last 10 jobs submitted from that browser. **Refresh** asks the local Dexo service for each job's current state. This is a recent-submissions view, not the entire queue; use `dxo ps -a` or the desktop UI for the full queue. The extension stores those job IDs and URLs in browser-local extension storage. Its required permissions are `activeTab`, `contextMenus`, `nativeMessaging`, and `storage`; it does not request host-wide browsing access.
 
-The popup follows the browser's light or dark appearance by default. Its **System / Light / Dark** appearance button cycles through those modes and stores an explicit choice in extension-local storage. The fonts are bundled with the extension, so the popup does not request font files from a third-party service. The action icons and sharp editorial styling use the same visual tokens as the Dexo website.
+The popup follows the browser's light or dark appearance by default. Its **System / Light / Dark** appearance button cycles through those modes and stores an explicit choice in extension-local storage. Chrome, Edge, and Firefox use the matching light or dark toolbar icon when the popup opens; an explicit choice is also restored when the extension starts. In System mode, a closed popup cannot observe later operating-system appearance changes, so reopen it to refresh the toolbar icon. The fonts are bundled with the extension, so the popup does not request font files from a third-party service. The action icons and sharp editorial styling use the same visual tokens as the Dexo website.
 
 ## Optional new-download handoff
 
