@@ -214,6 +214,7 @@ try {
   });
   chrome = spawn(browserBinary, [
     "--headless=new", "--disable-gpu", "--disable-background-networking", "--no-proxy-server", "--use-mock-keychain", "--no-first-run",
+    ...(process.env.DEXO_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),
     "--no-default-browser-check", `--user-data-dir=${profile}`, "--remote-debugging-port=0",
     `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "about:blank",
   ], {

@@ -1,0 +1,58 @@
+name: Browser release package live smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-handoff:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, edge]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Download and verify public v0.2.12 extension packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dexo-extension-release"
+          gh release download v0.2.12 -R GetDexo/dexo \
+            -D "$RUNNER_TEMP/dexo-extension-release" \
+            -p dexo-chrome.zip -p dexo-edge.zip -p dexo-firefox.xpi \
+            -p EXTENSION_SHA256SUMS
+          cd "$RUNNER_TEMP/dexo-extension-release"
+          sha256sum -c EXTENSION_SHA256SUMS
+          echo "DEXO_EXTENSION_ARCHIVE=$RUNNER_TEMP/dexo-extension-release/dexo-${{ matrix.browser }}.zip" >> "$GITHUB_ENV"
+      - name: Install official Chrome for Testing
+        if: matrix.browser == 'chrome'
+        run: python3 scripts/download_chrome_for_testing.py
+      - name: Install official Microsoft Edge
+        if: matrix.browser == 'edge'
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/microsoft.asc" https://packages.microsoft.com/keys/microsoft.asc
+          gpg --dearmor --output "$RUNNER_TEMP/microsoft.gpg" "$RUNNER_TEMP/microsoft.asc"
+          sudo install -D -m 0644 "$RUNNER_TEMP/microsoft.gpg" /etc/apt/keyrings/dexo-edge.gpg
+          echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/dexo-edge.gpg] https://packages.microsoft.com/repos/edge stable main' | sudo tee /etc/apt/sources.list.d/dexo-edge.list
+          sudo apt-get update -qq
+          sudo apt-get install -y microsoft-edge-stable
+          edge="$(command -v microsoft-edge || command -v microsoft-edge-stable)"
+          test -x "$edge"
+          echo "EDGE_BINARY=$edge" >> "$GITHUB_ENV"
+      - name: Exercise real browser native host and exact output bytes
+        env:
+          DEXO_CHROME_NO_SANDBOX: '1'
+        run: node scripts/chromium_live_smoke.mjs
