@@ -57,6 +57,15 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "serve":
 		return serve(ctx, dir)
+	case "shutdown":
+		if len(args) != 1 {
+			return usage()
+		}
+		if err := shutdownService(ctx, dir); err != nil {
+			return err
+		}
+		fmt.Println("Dexo service stopped; active downloads remain queued for the next start.")
+		return nil
 	case "ui":
 		token, err := manager.Token(dir)
 		if err != nil {
@@ -397,6 +406,10 @@ func serve(ctx context.Context, dir string) error {
 	if err != nil {
 		return fmt.Errorf("service listen: %w", err)
 	}
+	return serveOnListener(ctx, dir, listener)
+}
+
+func serveOnListener(ctx context.Context, dir string, listener net.Listener) error {
 	defer listener.Close()
 	token, err := manager.Token(dir)
 	if err != nil {
@@ -406,23 +419,55 @@ func serve(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
+	serviceCtx, stopService := context.WithCancel(ctx)
+	defer stopService()
+	runnerDone := make(chan struct{})
+	go func() { m.Run(serviceCtx); close(runnerDone) }()
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", manager.Handler(m, token))
+	mux.Handle("/v1/", manager.Handler(m, token, func() {
+		stopService()
+		<-runnerDone
+	}))
 	mux.Handle("/ui", ui.Handler())
 	mux.Handle("/ui/", ui.Handler())
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go m.Run(ctx)
+	shutdownDone := make(chan struct{})
 	go func() {
-		<-ctx.Done()
+		defer close(shutdownDone)
+		<-serviceCtx.Done()
+		<-runnerDone
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = server.Shutdown(shutdown)
 	}()
 	err = server.Serve(listener)
+	stopService()
+	<-runnerDone
 	if errors.Is(err, http.ErrServerClosed) {
+		<-shutdownDone
 		return nil
 	}
 	return err
+}
+
+func shutdownService(ctx context.Context, dir string) error {
+	if _, err := os.Stat(filepath.Join(dir, "token")); errors.Is(err, os.ErrNotExist) {
+		return errors.New("service is not running")
+	} else if err != nil {
+		return err
+	}
+	token, err := manager.Token(dir)
+	if err != nil {
+		return err
+	}
+	ready, err := serviceReady(ctx, token)
+	if err != nil {
+		return err
+	}
+	if !ready {
+		return errors.New("service is not running")
+	}
+	return requestWithToken(ctx, token, "POST", "/v1/shutdown", nil, nil)
 }
 
 func request(ctx context.Context, dir, method, path string, payload any, output any) error {
@@ -433,6 +478,10 @@ func request(ctx context.Context, dir, method, path string, payload any, output 
 	if err := ensureService(ctx, dir, token); err != nil {
 		return err
 	}
+	return requestWithToken(ctx, token, method, path, payload, output)
+}
+
+func requestWithToken(ctx context.Context, token, method, path string, payload any, output any) error {
 	var body io.Reader
 	if payload != nil {
 		data, err := json.Marshal(payload)
@@ -539,4 +588,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | version"

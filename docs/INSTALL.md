@@ -47,7 +47,7 @@ Windows may warn that an unsigned early build is unrecognized. Verify its checks
 
 ## Upgrade and remove
 
-For an upgrade, stop the running Dexo service, extract the newer release, and run its `dexo-install install` command again. The service has no stop command yet; stop the `dxo serve` process through your operating system's process manager. Re-register browser hosts if the binary path changes. Jobs and the private API token live outside the installation folder in the per-user config directory (`DEXO_HOME` can override it).
+For an upgrade, run `dxo shutdown` and wait for it to report that the service stopped. Active downloads return to the saved queue and resume when the service starts again. Then extract the newer release and run its `dexo-install install` command. Re-register browser hosts if the binary path changes. Jobs and the private API token live outside the installation folder in the per-user config directory (`DEXO_HOME` can override it).
 
 To remove a helper-managed installation, run `dexo-install uninstall` with the same `-to` path you used for installation (or omit `-to` for the default path). Pass `-chrome`, `-edge`, and/or `-firefox` to remove host registrations that point to this installation. It refuses to remove browser registrations pointing elsewhere. Run the uninstaller from an extracted release folder or a copy outside the installation folder on Windows, because Windows cannot remove a running executable. Stop any running Dexo process first.
 

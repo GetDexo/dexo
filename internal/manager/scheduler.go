@@ -20,7 +20,7 @@ func (m *Manager) runScheduler(ctx context.Context) {
 			return
 		}
 		m.mu.Lock()
-		for ctx.Err() == nil && len(m.cancel) < m.settings.MaxConcurrent {
+		for ctx.Err() == nil && !m.stopping && len(m.cancel) < m.settings.MaxConcurrent {
 			next, host := m.nextEligibleLockedAt(lastHost, time.Now())
 			if next == nil {
 				break

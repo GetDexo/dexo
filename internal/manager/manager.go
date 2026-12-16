@@ -64,6 +64,7 @@ type Job struct {
 
 type Manager struct {
 	mu           sync.Mutex
+	stopping     bool
 	path         string
 	jobs         map[string]*Job
 	cancel       map[string]context.CancelFunc
@@ -288,6 +289,9 @@ func (m *Manager) enqueue(j Job) (Job, error) {
 	j.State, j.CreatedAt, j.UpdatedAt = Queued, now, now
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.stopping {
+		return Job{}, errors.New("service is shutting down")
+	}
 	if m.jobs[j.ID] != nil {
 		return Job{}, errors.New("job ID collision")
 	}
@@ -298,6 +302,14 @@ func (m *Manager) enqueue(j Job) (Job, error) {
 	}
 	m.signal()
 	return cloneJob(j), nil
+}
+
+// BeginShutdown stops accepting new jobs while active workers drain. Their
+// canceled contexts cause running jobs to return to the durable queue.
+func (m *Manager) BeginShutdown() {
+	m.mu.Lock()
+	m.stopping = true
+	m.mu.Unlock()
 }
 
 func newJobID() (string, error) {

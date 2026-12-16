@@ -66,8 +66,17 @@ func Token(dir string) (string, error) {
 	return "", fmt.Errorf("service token at %s is empty", path)
 }
 
-func Handler(m *Manager, token string) http.Handler {
+func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, r *http.Request) {
+		if len(shutdown) == 0 || shutdown[0] == nil {
+			http.Error(w, "shutdown is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		m.BeginShutdown()
+		shutdown[0]()
+		writeJSON(w, http.StatusOK, map[string]string{"status": "stopped"})
+	})
 	mux.HandleFunc("GET /v1/settings", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, m.GetSettings())
 	})
