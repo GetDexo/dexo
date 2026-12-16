@@ -162,17 +162,42 @@ of an existing host. Do not use a personal browser profile for store capture.
 
 ## Publisher checklist
 
-1. Verify the public support and privacy URLs and finalize the screenshots
-   and listing artwork. Review store privacy answers against the exact release.
-2. Register the Chrome Web Store developer account, pay its one-time fee, and
-   upload `dexo-chrome.zip`; complete listing, privacy, distribution, and
-   reviewer instructions, then submit for review.
-3. Register Microsoft Edge Partner Center, upload `dexo-edge.zip`, complete
-   properties, privacy, listing, and reviewer notes, then submit for review.
-4. Register AMO developer account, upload `dexo-firefox.xpi`, complete source,
-   license, support, privacy, and reviewer fields, then submit for signing and
-   review. Preserve the stable `bridge@getdexo.net` add-on ID.
-5. For Safari, enroll in the Apple Developer Program and provision both app
+### Owner prerequisites for the first submission
+
+1. Choose a monitored publisher and support email. Google requires a verified
+   contact email; Mozilla asks for support email and website details. The
+   public issue tracker can remain the support website, but a working mailbox
+   must be provided in the publisher forms. Do not enter an unverified address
+   just because `getdexo.net` is registered.
+2. [Register a Chrome Web Store developer account](https://developer.chrome.com/docs/webstore/register)
+   with the Google account that should own Dexo. Google charges a one-time
+   registration fee and asks the owner to accept its developer agreement.
+   The official guide does not specify the amount; the dashboard displays it
+   before payment. Set the publisher name, [verify the contact email](https://developer.chrome.com/docs/webstore/set-up-account),
+   and [enable two-step verification](https://developer.chrome.com/docs/webstore/using-api).
+   Upload the first `dexo-chrome.zip` in the dashboard: Google's API cannot
+   create a new item. Complete the listing and privacy forms, then submit it
+   for review. Save the assigned extension ID for Dexo native-host setup.
+3. [Enroll in the Microsoft Edge program](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/create-dev-account)
+   at Partner Center. Microsoft documents no registration fee. The Primary
+   Owner must use a personal Microsoft account; a GitHub sign-in can create
+   one. Choose Individual if publishing personally, or Company only if a
+   registered business should be the publisher. The account type cannot be
+   changed after enrollment. Accept the agreement and finish verification;
+   Company verification can take days or weeks. Once verified, upload
+   `dexo-edge.zip`, complete the privacy, listing, and reviewer forms, and
+   save the assigned Edge extension ID.
+4. [Create or connect a Mozilla Account to AMO](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/),
+   set its [AMO display name](https://extensionworkshop.com/documentation/publish/developer-accounts/),
+   and submit `dexo-firefox.xpi` for listing and signing. Select Apache-2.0,
+   provide the support and privacy details, and include the native-host setup
+   steps for reviewers. Preserve the stable `bridge@getdexo.net` add-on ID.
+   A GitHub XPI is unsigned and is not a substitute for Mozilla signing.
+5. Verify the public support and privacy URLs and review the screenshots,
+   listing artwork, permission disclosures, and exact release ZIP/XPI before
+   submission. After store publication, install each store package and test
+   its native host using the store-assigned Chrome/Edge IDs.
+6. For Safari, enroll in the Apple Developer Program and provision both app
    and extension IDs plus the App Group. The app and extension now declare
    sandbox entitlements, and the app uses a user-selected token file to
    connect to an independently installed Dexo service. Build and run this
@@ -184,7 +209,9 @@ of an existing host. Do not use a personal browser profile for store capture.
 No publisher-account session, store API credential, or Apple signing identity
 was found in the local build environment on 2026-12-16. This does not prove
 whether the owner has accounts elsewhere. No marketplace submission or
-publication has been verified.
+publication has been verified. Chrome, Edge, and Firefox publisher dashboards
+could not be opened through the connected browser surface during this audit;
+their enrollment and verification states remain unconfirmed.
 
 ## Official submission references
 
