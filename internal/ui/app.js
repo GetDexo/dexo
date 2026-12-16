@@ -253,7 +253,9 @@ async function refresh() {
     if (focused) {
       const card = cards.find(node => node.dataset.jobId === focused.id);
       const target = focused.summary ? card?.querySelector("summary") : [...(card?.querySelectorAll("[data-job-action]") || [])].find(node => node.dataset.jobAction === focused.action);
-      (target || jobsNode).focus();
+      // A CLI or another UI can change this job while its old action has
+      // keyboard focus. Keep focus on the same job's next available control.
+      (target || card?.querySelector("[data-job-action]") || card?.querySelector("summary") || jobsNode).focus();
     }
   } catch (error) { setMessage(listMessage, error.message, true); }
 }

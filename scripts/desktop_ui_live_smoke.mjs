@@ -230,6 +230,29 @@ try {
     return job.state === "paused" && badge === "paused";
   });
   await until("Resume button in rendered UI", async () => page.evaluate(`Boolean(document.querySelector('[data-job-id="${id}"] [data-job-action="resume"]'))`));
+  // Simulate a state change made by another client while Resume has keyboard
+  // focus. The focused button disappears; the next action in that job should
+  // receive focus instead of sending the user back to the whole queue.
+  const remoteFocus = await page.evaluate(`(async () => {
+    const resume = document.querySelector('[data-job-id="${id}"] [data-job-action="resume"]');
+    resume.focus();
+    const originalFetch = window.fetch;
+    window.fetch = async (input, options) => {
+      const response = await originalFetch(input, options);
+      if (new URL(input, location.href).pathname !== "/v1/jobs") return response;
+      const jobs = await response.json();
+      const changed = jobs.map(job => job.id === "${id}" ? { ...job, state: "canceled" } : job);
+      return new Response(JSON.stringify(changed), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    try {
+      await refresh();
+      return { ok: document.activeElement === document.querySelector('[data-job-id="${id}"] [data-job-action="rm"]'),
+        active: document.activeElement?.outerHTML, badge: document.querySelector('[data-job-id="${id}"] .badge')?.textContent };
+    } finally { window.fetch = originalFetch; }
+  })()`);
+  assert.equal(remoteFocus.ok, true, `remote job state change lost keyboard focus: ${JSON.stringify(remoteFocus)}`);
+  await page.evaluate("refresh()");
+  await until("focus returns to current job action", async () => page.evaluate(`document.activeElement === document.querySelector('[data-job-id="${id}"] [data-job-action="resume"]')`));
   await page.evaluate(`document.querySelector('[data-job-id="${id}"] [data-job-action="resume"]').click()`);
   await until("completed job in service and UI", async () => {
     const job = await readJob();
