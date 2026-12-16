@@ -30,7 +30,10 @@ func (m *Manager) AddMetalinkWithLimit(ctx context.Context, rawURL, dir string, 
 	return m.AddMetalinkWithProxy(ctx, rawURL, dir, parts, bandwidthLimit, "")
 }
 
-func (m *Manager) AddMetalinkWithProxy(ctx context.Context, rawURL, dir string, parts int, bandwidthLimit int64, proxyURL string) (Job, error) {
+func (m *Manager) AddMetalinkWithProxy(ctx context.Context, rawURL, dir string, parts int, bandwidthLimit int64, proxyURL string, category ...string) (Job, error) {
+	if err := ValidateCategory(firstCategory(category)); err != nil {
+		return Job{}, err
+	}
 	if _, err := proxyhttp.Parse(proxyURL); err != nil {
 		return Job{}, err
 	}
@@ -94,7 +97,7 @@ func (m *Manager) AddMetalinkWithProxy(ctx context.Context, rawURL, dir string, 
 			return Job{}, err
 		}
 	}
-	return m.enqueue(Job{Type: "metalink", URL: rawURL, Output: dir, Parts: parts, Metalink: doc.Files, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL})
+	return m.enqueue(Job{Type: "metalink", URL: rawURL, Output: dir, Category: firstCategory(category), Parts: parts, Metalink: doc.Files, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL})
 }
 
 func metalinkPartialPath(j Job, index int) string {

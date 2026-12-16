@@ -12,8 +12,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/GetDexo/dexo/internal/ftp"
 	"github.com/GetDexo/dexo/internal/metalink"
@@ -40,6 +43,7 @@ type Job struct {
 	Type           string          `json:"type"`
 	URL            string          `json:"url"`
 	Output         string          `json:"output"`
+	Category       string          `json:"category,omitempty"`
 	Parts          int             `json:"parts"`
 	SHA256         string          `json:"sha256,omitempty"`
 	BandwidthLimit int64           `json:"bandwidth_limit,omitempty"`
@@ -162,7 +166,7 @@ func (m *Manager) AddFileWithLimit(rawURL, output string, parts int, sha256 stri
 	return m.AddFileWithProxy(rawURL, output, parts, sha256, bandwidthLimit, "")
 }
 
-func (m *Manager) AddFileWithProxy(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL string) (Job, error) {
+func (m *Manager) AddFileWithProxy(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL string, category ...string) (Job, error) {
 	if _, err := proxyhttp.Parse(proxyURL); err != nil {
 		return Job{}, err
 	}
@@ -195,14 +199,14 @@ func (m *Manager) AddFileWithProxy(rawURL, output string, parts int, sha256 stri
 	if err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL})
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Category: firstCategory(category), Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL})
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
 	return m.AddSiteWithFormat(rawURL, dir, playlist, "")
 }
 
-func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format string) (Job, error) {
+func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format string, category ...string) (Job, error) {
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
 	}
@@ -213,10 +217,37 @@ func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format st
 	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist, Format: format}).Args(); err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Playlist: playlist, Format: format})
+	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Category: firstCategory(category), Playlist: playlist, Format: format})
+}
+
+func firstCategory(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	return values[0]
+}
+
+// ValidateCategory accepts short labels suitable for display and persistence.
+// An empty label means that the job is uncategorized.
+func ValidateCategory(category string) error {
+	if category == "" {
+		return nil
+	}
+	if !utf8.ValidString(category) || utf8.RuneCountInString(category) > 48 || category != strings.TrimSpace(category) {
+		return errors.New("category must be 1 to 48 characters without surrounding whitespace")
+	}
+	for _, r := range category {
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != ' ' && r != '-' && r != '_' && r != '.' {
+			return errors.New("category may contain letters, numbers, spaces, hyphens, underscores, and periods only")
+		}
+	}
+	return nil
 }
 
 func (m *Manager) enqueue(j Job) (Job, error) {
+	if err := ValidateCategory(j.Category); err != nil {
+		return Job{}, err
+	}
 	if j.ID == "" {
 		id, err := newJobID()
 		if err != nil {

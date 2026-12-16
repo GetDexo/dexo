@@ -12,7 +12,10 @@ import (
 
 // AddTorrent enqueues a magnet link or a local .torrent file. Local metainfo is
 // snapshotted so the queued job does not depend on the original file later.
-func (m *Manager) AddTorrent(source, dir string) (Job, error) {
+func (m *Manager) AddTorrent(source, dir string, category ...string) (Job, error) {
+	if err := ValidateCategory(firstCategory(category)); err != nil {
+		return Job{}, err
+	}
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
 	}
@@ -67,7 +70,7 @@ func (m *Manager) AddTorrent(source, dir string) (Job, error) {
 			return Job{}, closeErr
 		}
 	}
-	job, err := m.enqueue(Job{ID: id, Type: "torrent", URL: source, Output: absolute})
+	job, err := m.enqueue(Job{ID: id, Type: "torrent", URL: source, Output: absolute, Category: firstCategory(category)})
 	if err != nil {
 		_ = os.Remove(torrentadapter.SnapshotPath(filepath.Dir(m.path), id))
 	}

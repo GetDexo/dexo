@@ -76,6 +76,7 @@ function jobCard(job) {
   const filename = job.type === "site" ? (new URL(job.url)).hostname : job.type === "metalink" ? ((new URL(job.url)).pathname.split("/").pop() || "Metalink") : job.type === "torrent" ? (job.url.startsWith("magnet:") ? (new URL(job.url)).searchParams.get("dn") || "Magnet download" : job.url.split(/[\\/]/).pop() || "Torrent") : (job.output.split(/[\\/]/).pop() || job.output);
   title.append(textElement("strong", "", filename));
   title.append(textElement("span", `badge ${job.state}`, job.state));
+  if (job.category) title.append(textElement("span", "badge category", job.category));
   content.append(title);
   const meta = textElement("p", "job-meta", "");
   for (const value of [job.id, job.type || "file", job.output, job.url]) meta.append(textElement("span", "", value));
@@ -126,9 +127,16 @@ async function refresh() {
   try {
     const all = document.getElementById("show-all").checked;
     const jobs = await api(`/v1/jobs${all ? "?all=true" : ""}`);
-    jobsNode.replaceChildren(...jobs.map(jobCard));
-    if (!jobs.length) jobsNode.append(textElement("div", "empty", "No downloads yet. Add one above."));
-    if (!listMessage.classList.contains("error")) setMessage(listMessage, `${jobs.length} job${jobs.length === 1 ? "" : "s"}`);
+    const categoryFilter = document.getElementById("category-filter");
+    const selected = categoryFilter.value;
+    const categories = [...new Set(jobs.map(job => job.category || ""))].sort((a, b) => a.localeCompare(b));
+    categoryFilter.replaceChildren(new Option("All categories", ""), ...categories.map(category => new Option(category || "Uncategorized", category ? `category:${category}` : "uncategorized")));
+    categoryFilter.value = selected;
+    if (categoryFilter.selectedIndex < 0) categoryFilter.value = "";
+    const visible = jobs.filter(job => !categoryFilter.value || (categoryFilter.value === "uncategorized" ? !job.category : job.category === categoryFilter.value.slice(9)));
+    jobsNode.replaceChildren(...visible.map(jobCard));
+    if (!visible.length) jobsNode.append(textElement("div", "empty", jobs.length ? "No downloads in this category." : "No downloads yet. Add one above."));
+    if (!listMessage.classList.contains("error")) setMessage(listMessage, `${visible.length} job${visible.length === 1 ? "" : "s"}`);
   } catch (error) { setMessage(listMessage, error.message, true); }
 }
 
@@ -171,7 +179,7 @@ form.addEventListener("submit", async (event) => {
     const remote = ["ftp", "sftp"].includes(form.elements.type.value);
     const limit = Number(form.elements.limitBps.value || 0);
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error("Speed limit must be a non-negative whole number.");
-    const body = {type: form.elements.type.value, url: form.elements.url.value.trim()};
+    const body = {type: form.elements.type.value, url: form.elements.url.value.trim(), category: form.elements.category.value.trim()};
     if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); }
     else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
     else if (torrent) { body.dir = form.elements.output.value.trim(); }
@@ -228,7 +236,7 @@ batchForm.addEventListener("submit", async (event) => {
     const outputs = urls.map((url, index) => DexoBatch.output(directory, start + index, url));
     setMessage(batchMessage, `Queueing 0 of ${urls.length} files…`);
     for (const [index, url] of urls.entries()) {
-      const job = await api("/v1/jobs", { method: "POST", body: { type: "file", url, output: outputs[index], parts } });
+      const job = await api("/v1/jobs", { method: "POST", body: { type: "file", url, output: outputs[index], parts, category: batchForm.elements.category.value.trim() } });
       queued++;
       batchResults.append(textElement("li", "", `${job.id}: ${url}`));
       setMessage(batchMessage, `Queueing ${queued} of ${urls.length} files…`);
@@ -269,6 +277,7 @@ settingsForm.addEventListener("submit", async (event) => {
 });
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("show-all").addEventListener("change", refresh);
+document.getElementById("category-filter").addEventListener("change", refresh);
 setConnected(Boolean(token));
 if (token) {
   refresh();

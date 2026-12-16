@@ -9,7 +9,7 @@ import (
 )
 
 // AddSFTP queues an agent-authenticated SFTP file without persisting secrets.
-func (m *Manager) AddSFTP(rawURL, output string) (Job, error) {
+func (m *Manager) AddSFTP(rawURL, output string, category ...string) (Job, error) {
 	if _, err := sftptransfer.ValidateURL(rawURL); err != nil {
 		return Job{}, err
 	}
@@ -28,5 +28,5 @@ func (m *Manager) AddSFTP(rawURL, output string) (Job, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "sftp", URL: rawURL, Output: absolute, Parts: 1})
+	return m.enqueue(Job{Type: "sftp", URL: rawURL, Output: absolute, Category: firstCategory(category), Parts: 1})
 }
