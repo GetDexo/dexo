@@ -48,6 +48,11 @@ jobs:
         env:
           DEXO_TEST_NATIVE_VAULT: "1"
         run: go test ./internal/secretref -run '^TestWindowsCredentialManagerRoundTrip$' -count=1
+      - name: Exercise Windows credential job outage and restart
+        if: matrix.os == 'windows-latest'
+        env:
+          DEXO_TEST_NATIVE_VAULT: "1"
+        run: go test ./internal/manager -run '^TestWindowsCredentialJobNativeVaultRestart$' -count=1 -v
       - name: Exercise native Windows Start Menu shortcut lifecycle
         if: matrix.os == 'windows-latest'
         run: go test ./cmd/dexo-install -run '^(TestDesktop(InstallUpgradeAndUninstall|RefusesForeignAndModifiedLauncher)|TestWindowsShortcut(UpgradeAddsIcon|SurvivesFailedUpgrade))$' -count=1 -v
