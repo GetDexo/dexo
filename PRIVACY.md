@@ -10,7 +10,7 @@ The service listens on `127.0.0.1:39009` and requires that token for its API. Th
 
 ## Browser handoff
 
-The browser extensions act only when you select a link command or toolbar action. They submit the selected link or current page URL to the native host. They do not read cookies, page contents, or browser download history, and they do not automatically intercept downloads. The native host forwards the URL to the local service.
+The browser extensions act only when you select a link command or popup action. They submit the selected link, pasted URL, or current page URL to the native host. They do not read cookies, page contents, or browser download history, and they do not automatically intercept downloads. The native host forwards the URL to the local service. The popup keeps the last 10 jobs submitted from that browser, including their URLs and job IDs, in browser-local extension storage so it can refresh their status. Removing the extension clears that browser's copy according to the browser's storage behavior.
 
 ## Network requests
 
