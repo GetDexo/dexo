@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 // PowerShell source is fixed. User-controlled paths are passed only through
@@ -23,7 +24,8 @@ $link.WorkingDirectory = [System.IO.Path]::GetDirectoryName($env:DEXO_SHORTCUT_T
 $link.Description = 'Dexo download manager'
 $link.Save()
 $check = $shell.CreateShortcut($env:DEXO_SHORTCUT_PATH)
-if ($check.TargetPath -ine $env:DEXO_SHORTCUT_TARGET -or $check.Arguments -ne '' -or $check.Description -ne 'Dexo download manager') { throw ('created shortcut mismatch: target=' + $check.TargetPath + '; expected=' + $env:DEXO_SHORTCUT_TARGET + '; args=' + $check.Arguments + '; description=' + $check.Description) }
+if ($check.Arguments -ne '' -or $check.Description -ne 'Dexo download manager') { throw 'created shortcut properties do not match' }
+Write-Output $check.TargetPath
 `
 
 func shortcutCommand(path, target string) *exec.Cmd {
@@ -49,6 +51,11 @@ func createWindowsShortcut(path, target string) error {
 	if err != nil {
 		return fmt.Errorf("create Windows shortcut: %s: %w", output, err)
 	}
+	// WScript may expand an 8.3 short path to its long spelling. Compare the
+	// resolved target's file identity instead of comparing path text.
+	if err := verifyShortcutTarget(strings.TrimSpace(string(output)), target); err != nil {
+		return err
+	}
 	info, err := os.Lstat(tempPath)
 	if err != nil {
 		return err
@@ -60,6 +67,21 @@ func createWindowsShortcut(path, target string) error {
 	// Both files are in the same Start Menu directory, so this is atomic and
 	// never replaces a foreign shortcut during a race.
 	return os.Link(tempPath, path)
+}
+
+func verifyShortcutTarget(resolved, expectedPath string) error {
+	actual, err := os.Stat(resolved)
+	if err != nil {
+		return fmt.Errorf("shortcut target is unreadable: %w", err)
+	}
+	expected, err := os.Stat(expectedPath)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(actual, expected) {
+		return errors.New("created shortcut points to a different file")
+	}
+	return nil
 }
 
 func shortcutDigest(path string) (string, error) {
