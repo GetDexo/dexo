@@ -22,6 +22,7 @@ type Config struct {
 	Client         *http.Client
 	ResumePath     string // durable partial file path; empty keeps one-shot behavior
 	ExpectedSHA256 string
+	ExpectedSize   *int64 // exact manifest size; nil when unspecified
 	OnProgress     func(Progress)
 }
 
@@ -45,6 +46,9 @@ func Download(ctx context.Context, cfg Config) error {
 		return err
 	}
 	cfg.ExpectedSHA256 = expected
+	if cfg.ExpectedSize != nil && *cfg.ExpectedSize < 0 {
+		return errors.New("expected size must be non-negative")
+	}
 	if _, err := os.Stat(cfg.Output); err == nil {
 		return fmt.Errorf("destination already exists: %s", cfg.Output)
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -95,6 +99,10 @@ func Download(ctx context.Context, cfg Config) error {
 		return err
 	}
 	if err := verifySHA256(tmp, cfg.ExpectedSHA256); err != nil {
+		tracker.set(0, tracker.total())
+		return err
+	}
+	if err := verifySize(tmp, cfg.ExpectedSize); err != nil {
 		tracker.set(0, tracker.total())
 		return err
 	}

@@ -94,8 +94,13 @@ func Handler(m *Manager, token string) http.Handler {
 				input.Dir = input.Output
 			}
 			j, err = m.AddSite(input.URL, input.Dir, input.Playlist)
+		case "metalink":
+			if input.Dir == "" {
+				input.Dir = input.Output
+			}
+			j, err = m.AddMetalink(r.Context(), input.URL, input.Dir, input.Parts)
 		default:
-			http.Error(w, "type must be file or site", http.StatusBadRequest)
+			http.Error(w, "type must be file, site, or metalink", http.StatusBadRequest)
 			return
 		}
 		if err != nil {

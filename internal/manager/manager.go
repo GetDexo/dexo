@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GetDexo/dexo/internal/metalink"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
 )
@@ -31,20 +32,21 @@ const (
 )
 
 type Job struct {
-	ID         string    `json:"id"`
-	Type       string    `json:"type"`
-	URL        string    `json:"url"`
-	Output     string    `json:"output"`
-	Parts      int       `json:"parts"`
-	SHA256     string    `json:"sha256,omitempty"`
-	BytesDone  int64     `json:"bytes_done"`
-	TotalBytes int64     `json:"total_bytes,omitempty"`
-	Playlist   bool      `json:"playlist,omitempty"`
-	Files      []string  `json:"files,omitempty"`
-	State      State     `json:"state"`
-	Error      string    `json:"error,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         string          `json:"id"`
+	Type       string          `json:"type"`
+	URL        string          `json:"url"`
+	Output     string          `json:"output"`
+	Parts      int             `json:"parts"`
+	SHA256     string          `json:"sha256,omitempty"`
+	Metalink   []metalink.File `json:"metalink,omitempty"`
+	BytesDone  int64           `json:"bytes_done"`
+	TotalBytes int64           `json:"total_bytes,omitempty"`
+	Playlist   bool            `json:"playlist,omitempty"`
+	Files      []string        `json:"files,omitempty"`
+	State      State           `json:"state"`
+	Error      string          `json:"error,omitempty"`
+	CreatedAt  time.Time       `json:"created_at"`
+	UpdatedAt  time.Time       `json:"updated_at"`
 }
 
 type Manager struct {
@@ -192,7 +194,24 @@ func (m *Manager) enqueue(j Job) (Job, error) {
 		return Job{}, err
 	}
 	m.signal()
-	return j, nil
+	return cloneJob(j), nil
+}
+
+func cloneJob(j Job) Job {
+	j.Files = append([]string(nil), j.Files...)
+	if j.Metalink != nil {
+		files := make([]metalink.File, len(j.Metalink))
+		copy(files, j.Metalink)
+		for i := range files {
+			if files[i].Size != nil {
+				size := *files[i].Size
+				files[i].Size = &size
+			}
+			files[i].Mirrors = append([]metalink.Mirror(nil), files[i].Mirrors...)
+		}
+		j.Metalink = files
+	}
+	return j
 }
 
 func (m *Manager) List(all bool) []Job {
@@ -201,7 +220,7 @@ func (m *Manager) List(all bool) []Job {
 	result := make([]Job, 0, len(m.jobs))
 	for _, j := range m.jobs {
 		if all || j.State == Queued || j.State == Running || j.State == Paused {
-			result = append(result, *j)
+			result = append(result, cloneJob(*j))
 		}
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].CreatedAt.Before(result[j].CreatedAt) })
@@ -215,7 +234,7 @@ func (m *Manager) Get(id string) (Job, error) {
 	if j == nil {
 		return Job{}, os.ErrNotExist
 	}
-	return *j, nil
+	return cloneJob(*j), nil
 }
 
 func (m *Manager) Action(id, action string) (Job, error) {
@@ -259,10 +278,10 @@ func (m *Manager) Action(id, action string) (Job, error) {
 	if action == "resume" {
 		m.signal()
 	}
-	if action == "cancel" && m.cancel[id] == nil && j.Type == "file" {
-		removePartial(*j)
+	if action == "cancel" && m.cancel[id] == nil {
+		removeJobPartials(*j)
 	}
-	return *j, nil
+	return cloneJob(*j), nil
 }
 
 func partialPath(j Job) string {
@@ -273,6 +292,18 @@ func removePartial(j Job) {
 	path := partialPath(j)
 	_ = os.Remove(path)
 	_ = os.Remove(path + ".json")
+}
+
+func removeJobPartials(j Job) {
+	if j.Type == "file" {
+		removePartial(j)
+	} else if j.Type == "metalink" {
+		for i := range j.Metalink {
+			path := metalinkPartialPath(j, i)
+			_ = os.Remove(path)
+			_ = os.Remove(path + ".json")
+		}
+	}
 }
 
 func (m *Manager) Run(ctx context.Context) {
@@ -323,6 +354,8 @@ func (m *Manager) Run(ctx context.Context) {
 				}
 				m.mu.Unlock()
 			}})
+		case "metalink":
+			files, err = m.runMetalink(jobCtx, job)
 		default:
 			err = fmt.Errorf("unknown job type %q", job.Type)
 		}
@@ -330,8 +363,8 @@ func (m *Manager) Run(ctx context.Context) {
 		m.mu.Lock()
 		delete(m.cancel, id)
 		current := m.jobs[id]
-		if current.State == Canceled && current.Type == "file" {
-			removePartial(*current)
+		if current.State == Canceled {
+			removeJobPartials(*current)
 		}
 		if err == nil && (current.State == Paused || current.State == Canceled) {
 			// The transfer published just before the control action arrived.

@@ -1,0 +1,164 @@
+package manager
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func metalinkResponse(status int, body string) *http.Response {
+	return &http.Response{StatusCode: status, Status: fmt.Sprintf("%d", status), Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func TestMetalinkMirrorFallbackAndPersistentSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	want := "verified bytes"
+	digest := sha256.Sum256([]byte(want))
+	manifest := fmt.Sprintf(`<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="releases/app.bin"><size>%d</size><hash type="sha-256">%s</hash><url priority="1">https://bad.example/app</url><url priority="2">https://good.example/app</url></file><file name="notes.txt"><size>5</size><url>https://good.example/notes</url></file></metalink>`, len(want), hex.EncodeToString(digest[:]))
+	var manifestCalls, badCalls, goodCalls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Host {
+		case "manifest.example":
+			manifestCalls.Add(1)
+			return metalinkResponse(200, manifest), nil
+		case "bad.example":
+			badCalls.Add(1)
+			return metalinkResponse(200, "corrupted data"), nil
+		case "good.example":
+			goodCalls.Add(1)
+			if r.URL.Path == "/notes" {
+				return metalinkResponse(200, "hello"), nil
+			}
+			return metalinkResponse(200, want), nil
+		default:
+			return metalinkResponse(404, ""), nil
+		}
+	})}
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = client
+	job, err := m.AddMetalink(context.Background(), "https://manifest.example/release.meta4", dir, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifestCalls.Load() != 1 || len(job.Metalink) != 2 {
+		t.Fatalf("snapshot = %+v, fetches = %d", job.Metalink, manifestCalls.Load())
+	}
+	job.Metalink[0].Mirrors[0].URL = "https://changed.example/app"
+	storedBeforeRestart, _ := m.Get(job.ID)
+	if storedBeforeRestart.Metalink[0].Mirrors[0].URL != "https://bad.example/app" {
+		t.Fatal("caller mutated queued Metalink snapshot")
+	}
+	m, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = client
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, job.ID, Completed)
+	if manifestCalls.Load() != 1 || badCalls.Load() == 0 || goodCalls.Load() == 0 {
+		t.Fatalf("fetches: manifest=%d bad=%d good=%d", manifestCalls.Load(), badCalls.Load(), goodCalls.Load())
+	}
+	for path, expected := range map[string]string{"releases/app.bin": want, "notes.txt": "hello"} {
+		got, err := os.ReadFile(filepath.Join(dir, path))
+		if err != nil || string(got) != expected {
+			t.Fatalf("%s = %q, %v", path, got, err)
+		}
+	}
+	stored, err := m.Get(job.ID)
+	if err != nil || len(stored.Files) != 2 || stored.BytesDone != int64(len(want)+5) || stored.TotalBytes != int64(len(want)+5) {
+		t.Fatalf("completed job = %+v, %v", stored, err)
+	}
+}
+
+func TestMetalinkSizeMismatchDoesNotPublish(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="file.bin"><size>9</size><url>https://mirror.example/file</url></file></metalink>`
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "manifest.example" {
+			return metalinkResponse(200, manifest), nil
+		}
+		return metalinkResponse(200, "short"), nil
+	})}
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = client
+	job, err := m.AddMetalink(context.Background(), "https://manifest.example/file.meta4", dir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, job.ID, Failed)
+	if _, err := os.Stat(filepath.Join(dir, "file.bin")); !os.IsNotExist(err) {
+		t.Fatalf("invalid file was published: %v", err)
+	}
+	stored, _ := m.Get(job.ID)
+	if !strings.Contains(stored.Error, "size mismatch") {
+		t.Fatalf("failure did not report size mismatch: %s", stored.Error)
+	}
+}
+
+func TestMetalinkRequiresVerificationMetadataAndRejectsSymlinkParent(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="nested/file.bin"><url>https://mirror.example/file</url></file></metalink>`
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) { return metalinkResponse(200, manifest), nil })}
+	if _, err := m.AddMetalink(context.Background(), "https://manifest.example/file.meta4", dir, 1); err == nil || !strings.Contains(err.Error(), "size or SHA-256") {
+		t.Fatalf("accepted unverified manifest: %v", err)
+	}
+	manifest = strings.Replace(manifest, `<url>`, `<size>4</size><url>`, 1)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "nested")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	job, err := m.AddMetalink(context.Background(), "https://manifest.example/file.meta4", dir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, job.ID, Failed)
+	if _, err := os.Stat(filepath.Join(outside, "file.bin")); !os.IsNotExist(err) {
+		t.Fatalf("wrote through symlink: %v", err)
+	}
+}
+
+func TestMetalinkAPIQueuesManifest(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return metalinkResponse(200, `<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="app.bin"><size>3</size><url>https://mirror.example/app</url></file></metalink>`), nil
+	})}
+	body := fmt.Sprintf(`{"type":"metalink","url":"https://manifest.example/app.meta4","dir":%q,"parts":2}`, dir)
+	req := httptest.NewRequest(http.MethodPost, "/v1/jobs", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer secret")
+	recorder := httptest.NewRecorder()
+	Handler(m, "secret").ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusCreated || !strings.Contains(recorder.Body.String(), `"type":"metalink"`) {
+		t.Fatalf("POST Metalink: %d %s", recorder.Code, recorder.Body.String())
+	}
+}

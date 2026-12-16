@@ -90,6 +90,13 @@ func downloadResumable(ctx context.Context, cfg Config, client *http.Client, met
 		tracker.set(0, meta.size)
 		return err
 	}
+	if err := verifySize(file, cfg.ExpectedSize); err != nil {
+		_ = file.Close()
+		_ = os.Remove(cfg.ResumePath)
+		_ = os.Remove(manifestPath)
+		tracker.set(0, meta.size)
+		return err
+	}
 	if err := file.Close(); err != nil {
 		return err
 	}
