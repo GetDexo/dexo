@@ -116,8 +116,11 @@ func Open(dir string) (*Manager, error) {
 		}
 		j := &stored.Job
 		j.SecretRef = stored.SecretRef
-		if j == nil || j.ID == "" {
-			return nil, errors.New("read jobs: invalid job record")
+		if !validHistoryID(j.ID) {
+			return nil, errors.New("read jobs: invalid job ID")
+		}
+		if m.jobs[j.ID] != nil {
+			return nil, fmt.Errorf("read jobs: duplicate job ID %s", j.ID)
 		}
 		if j.Type == "" {
 			j.Type = "file"
