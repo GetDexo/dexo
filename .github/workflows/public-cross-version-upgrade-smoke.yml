@@ -1,0 +1,35 @@
+name: Public cross-version upgrade smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      from_version:
+        description: Exact published old release tag
+        required: true
+        default: v0.2.13
+      to_version:
+        description: Exact published target release tag (must be latest)
+        required: true
+        default: v0.2.14
+
+permissions:
+  contents: read
+
+jobs:
+  public-upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Verify exact public archives, queue survival, and uninstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEXO_GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/release/public_upgrade_smoke.py --from-version "${{ inputs.from_version }}" --to-version "${{ inputs.to_version }}"

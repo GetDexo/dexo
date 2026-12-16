@@ -36,6 +36,8 @@ go run ./scripts/release/windows_update_smoke
 
 It builds and installs a disposable old ZIP at an explicit temporary path, checks and prepares the latest public release, and waits for the detached post-exit updater to install it. It checks the installed version and receipt, forces a browser registration failure using a copied CLI in place of the registration helper, then verifies rollback and interrupted-upgrade recovery. It does not write a browser registration or use the default Dexo installation. The [manual Windows update workflow](../../.github/workflows/windows-update-smoke.yml) runs this check on a clean GitHub Windows runner so it does not depend on a developer's Windows installation or registry.
 
+The opt-in [public cross-version upgrade smoke](../../.github/workflows/public-cross-version-upgrade-smoke.yml) tests the actual published v0.2.13 portable archive upgrading to v0.2.14 on Windows, macOS, and Linux. It checks each exact archive against its published SHA-256 file, installs v0.2.13 into a disposable home, completes a local HTTP fixture job, upgrades through `dxo update install`, and verifies v0.2.14, the installation receipt, queue history, and downloaded bytes. It then uninstalls and checks the downloaded file remains. The test refuses to run when Dexo's local service port is occupied; it never uses the default install path. Dispatch the workflow with explicit release tags; the target tag must be the latest public release because `dxo update` checks latest.
+
 ### Windows per-user installer preview
 
 The optional NSIS wrapper embeds one already verified Windows portable archive,
