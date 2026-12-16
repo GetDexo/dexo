@@ -420,7 +420,8 @@ try {
     const windows = spawnSync("xdotool", ["search", "--onlyvisible", "--pid", String(chrome.pid)], { encoding: "utf8", timeout: 5000 });
     const windowID = windows.stdout.trim().split(/\s+/).filter(Boolean)[0];
     if (windows.status !== 0 || !windowID) throw new Error(`Could not find Edge's disposable X11 window: ${windows.stderr || windows.error}`);
-    const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "key", "--clearmodifiers", "Return"], { encoding: "utf8", timeout: 5000 });
+    // Edge focuses Deny by default; move once to Allow before confirming.
+    const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "key", "--clearmodifiers", "Tab", "Return"], { encoding: "utf8", timeout: 5000 });
     if (accept.status !== 0) throw new Error(`Could not accept Edge's permission prompt: ${accept.stderr || accept.error}`);
   } else {
     await popup.evaluate('document.querySelector("#auto-handoff").click()');
