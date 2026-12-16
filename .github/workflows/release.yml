@@ -15,15 +15,41 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.27.5'
       - name: Test
         run: |
           go test ./...
           go vet ./...
+      - name: Verify browser and UI assets
+        run: |
+          node --check internal/ui/app.js
+          node --check internal/ui/bootstrap.js
+          node --check internal/ui/batch.js
+          node --check internal/ui/mirrors.js
+          node --check internal/ui/auth.js
+          node --check internal/ui/torrent.js
+          node --check internal/ui/theme.js
+          node --check site/assets/site.js
+          node --check site/assets/theme-init.js
+          node --check extensions/chromium/background.js
+          node --check extensions/chromium/popup.js
+          node --check extensions/chromium/theme.js
+          node --check extensions/firefox/background.js
+          node --check extensions/firefox/popup.js
+          node --check extensions/firefox/theme.js
+          node --check safari/Extension/Resources/background.js
+          node --check safari/Extension/Resources/popup.js
+          node --check safari/Extension/Resources/theme.js
+          node --test internal/ui/batch.test.cjs internal/ui/mirrors.test.cjs internal/ui/auth.test.cjs internal/ui/torrent.test.cjs internal/ui/bootstrap.test.cjs internal/ui/theme.test.cjs extensions/test_handoff.cjs extensions/test_theme.cjs safari/tests/*.test.cjs site/assets/site.test.cjs
+          python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
+      - name: Verify Firefox native handoff
+        run: node extensions/firefox_integration_smoke.cjs
       - name: Build portable archives
         run: go run ./scripts/release -version "${GITHUB_REF_NAME}" -out dist
       - name: Verify archives and native CLI
         run: go run ./scripts/release/verify -version "${GITHUB_REF_NAME}" -dir dist
+      - name: Smoke installed Linux archive
+        run: go run ./scripts/release/smoke -version "${GITHUB_REF_NAME}" -dir dist
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
