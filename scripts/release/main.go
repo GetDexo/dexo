@@ -27,7 +27,7 @@ type target struct{ os, arch string }
 var supported = []target{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}, {"windows", "amd64"}, {"windows", "arm64"}}
 var versionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$`)
 var programs = []string{"dxo", "dexo-native-host", "dexo-host-install", "dexo-install"}
-var sourceFiles = []string{"LICENSE", "README.md", "docs/INSTALL.md", "docs/BROWSER.md"}
+var sourceFiles = []string{"LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md"}
 
 func main() {
 	version := flag.String("version", "", "release version, such as v0.1.0")

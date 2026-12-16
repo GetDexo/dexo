@@ -178,7 +178,7 @@ func checkArchive(file, root string, t target, version string) error {
 			return fmt.Errorf("duplicate or non-regular archive entry %q", name)
 		}
 		contents[rel] = true
-		if rel == wantCLI || rel == programName("dexo-native-host", t) || rel == programName("dexo-host-install", t) {
+		if rel == wantCLI || rel == programName("dexo-native-host", t) || rel == programName("dexo-host-install", t) || rel == programName("dexo-install", t) {
 			if t.os != "windows" && mode.Perm()&0111 == 0 {
 				return fmt.Errorf("program %s is not executable", rel)
 			}
@@ -246,7 +246,7 @@ func checkArchive(file, root string, t target, version string) error {
 			}
 		}
 	}
-	for _, required := range []string{wantCLI, programName("dexo-native-host", t), programName("dexo-host-install", t), "LICENSE", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"} {
+	for _, required := range []string{wantCLI, programName("dexo-native-host", t), programName("dexo-host-install", t), programName("dexo-install", t), "LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"} {
 		if !contents[required] {
 			return fmt.Errorf("missing required archive entry %s", required)
 		}

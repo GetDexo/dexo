@@ -4,13 +4,13 @@ This tracks the first public desktop release. A feature is done only when its CL
 
 | Area | Current state | Release gate |
 | --- | --- | --- |
-| HTTP(S) engine | Parallel validated ranges; verified completed-part resume; one-stream fallback; live progress; optional expected SHA-256 verification | Retries and rate or connection limits |
+| HTTP(S) engine | Parallel validated ranges; verified completed-part resume; one-stream fallback; live progress; bounded transient retries; optional expected SHA-256 verification | Rate and connection limits |
 | Job service and CLI | Persistent records; add/list/inspect/pause/resume/cancel; auto-start | Test shutdown/restart and large queue behavior on all three OSes |
-| Desktop UI | Local control panel with live HTTP progress, checksum input, and queue controls | Accessibility review and desktop packaging |
+| Desktop UI | Local control panel with live HTTP progress, checksum input, Metalink and batch submission, and queue controls | Accessibility review and desktop packaging |
 | Site downloads | yt-dlp jobs share queue and CLI/UI controls | Format selection, progress, dependency setup, site testing |
 | Browser extensions | Chrome, Edge, Firefox explicit handoff, recent-job popup, unsigned archives | Browser store release, signed Safari macOS container and packaging |
 | Other inputs | Bounded batch URLs via `dxo batch`; Metalink v4 HTTP(S) manifests via the shared queue with mirror fallback | FTP/SFTP; BitTorrent and magnets after core stability |
-| Installation | Cross-platform CI builds and portable archives; native host install and safe uninstall | Signed installers, service registration, browser store releases, Safari packaging |
+| Installation | Cross-platform CI builds, verified portable archives, per-user installer and safe native host uninstall | Signed installers, service registration, browser store releases, Safari packaging |
 | Open-source project | Public Apache-2.0 repository, contribution guide, privacy note, private security reporting | Optional donation link and release notes |
 
 All features remain free. Donations are optional and do not affect the download queue or recovery.

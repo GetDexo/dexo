@@ -31,7 +31,7 @@ For a one-shot download without the service:
 ./dxo get -o ./archive.zip -parts 4 https://example.com/archive.zip
 ```
 
-The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination.
+The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It retries bounded transient HTTP failures and never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination.
 
 Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls. For a one-shot site download without the queue:
 

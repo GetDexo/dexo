@@ -51,7 +51,7 @@ For an upgrade, stop the running Dexo service, extract the newer release, and ru
 
 To remove a helper-managed installation, run `dexo-install uninstall` with the same `-to` path you used for installation (or omit `-to` for the default path). Pass `-chrome`, `-edge`, and/or `-firefox` to remove host registrations that point to this installation. It refuses to remove browser registrations pointing elsewhere. Run the uninstaller from an extracted release folder or a copy outside the installation folder on Windows, because Windows cannot remove a running executable. Stop any running Dexo process first.
 
-To remove Dexo, stop `dxo serve`, then unregister the browser hosts **before** removing the installation folder:
+For a manual installation, stop `dxo serve`, then unregister the browser hosts **before** removing the installation folder:
 
 ```sh
 ./dexo-host-install -uninstall -chrome -edge -firefox
@@ -59,4 +59,4 @@ To remove Dexo, stop `dxo serve`, then unregister the browser hosts **before** r
 
 On Windows use `.\dexo-host-install.exe -uninstall -chrome -edge -firefox` in PowerShell. Select only the browsers you registered if you prefer. The command is safe to repeat: it removes only Dexo's matching per-user manifests. On Windows, it also removes a registry default value only if that value points to Dexo's expected manifest path; a different value is left in place and reported as an error.
 
-After unregistering, remove any `PATH` entry or symlink you added. You may retain the Dexo config directory to keep job history and resumable partial data, or delete it if you want that data removed. The helper never removes that data. Manual installations can still be removed by deleting their directory after unregistering browser hosts. The application still has no full system installer or uninstaller.
+After unregistering, remove any `PATH` entry or symlink you added. You may retain the Dexo config directory to keep job history and resumable partial data, or delete it if you want that data removed. The helper never removes that data. Manual installations can be removed by deleting their directory after unregistering browser hosts.

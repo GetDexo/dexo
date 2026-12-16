@@ -22,6 +22,19 @@ jobs:
       - run: go test ./...
       - run: go vet ./...
       - run: go build ./cmd/dxo
+      - name: Check browser and UI scripts
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node --check internal/ui/app.js
+          node --check internal/ui/batch.js
+          node --check extensions/chromium/background.js
+          node --check extensions/chromium/popup.js
+          node --check extensions/firefox/background.js
+          node --check extensions/firefox/popup.js
+          node --check safari/Extension/Resources/background.js
+          node --check safari/Extension/Resources/popup.js
+          node --test internal/ui/batch.test.cjs safari/tests/popup.test.cjs
+          python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
 
   cross-build:
     runs-on: ubuntu-latest
@@ -46,3 +59,12 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: go build -o dxo-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dxo
+      - name: Build install and browser helpers
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: 0
+        run: |
+          go build -o dexo-install-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-install
+          go build -o dexo-host-install-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-host-install
+          go build -o dexo-native-host-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-native-host
