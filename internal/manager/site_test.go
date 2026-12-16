@@ -24,16 +24,21 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := make(chan struct{})
+	lateProgress := make(chan struct{})
 	var attempts atomic.Int32
 	m.siteRun = func(ctx context.Context, c site.Config) ([]string, error) {
 		if c.URL != "https://example.com/watch" || c.Dir != dir || !c.Playlist || c.Format != "18" {
 			t.Errorf("unexpected site config: %+v", c)
 		}
 		if attempts.Add(1) == 1 {
+			c.OnProgress(site.Progress{Done: 25, Total: 100})
 			close(started)
 			<-ctx.Done()
+			c.OnProgress(site.Progress{Done: 99, Total: 100}) // A late callback must not update a paused job.
+			close(lateProgress)
 			return nil, ctx.Err()
 		}
+		c.OnProgress(site.Progress{Done: 100, Total: 100})
 		return []string{filepath.Join(dir, "one.mp4"), filepath.Join(dir, "two.mp4")}, nil
 	}
 	j, err := m.AddSiteWithFormat("https://example.com/watch", dir, true, "18")
@@ -51,10 +56,23 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("site job did not start")
 	}
+	progress, err := m.Get(j.ID)
+	if err != nil || progress.BytesDone != 25 || progress.TotalBytes != 100 {
+		t.Fatalf("live progress = %+v, %v", progress, err)
+	}
 	if _, err := m.Action(j.ID, "pause"); err != nil {
 		t.Fatal(err)
 	}
 	waitForState(t, m, j.ID, Paused)
+	select {
+	case <-lateProgress:
+	case <-time.After(3 * time.Second):
+		t.Fatal("site callback did not finish")
+	}
+	paused, err := m.Get(j.ID)
+	if err != nil || paused.BytesDone != 25 {
+		t.Fatalf("paused progress = %+v, %v", paused, err)
+	}
 	if _, err := m.Action(j.ID, "resume"); err != nil {
 		t.Fatal(err)
 	}

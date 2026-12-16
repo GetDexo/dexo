@@ -2,12 +2,14 @@ package site
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestArgs(t *testing.T) {
@@ -16,7 +18,7 @@ func TestArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--ignore-config", "--quiet", "--paths", dir, "--print", "after_move:filepath", "--no-playlist", "--", "https://example.com/watch?v=1"}
+	want := []string{"--ignore-config", "--quiet", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--", "https://example.com/watch?v=1"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %q; want %q", got, want)
 	}
@@ -28,7 +30,7 @@ func TestFormatArgsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--ignore-config", "--quiet", "--paths", dir, "--print", "after_move:filepath", "--no-playlist", "--format", "137", "--", "https://example.com/watch"}
+	want := []string{"--ignore-config", "--quiet", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--format", "137", "--", "https://example.com/watch"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %q; want %q", got, want)
 	}
@@ -83,16 +85,79 @@ func TestRunWithResultCapturesCompletedFiles(t *testing.T) {
 	}
 	bin := t.TempDir()
 	path := filepath.Join(bin, "yt-dlp")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s\\n' '/tmp/first video.mp4' '/tmp/second.mp4'\n"), 0700); err != nil {
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s\\n' 'DEXO_PROGRESS\t25\t100\tnull' 'DEXO_PROGRESS\t100\t100\tnull' 'DEXO_FILE\t/tmp/first video.mp4' 'DEXO_FILE\t/tmp/second.mp4'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	files, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: t.TempDir()})
+	var progress []Progress
+	files, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: t.TempDir(), OnProgress: func(p Progress) { progress = append(progress, p) }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(files, []string{"/tmp/first video.mp4", "/tmp/second.mp4"}) {
 		t.Fatalf("files = %q", files)
+	}
+	if !reflect.DeepEqual(progress, []Progress{{Done: 25, Total: 100}, {Done: 100, Total: 100}}) {
+		t.Fatalf("progress = %+v", progress)
+	}
+}
+
+func TestParseProgressBounds(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  Progress
+		valid bool
+	}{
+		{"25\t100\tnull", Progress{25, 100}, true},
+		{"50\tnull\t80", Progress{50, 80}, true},
+		{"120\t100\tnull", Progress{120, 120}, true},
+		{"10\tnull\tnull", Progress{10, 0}, true},
+		{"-1\t100\tnull", Progress{}, false},
+		{"not-a-number\t100\tnull", Progress{}, false},
+		{"10\t20", Progress{}, false},
+	} {
+		got, ok := parseProgress(tc.input)
+		if ok != tc.valid || got != tc.want {
+			t.Fatalf("parse %q = %+v, %t", tc.input, got, ok)
+		}
+	}
+}
+
+func TestRunWithResultCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf 'DEXO_PROGRESS\\t10\\t100\\tnull\\n'\nexec /bin/sleep 10\n"
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	begin := time.Now()
+	_, err := RunWithResult(ctx, Config{URL: "https://example.com/watch", Dir: t.TempDir(), OnProgress: func(Progress) { cancel() }})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v", err)
+	}
+	if time.Since(begin) > 4*time.Second {
+		t.Fatalf("cancellation took %s", time.Since(begin))
+	}
+}
+
+func TestRunWithResultRejectsOversizedOutputLine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\ni=0\nwhile [ \"$i\" -lt 9000 ]; do printf x; i=$((i+1)); done\nprintf '\\n'\n"
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	_, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "token too long") {
+		t.Fatalf("error = %v", err)
 	}
 }
 

@@ -361,7 +361,13 @@ func (m *Manager) Run(ctx context.Context) {
 		var files []string
 		switch job.Type {
 		case "site":
-			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format})
+			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format, OnProgress: func(p site.Progress) {
+				m.mu.Lock()
+				if current := m.jobs[id]; current != nil && current.State == Running {
+					current.BytesDone, current.TotalBytes = p.Done, p.Total
+				}
+				m.mu.Unlock()
+			}})
 		case "file":
 			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, BandwidthLimit: job.BandwidthLimit, OnProgress: func(p transfer.Progress) {
 				m.mu.Lock()

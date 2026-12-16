@@ -77,17 +77,18 @@ function jobCard(job) {
   const meta = textElement("p", "job-meta", "");
   for (const value of [job.id, job.type || "file", job.output, job.url]) meta.append(textElement("span", "", value));
   content.append(meta);
-  if (job.type !== "site" && (job.bytes_done > 0 || job.total_bytes > 0)) {
+  if (job.bytes_done > 0 || job.total_bytes > 0) {
     const done = Number(job.bytes_done || 0);
     const total = Number(job.total_bytes || 0);
-    const label = total > 0 ? `${done.toLocaleString()} / ${total.toLocaleString()} bytes (${Math.floor(done / total * 100)}%)` : `${done.toLocaleString()} bytes received`;
+    const scope = job.type === "site" ? "Current media: " : "";
+    const label = scope + (total > 0 ? `${done.toLocaleString()} / ${total.toLocaleString()} bytes (${Math.floor(done / total * 100)}%)` : `${done.toLocaleString()} bytes received`);
     content.append(textElement("p", "progress-label", label));
     if (total > 0) {
       const bar = document.createElement("progress");
       bar.className = "progress-bar";
       bar.max = total;
       bar.value = Math.min(done, total);
-      bar.setAttribute("aria-label", "Download progress");
+      bar.setAttribute("aria-label", job.type === "site" ? "Current media download progress" : "Download progress");
       content.append(bar);
     }
   }

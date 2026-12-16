@@ -2,6 +2,7 @@
 package site
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -9,14 +10,23 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"time"
 )
 
+const progressPrefix = "DEXO_PROGRESS\t"
+const filePrefix = "DEXO_FILE\t"
+const progressTemplate = "download:DEXO_PROGRESS\t%(progress.downloaded_bytes)j\t%(progress.total_bytes)j\t%(progress.total_bytes_estimate)j"
+
+type Progress struct{ Done, Total int64 }
+
 type Config struct {
-	URL      string
-	Dir      string
-	Playlist bool
-	Format   string
+	URL        string
+	Dir        string
+	Playlist   bool
+	Format     string
+	OnProgress func(Progress)
 }
 
 func (c Config) Args() ([]string, error) {
@@ -36,7 +46,7 @@ func (c Config) Args() ([]string, error) {
 	if !info.IsDir() {
 		return nil, errors.New("output path is not a directory")
 	}
-	args := []string{"--ignore-config", "--quiet", "--paths", c.Dir, "--print", "after_move:filepath"}
+	args := []string{"--ignore-config", "--quiet", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", c.Dir, "--print", "after_move:" + filePrefix + "%(filepath)s"}
 	if !c.Playlist {
 		args = append(args, "--no-playlist")
 	}
@@ -141,25 +151,81 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 		return nil, errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp")
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
-	output, err := cmd.Output()
+	cmd.WaitDelay = 2 * time.Second
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	stderr := &boundedOutput{max: 4096}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	var files []string
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 4096), 8192)
+	for scanner.Scan() {
+		line := strings.TrimSuffix(scanner.Text(), "\r")
+		switch {
+		case strings.HasPrefix(line, progressPrefix):
+			if progress, ok := parseProgress(strings.TrimPrefix(line, progressPrefix)); ok && c.OnProgress != nil {
+				c.OnProgress(progress)
+			}
+		case strings.HasPrefix(line, filePrefix):
+			file := strings.TrimPrefix(line, filePrefix)
+			if file != "" {
+				files = append(files, file)
+			}
+		}
+		if len(files) > 1000 {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return nil, errors.New("yt-dlp reported more than 1000 files")
+		}
+	}
+	scanErr := scanner.Err()
+	if scanErr != nil {
+		_ = cmd.Process.Kill()
+	}
+	err = cmd.Wait()
+	if scanErr != nil {
+		return nil, fmt.Errorf("yt-dlp output: %w", scanErr)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if exit, ok := err.(*exec.ExitError); ok && len(exit.Stderr) > 0 {
-			detail := strings.ReplaceAll(string(exit.Stderr), c.URL, "[URL]")
-			if len(detail) > 4096 {
-				detail = detail[:4096]
-			}
+		if stderr.Len() > 0 {
+			detail := strings.ReplaceAll(stderr.String(), c.URL, "[URL]")
 			return nil, fmt.Errorf("yt-dlp: %w: %s", err, strings.TrimSpace(detail))
 		}
 		return nil, fmt.Errorf("yt-dlp: %w", err)
 	}
-	var files []string
-	for _, line := range strings.Split(string(output), "\n") {
-		if line = strings.TrimSuffix(line, "\r"); line != "" {
-			files = append(files, line)
-		}
-	}
 	return files, nil
+}
+
+func parseProgress(line string) (Progress, bool) {
+	fields := strings.Split(line, "\t")
+	if len(fields) != 3 {
+		return Progress{}, false
+	}
+	values := [3]int64{}
+	for i, field := range fields {
+		if field == "null" || field == "NA" || field == "None" {
+			continue
+		}
+		value, err := strconv.ParseInt(field, 10, 64)
+		if err != nil || value < 0 {
+			return Progress{}, false
+		}
+		values[i] = value
+	}
+	total := values[1]
+	if total == 0 {
+		total = values[2]
+	}
+	if total > 0 && values[0] > total {
+		total = values[0]
+	}
+	return Progress{Done: values[0], Total: total}, true
 }
