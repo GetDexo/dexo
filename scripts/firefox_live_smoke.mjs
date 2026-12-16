@@ -205,7 +205,7 @@ try {
       return jobs.find((item) => item.id === handoff.job.id && item.state === "completed");
     });
     const browserFiles = await readdir(path.join(home, "Downloads"));
-    const transferred = browserFiles.find((name) => name.startsWith(`browser-dexo-${handoff.job.id}`) && name.endsWith(".bin"));
+    const transferred = browserFiles.find((name) => name.startsWith(`browser-dexo-${handoff.job.id.slice(0, 8)}`) && name.endsWith(".bin"));
     assert.ok(transferred, `missing Dexo browser-handoff file in ${browserFiles.join(", ")}`);
     assert.deepEqual(await readFile(path.join(home, "Downloads", transferred)), browserBody);
     console.log(`Firefox Downloads permission accepted; browser download ${handoff.item.id} canceled after Dexo queued ${handoff.job.id} and completed exact bytes.`);
