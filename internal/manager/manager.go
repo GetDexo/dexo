@@ -17,6 +17,7 @@ import (
 
 	"github.com/GetDexo/dexo/internal/ftp"
 	"github.com/GetDexo/dexo/internal/metalink"
+	"github.com/GetDexo/dexo/internal/sftptransfer"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
 )
@@ -318,6 +319,8 @@ func removeJobPartials(j Job) {
 		removePartial(j)
 	} else if j.Type == "ftp" {
 		ftp.Cleanup(partialPath(j))
+	} else if j.Type == "sftp" {
+		sftptransfer.Cleanup(partialPath(j))
 	} else if j.Type == "metalink" {
 		for i := range j.Metalink {
 			path := metalinkPartialPath(j, i)
@@ -355,6 +358,14 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 		}})
 	case "ftp":
 		err = ftp.Download(jobCtx, ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
+			m.mu.Lock()
+			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
+				current.BytesDone, current.TotalBytes = done, total
+			}
+			m.mu.Unlock()
+		}})
+	case "sftp":
+		err = sftptransfer.Download(jobCtx, sftptransfer.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
 				current.BytesDone, current.TotalBytes = done, total

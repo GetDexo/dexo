@@ -119,7 +119,7 @@ func Handler(m *Manager, token string) http.Handler {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
-		if input.Parts == 0 && input.Type == "ftp" {
+		if input.Parts == 0 && (input.Type == "ftp" || input.Type == "sftp") {
 			input.Parts = 1
 		} else if input.Parts == 0 {
 			input.Parts = 4
@@ -134,6 +134,12 @@ func Handler(m *Manager, token string) http.Handler {
 				err = errors.New("FTP jobs require one part, an output file, and no file or site options")
 			} else {
 				j, err = m.AddFTP(input.URL, input.Output)
+			}
+		case "sftp":
+			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 {
+				err = errors.New("SFTP jobs require one part, an output file, and no file or site options")
+			} else {
+				j, err = m.AddSFTP(input.URL, input.Output)
 			}
 		case "site":
 			if input.BandwidthLimit != 0 {
@@ -150,7 +156,7 @@ func Handler(m *Manager, token string) http.Handler {
 			}
 			j, err = m.AddMetalinkWithLimit(r.Context(), input.URL, input.Dir, input.Parts, input.BandwidthLimit)
 		default:
-			http.Error(w, "type must be file, ftp, site, or metalink", http.StatusBadRequest)
+			http.Error(w, "type must be file, ftp, sftp, site, or metalink", http.StatusBadRequest)
 			return
 		}
 		if err != nil {
