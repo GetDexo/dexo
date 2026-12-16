@@ -34,6 +34,7 @@ function setConnected(connected) {
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
   document.getElementById("category-filter").disabled = !connected;
   document.getElementById("show-all").disabled = !connected;
+  updateAuthFields();
 }
 
 async function api(path, options = {}) {
@@ -43,6 +44,8 @@ async function api(path, options = {}) {
     body: options.body ? JSON.stringify(options.body) : undefined,
     credentials: "omit",
     cache: "no-store",
+    mode: "same-origin",
+    referrerPolicy: "no-referrer",
   });
   if (response.status === 401) {
     sessionStorage.removeItem("dexoToken");
@@ -162,6 +165,20 @@ async function refresh() {
   } catch (error) { setMessage(listMessage, error.message, true); }
 }
 
+function updateAuthFields() {
+  const available = form.elements.type.value === "file" && Boolean(token);
+  document.getElementById("auth-field").classList.toggle("hidden", form.elements.type.value !== "file");
+  form.elements.authBasic.disabled = !available;
+  const active = available && form.elements.authBasic.checked;
+  document.getElementById("auth-inputs").classList.toggle("hidden", !active);
+  for (const field of [form.elements.authUsername, form.elements.authPassword]) {
+    field.disabled = !active;
+    field.required = active;
+    if (!active) field.value = "";
+  }
+  if (!available) form.elements.authBasic.checked = false;
+}
+
 function updateType() {
   const site = form.elements.type.value === "site";
   const metalink = form.elements.type.value === "metalink";
@@ -186,13 +203,16 @@ function updateType() {
   document.getElementById("mirrors-field").classList.toggle("hidden", site || metalink || torrent || remote);
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, token);
   form.elements.parts.required = !site && !torrent && !remote;
+  updateAuthFields();
 }
 
 form.elements.type.addEventListener("change", updateType);
+form.elements.authBasic.addEventListener("change", updateAuthFields);
 updateType();
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const authenticated = form.elements.type.value === "file" && form.elements.authBasic.checked;
   const button = document.getElementById("add-button");
   button.disabled = true;
   setMessage(formMessage, "Adding…");
@@ -214,19 +234,25 @@ form.addEventListener("submit", async (event) => {
       body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim();
     }
     DexoMirrors.apply(body, form.elements.type.value, form.elements.mirrors.value);
+    if (authenticated) {
+      DexoAuth.validateURL(body.url);
+      body.secret_ref = await DexoAuth.capture(api, form.elements.authUsername, form.elements.authPassword);
+    }
     const job = await api("/v1/jobs", { method: "POST", body });
     setMessage(formMessage, `Added ${job.id}`);
     form.elements.url.value = "";
     form.elements.output.value = "";
     form.elements.sha256.value = "";
     form.elements.mirrors.value = "";
+    form.elements.authBasic.checked = false;
+    updateAuthFields();
     if (site) {
       form.elements.format.value = "";
       document.getElementById("format-list").classList.add("hidden");
     }
     await refresh();
-  } catch (error) { setMessage(formMessage, error.message, true); }
-  finally { button.disabled = false; }
+  } catch (error) { setMessage(formMessage, authenticated ? "Could not add the protected file. Check the HTTPS URL, destination, and native vault, then retry." : error.message, true); }
+  finally { form.elements.authUsername.value = ""; form.elements.authPassword.value = ""; button.disabled = false; }
 });
 document.getElementById("list-formats").addEventListener("click", async () => {
   const button = document.getElementById("list-formats");

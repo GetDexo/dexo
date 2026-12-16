@@ -68,13 +68,14 @@ jobs:
           node --check internal/ui/bootstrap.js
           node --check internal/ui/batch.js
           node --check internal/ui/mirrors.js
+          node --check internal/ui/auth.js
           node --check extensions/chromium/background.js
           node --check extensions/chromium/popup.js
           node --check extensions/firefox/background.js
           node --check extensions/firefox/popup.js
           node --check safari/Extension/Resources/background.js
           node --check safari/Extension/Resources/popup.js
-          node --test internal/ui/batch.test.cjs internal/ui/mirrors.test.cjs internal/ui/bootstrap.test.cjs extensions/test_handoff.cjs safari/tests/*.test.cjs
+          node --test internal/ui/batch.test.cjs internal/ui/mirrors.test.cjs internal/ui/auth.test.cjs internal/ui/bootstrap.test.cjs extensions/test_handoff.cjs safari/tests/*.test.cjs
           python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
       - name: Verify portable release archive
         if: matrix.os == 'ubuntu-latest'

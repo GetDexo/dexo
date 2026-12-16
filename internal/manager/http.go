@@ -68,6 +68,7 @@ func Token(dir string) (string, error) {
 
 func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/ui/credentials/basic", m.captureBasicCredential)
 	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if len(shutdown) == 0 || shutdown[0] == nil {
 			http.Error(w, "shutdown is unavailable", http.StatusServiceUnavailable)
@@ -131,6 +132,16 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+		queued := false
+		defer func() {
+			if !queued && input.SecretRef != "" {
+				m.cleanupPendingCredential(input.SecretRef)
+			}
+		}()
+		if input.SecretRef != "" && input.Type != "" && input.Type != "file" {
+			http.Error(w, "credentials are available for file jobs only", http.StatusBadRequest)
 			return
 		}
 		if err := ValidateCategory(input.Category); err != nil {
@@ -198,6 +209,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		queued = true
 		writeJSON(w, http.StatusCreated, j)
 	})
 	mux.HandleFunc("GET /v1/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/ui/style.css">
   <script src="/ui/batch.js" defer></script>
   <script src="/ui/mirrors.js" defer></script>
+  <script src="/ui/auth.js" defer></script>
   <script src="/ui/bootstrap.js" defer></script>
   <script src="/ui/app.js" defer></script>
 </head>
@@ -42,6 +43,10 @@
           <div id="bandwidth-field"><label for="limit-bps">Speed limit in bytes/second (optional)</label><input id="limit-bps" name="limitBps" type="number" min="0" step="1" value="0" aria-describedby="limit-help"><small id="limit-help">0 means unlimited. Applies to all connections in this job.</small></div>
           <div id="proxy-field"><label for="proxy-url">HTTP proxy (optional)</label><input id="proxy-url" name="proxyUrl" type="url" placeholder="http://proxy.example:8080" autocomplete="off" aria-describedby="proxy-help"><small id="proxy-help">HTTP and HTTPS file or Metalink jobs only. Proxy credentials are not supported.</small></div>
           <div id="mirrors-field"><label for="mirrors">Mirror URLs (optional)</label><textarea id="mirrors" name="mirrors" rows="3" placeholder="https://mirror.example.com/archive.zip" autocomplete="off" aria-describedby="mirrors-help"></textarea><small id="mirrors-help">One HTTP or HTTPS URL per line, up to 8. Dexo tries them in order if the primary source fails.</small></div>
+          <div id="auth-field"><label class="check"><input id="auth-basic" name="authBasic" type="checkbox" autocomplete="off"> This HTTPS file needs a username and password</label><small>Credentials go to your device's native vault. Mirrors receive no credentials.</small></div>
+          <div id="auth-inputs" class="hidden">
+            <div class="form-row"><div class="grow"><label for="auth-username">Username</label><input id="auth-username" name="authUsername" type="text" maxlength="1024" autocomplete="off"></div><div class="grow"><label for="auth-password">Password</label><input id="auth-password" name="authPassword" type="password" maxlength="1024" autocomplete="off"></div></div>
+          </div>
           <label class="check hidden" id="playlist-field"><input id="playlist" name="playlist" type="checkbox"> Download playlist</label>
           <div id="format-field" class="hidden">
             <label for="format">Format ID (optional)</label>

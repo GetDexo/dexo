@@ -2,6 +2,15 @@
 
 Dexo supports HTTPS Basic authentication for queued file jobs through an
 interactive terminal prompt. Run `dxo add -type file -o FILE -auth-basic URL`.
+The local UI has an equivalent checkbox and username/password fields for an
+HTTPS file job. It clears both fields before sending a bounded JSON request to
+the authenticated loopback vault endpoint. The endpoint requires the exact
+`127.0.0.1:39009` Host and UI Origin plus a loopback peer, and responds only
+with an opaque reference. The UI then submits that reference with the job; it
+does not place credentials in a URL, job record, or displayed error. If job
+validation fails, the service removes a newly captured item only when no job
+has claimed it. Closing the UI after capture but before job submission can
+leave an unused vault item; it can be removed through the OS credential manager.
 The URL must be HTTPS and must not contain userinfo. The CLI reads the username
 and hidden password from the controlling terminal, stores one credential item
 in the current user's native vault, and sends only its opaque `dexo-secret:v1:`
