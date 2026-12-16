@@ -154,6 +154,9 @@ func probe(ctx context.Context, client *http.Client, rawURL string) (resource, e
 		return resource{}, err
 	}
 	defer resp.Body.Close()
+	if err := requireIdentityEncoding(resp); err != nil {
+		return resource{}, err
+	}
 	if resp.StatusCode == http.StatusOK {
 		return resource{}, nil
 	}
@@ -195,6 +198,14 @@ func parseContentRange(v string) (int64, int64, int64, error) {
 		return 0, 0, 0, errors.New("invalid content range")
 	}
 	return start, end, size, nil
+}
+
+func requireIdentityEncoding(resp *http.Response) error {
+	encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding"))
+	if resp.Uncompressed || (encoding != "" && !strings.EqualFold(encoding, "identity")) {
+		return fmt.Errorf("server returned unsupported Content-Encoding %q", encoding)
+	}
+	return nil
 }
 
 func parallel(parent context.Context, client *http.Client, rawURL string, file *os.File, meta resource, parts int, tracker *progressTracker) error {
@@ -254,6 +265,9 @@ func fetchPartOnce(ctx context.Context, client *http.Client, rawURL string, file
 		return 0, err
 	}
 	defer resp.Body.Close()
+	if err := requireIdentityEncoding(resp); err != nil {
+		return 0, err
+	}
 	if resp.StatusCode != http.StatusPartialContent {
 		return 0, fmt.Errorf("range %d-%d returned %s", start, end, resp.Status)
 	}
@@ -306,6 +320,9 @@ func singleOnce(ctx context.Context, client *http.Client, rawURL string, file *o
 		return err
 	}
 	defer resp.Body.Close()
+	if err := requireIdentityEncoding(resp); err != nil {
+		return err
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download returned %s", resp.Status)
 	}

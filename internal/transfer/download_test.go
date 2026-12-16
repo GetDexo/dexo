@@ -90,6 +90,44 @@ func TestRejectsChangedRangeAndLeavesNoDestination(t *testing.T) {
 	}
 }
 
+func TestRejectsEncodedResponsesWithoutPublishing(t *testing.T) {
+	for _, stage := range []string{"probe", "range", "single"} {
+		t.Run(stage, func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.Header.Get("Accept-Encoding") != "identity" {
+					t.Errorf("missing identity request encoding: %q", r.Header.Get("Accept-Encoding"))
+				}
+				if stage == "single" {
+					h := http.Header{}
+					if r.Header.Get("Range") == "" {
+						h.Set("Content-Encoding", "gzip")
+					}
+					return response(http.StatusOK, h, []byte("file")), nil
+				}
+				h := http.Header{"Etag": {`"v1"`}, "Content-Range": {"bytes 0-0/4"}}
+				body := []byte("f")
+				if r.Header.Get("If-Range") != "" {
+					h.Set("Content-Range", "bytes 0-1/4")
+					body = []byte("fi")
+				}
+				if stage == "probe" || r.Header.Get("If-Range") != "" {
+					h.Set("Content-Encoding", "gzip")
+				}
+				return response(http.StatusPartialContent, h, body), nil
+			})}
+			dir := t.TempDir()
+			output := filepath.Join(dir, "result.bin")
+			err := Download(context.Background(), Config{URL: "https://example.com/file", Output: output, Parts: 2, Client: client})
+			if err == nil || !strings.Contains(err.Error(), "Content-Encoding") {
+				t.Fatalf("expected encoding rejection, got %v", err)
+			}
+			if _, err := os.Stat(output); !os.IsNotExist(err) {
+				t.Fatalf("encoded response created destination: %v", err)
+			}
+		})
+	}
+}
+
 func TestDoesNotReplaceDestinationCreatedDuringTransfer(t *testing.T) {
 	dir := t.TempDir()
 	output := filepath.Join(dir, "result.bin")
