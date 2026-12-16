@@ -18,6 +18,6 @@ For direct files, Dexo contacts the supplied download URL and may follow redirec
 
 ## Your control
 
-Use `dxo ps -a` to inspect saved jobs. Job deletion and automatic retention settings are not yet available; you can stop Dexo and remove its state directory to erase local job history and token. This also removes recovery metadata and means paused jobs cannot be resumed. Removing downloaded files is a separate action. If you installed a browser native host, unregister it with `dexo-host-install -uninstall -chrome -edge -firefox` before deleting its binaries.
+Use `dxo ps -a` to inspect saved jobs. Use `dxo rm JOB_ID` or “Remove from history” in the UI to remove a completed, failed, or canceled job record; downloaded files stay in place. Cancel an active job before removing it. Automatic retention settings are not yet available. You can stop Dexo and remove its state directory to erase all local job history and the service token. This also removes recovery metadata and means paused jobs cannot be resumed. Removing downloaded files is a separate action. If you installed a browser native host, unregister it with `dexo-host-install -uninstall -chrome -edge -firefox` before deleting its binaries.
 
 For a security issue, follow [SECURITY.md](SECURITY.md). For a privacy question, open a [GitHub issue](https://github.com/GetDexo/dexo/issues) without including private URLs or tokens.

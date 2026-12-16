@@ -245,6 +245,14 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Printf("%s\t%s\n", j.ID, j.State)
+	case "rm":
+		if len(args) != 2 {
+			return usage()
+		}
+		if err := request(ctx, dir, "DELETE", "/v1/jobs/"+args[1], nil, nil); err != nil {
+			return err
+		}
+		fmt.Printf("Removed job %s; downloaded files were kept.\n", args[1])
 	case "get":
 		f := flag.NewFlagSet("get", flag.ContinueOnError)
 		output := f.String("o", "", "destination file")
@@ -423,6 +431,9 @@ func request(ctx context.Context, dir, method, path string, payload any, output 
 		message, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return errors.New(strings.TrimSpace(string(message)))
 	}
+	if output == nil {
+		return nil
+	}
 	return json.NewDecoder(resp.Body).Decode(output)
 }
 
@@ -500,4 +511,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"

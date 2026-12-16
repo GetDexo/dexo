@@ -42,7 +42,7 @@ async function api(path, options = {}) {
     throw new Error("Connection expired. Open this page again with dxo ui.");
   }
   if (!response.ok) throw new Error((await response.text()).trim() || `Request failed (${response.status})`);
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 function textElement(tag, className, value) {
@@ -58,8 +58,9 @@ function actionButton(label, action, id, dangerous = false) {
   button.addEventListener("click", async () => {
     button.disabled = true;
     try {
-      await api(`/v1/jobs/${encodeURIComponent(id)}/${action}`, { method: "POST" });
-      setMessage(listMessage, `${{ pause: "Paused", resume: "Resumed", cancel: "Canceled" }[action]} job ${id}.`);
+      if (action === "rm") await api(`/v1/jobs/${encodeURIComponent(id)}`, { method: "DELETE" });
+      else await api(`/v1/jobs/${encodeURIComponent(id)}/${action}`, { method: "POST" });
+      setMessage(listMessage, `${{ pause: "Paused", resume: "Resumed", cancel: "Canceled", rm: "Removed" }[action]} job ${id}.${action === "rm" ? " Downloaded files were kept." : ""}`);
       await refresh();
     } catch (error) {
       setMessage(listMessage, error.message, true);
@@ -115,6 +116,7 @@ function jobCard(job) {
   if (["queued", "running"].includes(job.state)) actions.append(actionButton("Pause", "pause", job.id));
   if (["paused", "failed"].includes(job.state)) actions.append(actionButton("Resume", "resume", job.id));
   if (["queued", "running", "paused"].includes(job.state)) actions.append(actionButton("Cancel", "cancel", job.id, true));
+  if (["completed", "failed", "canceled"].includes(job.state)) actions.append(actionButton("Remove from history", "rm", job.id, true));
   row.append(content, actions);
   return row;
 }
