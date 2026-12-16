@@ -14,15 +14,18 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/GetDexo/dexo/internal/manager"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
+	"github.com/GetDexo/dexo/internal/ui"
 )
 
 const address = "127.0.0.1:39009"
+
 var version = "dev"
 
 func main() {
@@ -52,6 +55,20 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "serve":
 		return serve(ctx, dir)
+	case "ui":
+		token, err := manager.Token(dir)
+		if err != nil {
+			return err
+		}
+		if err := ensureService(ctx, dir, token); err != nil {
+			return err
+		}
+		url := "http://" + address + "/ui/#token=" + token
+		if err := openBrowser(url); err != nil {
+			return fmt.Errorf("open browser: %w; open %s manually", err, url)
+		}
+		fmt.Println("Opened Dexo UI at http://" + address + "/ui/")
+		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
 		output := f.String("o", "", "destination file")
@@ -67,7 +84,9 @@ func run(ctx context.Context, args []string) error {
 		if err := request(ctx, dir, "POST", "/v1/jobs", map[string]any{"url": f.Arg(0), "output": *output, "parts": *parts}, &j); err != nil {
 			return err
 		}
-		if *jsonOutput { return json.NewEncoder(os.Stdout).Encode(j) }
+		if *jsonOutput {
+			return json.NewEncoder(os.Stdout).Encode(j)
+		}
 		fmt.Printf("%s\t%s\t%s\n", j.ID, j.State, j.Output)
 	case "ps":
 		f := flag.NewFlagSet("ps", flag.ContinueOnError)
@@ -170,7 +189,11 @@ func serve(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: manager.Handler(m, token), ReadHeaderTimeout: 5 * time.Second}
+	mux := http.NewServeMux()
+	mux.Handle("/v1/", manager.Handler(m, token))
+	mux.Handle("/ui", ui.Handler())
+	mux.Handle("/ui/", ui.Handler())
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go m.Run(ctx)
 	go func() {
 		<-ctx.Done()
@@ -279,8 +302,21 @@ func serviceReady(ctx context.Context, token string) (bool, error) {
 	return true, nil
 }
 
+func openBrowser(url string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	return cmd.Run()
+}
+
 func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add -o FILE [-parts N] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | get -o FILE URL | site URL | serve | version"
+const usageText = "usage: dxo add -o FILE [-parts N] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE URL | site URL | serve | version"

@@ -275,7 +275,12 @@ func (m *Manager) Run(ctx context.Context) {
 		if current.State == Canceled {
 			removePartial(*current)
 		}
-		if current.State == Running {
+		if err == nil && (current.State == Paused || current.State == Canceled) {
+			// The transfer published just before the control action arrived.
+			current.State = Completed
+			current.UpdatedAt = time.Now().UTC()
+			_ = m.saveLocked()
+		} else if current.State == Running {
 			if ctx.Err() != nil {
 				current.State = Queued
 			} else if err == nil {
