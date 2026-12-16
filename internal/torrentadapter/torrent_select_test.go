@@ -64,6 +64,7 @@ func localSelectionSeeder(t *testing.T) (meta []byte, middle []byte, uploaded fu
 	cfg.Database = filepath.Join(root, "seed.db")
 	cfg.DataDir = root
 	cfg.Host = "127.0.0.1"
+	cfg.PortBegin, cfg.PortEnd = 0, 1
 	cfg.DHTEnabled, cfg.PEXEnabled, cfg.RPCEnabled = false, false, false
 	cfg.MaxOpenFiles = 0
 	s, err := torrent.NewSession(cfg)
@@ -297,7 +298,7 @@ func TestSelectiveResumeAndCancelCleanup(t *testing.T) {
 func TestSelectiveCancelRemovesPartialState(t *testing.T) {
 	meta, _, _ := localSelectionSeeder(t)
 	cfg := selectionConfig(t, meta)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cfg.DownloadKBps = 16
 	cfg.OnProgress = func(done, total int64) {

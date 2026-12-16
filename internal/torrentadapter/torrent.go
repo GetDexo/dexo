@@ -145,6 +145,10 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	c.DataDirIncludesTorrentID = true
 	c.ResumeOnStartup = false
 	c.RPCEnabled = false
+	// Each job owns a separate Rain session. Rain's default per-session port
+	// range does not coordinate with other sessions, so simultaneous jobs can
+	// select the same peer port. Port zero lets the OS allocate a free one.
+	c.PortBegin, c.PortEnd = 0, 1
 	c.DHTPort = 0 // A separate Rain session per job must not contend for the default port.
 	if cfg.DisableDHT {
 		c.DHTEnabled = false
