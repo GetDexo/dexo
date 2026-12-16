@@ -9,6 +9,7 @@ Requires Go 1.23 or newer.
 ```sh
 go build -o dxo ./cmd/dxo
 ./dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
+./dxo add -type site -dir ./downloads 'https://example.com/watch?v=123'
 ./dxo ps
 ./dxo inspect JOB_ID
 ./dxo pause JOB_ID
@@ -30,13 +31,13 @@ For a one-shot download without the service:
 
 The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It never overwrites an existing destination.
 
-Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable:
+Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls. For a one-shot site download without the queue:
 
 ```sh
 ./dxo site -dir ./downloads 'https://example.com/watch?v=123'
 ```
 
-Site downloads are not yet managed by the shared queue. Some formats require FFmpeg.
+Some site formats require FFmpeg. yt-dlp can change as websites change, and supported sites can temporarily break.
 
 ## Verify
 

@@ -16,7 +16,7 @@ function setMessage(node, text, error = false) {
 
 function setConnected(connected) {
   document.getElementById("auth-message").classList.toggle("hidden", connected);
-  form.querySelectorAll("input, button").forEach((element) => { element.disabled = !connected; });
+  form.querySelectorAll("input, button, select").forEach((element) => { element.disabled = !connected; });
   document.getElementById("refresh").disabled = !connected;
 }
 
@@ -65,22 +65,23 @@ function jobCard(job) {
   const row = textElement("article", "job", "");
   const content = document.createElement("div");
   const title = textElement("div", "job-title", "");
-  const filename = job.output.split(/[\\/]/).pop() || job.output;
+  const filename = job.type === "site" ? (new URL(job.url)).hostname : (job.output.split(/[\\/]/).pop() || job.output);
   title.append(textElement("strong", "", filename));
   title.append(textElement("span", `badge ${job.state}`, job.state));
   content.append(title);
   const meta = textElement("p", "job-meta", "");
-  for (const value of [job.id, job.output, job.url]) meta.append(textElement("span", "", value));
+  for (const value of [job.id, job.type || "file", job.output, job.url]) meta.append(textElement("span", "", value));
   content.append(meta);
   const details = document.createElement("details");
   details.className = "job-details";
   details.append(textElement("summary", "", "Details"));
   const lines = textElement("div", "", "");
   for (const [label, value] of [
-    ["Connections", String(job.parts)],
+    ["Connections", job.type === "site" ? "Managed by yt-dlp" : String(job.parts)],
     ["Added", new Date(job.created_at).toLocaleString()],
     ["Updated", new Date(job.updated_at).toLocaleString()],
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
+  for (const file of job.files || []) lines.append(textElement("p", "", `Downloaded: ${file}`));
   details.append(lines);
   content.append(details);
   if (job.error) content.append(textElement("p", "job-error", job.error));
@@ -103,17 +104,30 @@ async function refresh() {
   } catch (error) { setMessage(listMessage, error.message, true); }
 }
 
+function updateType() {
+  const site = form.elements.type.value === "site";
+  document.getElementById("output-label").textContent = site ? "Output folder" : "Save as";
+  document.getElementById("output-help").textContent = site ? "Enter an existing folder on this computer. yt-dlp must be installed." : "Enter a full file path on this computer. Existing files are protected.";
+  form.elements.output.placeholder = site ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
+  document.getElementById("parts-field").classList.toggle("hidden", site);
+  document.getElementById("playlist-field").classList.toggle("hidden", !site);
+  form.elements.parts.required = !site;
+}
+
+form.elements.type.addEventListener("change", updateType);
+updateType();
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.getElementById("add-button");
   button.disabled = true;
   setMessage(formMessage, "Adding…");
   try {
-    const job = await api("/v1/jobs", { method: "POST", body: {
-      url: form.elements.url.value.trim(),
-      output: form.elements.output.value.trim(),
-      parts: Number(form.elements.parts.value),
-    }});
+    const site = form.elements.type.value === "site";
+    const body = {type: site ? "site" : "file", url: form.elements.url.value.trim()};
+    if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; }
+    else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); }
+    const job = await api("/v1/jobs", { method: "POST", body });
     setMessage(formMessage, `Added ${job.id}`);
     form.elements.url.value = "";
     form.elements.output.value = "";

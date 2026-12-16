@@ -45,7 +45,7 @@ dxo resume JOB_ID
 dxo cancel JOB_ID
 ```
 
-`pause` stops network work and keeps the job record. The current implementation restarts transfer bytes from zero on `resume`; verified partial byte retention is the next engine task. `cancel` keeps the record. The standalone `get` and `site` commands remain direct prototypes, and `site` is not yet in the shared queue.
+`pause` stops network work and keeps the job record. Validated HTTP ranges retain completed parts for verified resume; servers without safe ranges restart from zero. `cancel` keeps the record. The standalone `get` and `site` commands remain direct one-shot alternatives.
 
 For HTTP byte ranges, validate `206 Partial Content`, `Content-Range`, size, and resource validators before writing. Use a single stream when ranges are unsupported. For durable resume, persist a manifest with URL, final URL, size, strong ETag or Last-Modified, ranges completed, and checksums; revalidate on restart and restart safely when the resource changed. [HTTP range behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests), [If-Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/If-Range)
 
@@ -66,7 +66,7 @@ aria2's RPC and session design are useful references, but its current repository
 
 ### Known-site media support
 
-Use yt-dlp as the first optional site extractor adapter. It maintains extractors for many sites, including embedded players, and documents stable machine-facing output such as JSON, `--print`, and progress templates. The current CLI `dxo site URL` invokes an installed `yt-dlp` executable with fixed arguments. It does not yet appear in the shared queue. Submit it as a site job so both CLI and UI can inspect and control it. Let yt-dlp handle site extraction, formats, playlists, manifests, and media merging initially; the Go HTTP engine remains responsible for ordinary file downloads. Do not feed short-lived, authenticated media URLs to the generic range engine without carrying their required headers and expiry rules. [yt-dlp project and integration guidance](https://github.com/yt-dlp/yt-dlp)
+Use yt-dlp as the first optional site extractor adapter. It maintains extractors for many sites, including embedded players, and documents stable machine-facing output such as JSON, `--print`, and progress templates. `dxo add -type site URL` submits it to the shared queue; `dxo site URL` remains a direct one-shot command. Let yt-dlp handle site extraction, formats, playlists, manifests, and media merging initially; the Go HTTP engine remains responsible for ordinary file downloads. Do not feed short-lived, authenticated media URLs to the generic range engine without carrying their required headers and expiry rules. [yt-dlp project and integration guidance](https://github.com/yt-dlp/yt-dlp)
 
 Site support should be described as best effort: yt-dlp's supported-site list warns that listed sites can break when sites change. Provide `list-formats`, format selection, single item versus playlist, audio-only, subtitles, and metadata only after the basic adapter is stable. Never silently download a whole playlist from a single URL. Make authentication optional and explicit; store credentials or cookies only with user consent and protect them with the OS credential store. Avoid built-in DRM circumvention. [yt-dlp supported sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
 
@@ -87,7 +87,7 @@ Start with “Download with Dexo” on a link and a toolbar action for the curre
 
 1. **Reliable HTTP engine:** bounded parallel ranges, validated joining, single-stream fallback, clear errors, and local test coverage. This repository starts here. Next: persistent resume, retries, checksums, progress events, and redirect/security tests.
 2. **One product, two controls:** persistent job service and queue, CLI commands, and desktop UI all operating on the same jobs. Acceptance: add a job in the CLI, see it in the UI, pause there, and resume from the CLI after an app restart.
-3. **Expanded inputs and protocols:** batch URLs, mirrors, Metalink with hashes, then FTP/SFTP. Move the optional yt-dlp site adapter into the shared queue. Each must use the same job controls. Add BitTorrent/magnet support as its own adapter after the engine and desktop app are stable.
+3. **Expanded inputs and protocols:** batch URLs, mirrors, Metalink with hashes, then FTP/SFTP. The yt-dlp site adapter now uses the shared queue. Add BitTorrent/magnet support as its own adapter after the engine and desktop app are stable.
 4. **Browser handoff:** Chrome and Edge first, then Firefox, then Safari/macOS. Installer registers native hosts. Confirm a user-selected URL arrives in the shared queue, downloads, and reports success or failure. Test fresh installation and uninstall.
 5. **Polish and beta:** scheduling, categories, per-host limits, proxy support, accessible UI, crash recovery, signed packages, auto-update, and privacy policy. Test slow, changing, misbehaving, authenticated, and range-free servers on each OS.
 6. **Open-source release:** ship source and reproducible build instructions under Apache-2.0. Add a contribution guide, issue templates, security disclosure path, and an optional donation link when an account is configured.
@@ -100,4 +100,4 @@ All download features are free: unlimited download count and size, resume, queue
 
 ## Immediate next build slice
 
-Add resumable range state and progress reporting to the existing local job service and CLI. Then build the desktop UI and site adapter against that same service. Expose a small versioned native messaging bridge (`ping`, `enqueue`, `status`) with input validation and install-time browser registration, and build the first extension around that contract.
+Add live progress reporting, retry policy, and checksum verification to the existing local job service and CLI/UI. Complete browser packaging and tests, then expand inputs and protocols against the same queue.

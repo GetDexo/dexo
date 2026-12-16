@@ -11,4 +11,4 @@ mux.Handle("/v1/", manager.Handler(m, token))
 
 The CLI should open `http://127.0.0.1:39009/ui/#token=TOKEN`, where `TOKEN` is the private service token. URL fragments are not sent to the HTTP server. The page moves the token to browser session storage and clears the fragment from history, then includes it as a bearer token in same-origin API calls. The static HTML, CSS, and JS contain no token or job data.
 
-The UI supports adding direct HTTP(S) jobs, showing active and finished jobs, inspecting details, and pausing, resuming, or canceling jobs. It displays the server's state and error fields without inventing progress that the current API does not provide. A full destination path is currently required by the API.
+The UI supports adding direct HTTP(S) files and yt-dlp site jobs, showing active and finished jobs, inspecting details, and pausing, resuming, or canceling jobs. It displays the server's state and error fields without inventing progress that the current API does not provide. A full file destination path or an existing site output folder is currently required by the API.
