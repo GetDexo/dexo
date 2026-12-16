@@ -31,17 +31,20 @@ const (
 )
 
 type Job struct {
-	ID        string    `json:"id"`
-	Type      string    `json:"type"`
-	URL       string    `json:"url"`
-	Output    string    `json:"output"`
-	Parts     int       `json:"parts"`
-	Playlist  bool      `json:"playlist,omitempty"`
-	Files     []string  `json:"files,omitempty"`
-	State     State     `json:"state"`
-	Error     string    `json:"error,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID         string    `json:"id"`
+	Type       string    `json:"type"`
+	URL        string    `json:"url"`
+	Output     string    `json:"output"`
+	Parts      int       `json:"parts"`
+	SHA256     string    `json:"sha256,omitempty"`
+	BytesDone  int64     `json:"bytes_done"`
+	TotalBytes int64     `json:"total_bytes,omitempty"`
+	Playlist   bool      `json:"playlist,omitempty"`
+	Files      []string  `json:"files,omitempty"`
+	State      State     `json:"state"`
+	Error      string    `json:"error,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type Manager struct {
@@ -77,6 +80,7 @@ func Open(dir string) (*Manager, error) {
 		if j.State == Running {
 			j.State = Queued
 			j.Error = ""
+			j.BytesDone, j.TotalBytes = 0, 0
 		}
 		m.jobs[j.ID] = j
 	}
@@ -123,6 +127,10 @@ func (m *Manager) signal() {
 }
 
 func (m *Manager) Add(rawURL, output string, parts int) (Job, error) {
+	return m.AddWithSHA256(rawURL, output, parts, "")
+}
+
+func (m *Manager) AddWithSHA256(rawURL, output string, parts int, sha256 string) (Job, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL")
@@ -145,7 +153,11 @@ func (m *Manager) Add(rawURL, output string, parts int) (Job, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts})
+	sha256, err = transfer.NormalizeSHA256(sha256)
+	if err != nil {
+		return Job{}, err
+	}
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts, SHA256: sha256})
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
@@ -223,11 +235,13 @@ func (m *Manager) Action(id, action string) (Job, error) {
 		}
 		j.State = Queued
 		j.Error = ""
+		j.BytesDone, j.TotalBytes = 0, 0
 	case "cancel":
 		if j.State != Queued && j.State != Running && j.State != Paused {
 			return Job{}, fmt.Errorf("cannot cancel %s job", j.State)
 		}
 		j.State = Canceled
+		j.BytesDone = 0
 	default:
 		return Job{}, errors.New("unknown action")
 	}
@@ -299,7 +313,13 @@ func (m *Manager) Run(ctx context.Context) {
 		case "site":
 			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist})
 		case "file":
-			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job)})
+			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, OnProgress: func(p transfer.Progress) {
+				m.mu.Lock()
+				if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
+					current.BytesDone, current.TotalBytes = p.Done, p.Total
+				}
+				m.mu.Unlock()
+			}})
 		default:
 			err = fmt.Errorf("unknown job type %q", job.Type)
 		}
@@ -326,6 +346,9 @@ func (m *Manager) Run(ctx context.Context) {
 				current.State = Failed
 				current.Error = err.Error()
 			}
+			current.UpdatedAt = time.Now().UTC()
+			_ = m.saveLocked()
+		} else if current.State == Paused || current.State == Canceled {
 			current.UpdatedAt = time.Now().UTC()
 			_ = m.saveLocked()
 		}

@@ -74,6 +74,7 @@ func Handler(m *Manager, token string) http.Handler {
 			Output   string `json:"output"`
 			Dir      string `json:"dir"`
 			Parts    int    `json:"parts"`
+			SHA256   string `json:"sha256"`
 			Playlist bool   `json:"playlist"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
@@ -87,7 +88,7 @@ func Handler(m *Manager, token string) http.Handler {
 		var err error
 		switch input.Type {
 		case "", "file":
-			j, err = m.Add(input.URL, input.Output, input.Parts)
+			j, err = m.AddWithSHA256(input.URL, input.Output, input.Parts, input.SHA256)
 		case "site":
 			if input.Dir == "" {
 				input.Dir = input.Output

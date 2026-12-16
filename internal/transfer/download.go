@@ -16,11 +16,13 @@ import (
 )
 
 type Config struct {
-	URL        string
-	Output     string
-	Parts      int
-	Client     *http.Client
-	ResumePath string // durable partial file path; empty keeps one-shot behavior
+	URL            string
+	Output         string
+	Parts          int
+	Client         *http.Client
+	ResumePath     string // durable partial file path; empty keeps one-shot behavior
+	ExpectedSHA256 string
+	OnProgress     func(Progress)
 }
 
 type resource struct {
@@ -38,6 +40,11 @@ func Download(ctx context.Context, cfg Config) error {
 	if cfg.Output == "" || cfg.Parts < 1 || cfg.Parts > 32 {
 		return errors.New("output is required and parts must be between 1 and 32")
 	}
+	expected, err := NormalizeSHA256(cfg.ExpectedSHA256)
+	if err != nil {
+		return err
+	}
+	cfg.ExpectedSHA256 = expected
 	if _, err := os.Stat(cfg.Output); err == nil {
 		return fmt.Errorf("destination already exists: %s", cfg.Output)
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -53,8 +60,14 @@ func Download(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	tracker := newProgressTracker(cfg.OnProgress)
+	if meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
+		tracker.set(0, meta.size)
+	} else {
+		tracker.set(0, 0)
+	}
 	if cfg.ResumePath != "" && meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
-		return downloadResumable(ctx, cfg, client, meta)
+		return downloadResumable(ctx, cfg, client, meta, tracker)
 	}
 	if cfg.ResumePath != "" {
 		_ = os.Remove(cfg.ResumePath)
@@ -67,25 +80,35 @@ func Download(ctx context.Context, cfg Config) error {
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	if meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
-		if err = parallel(ctx, client, cfg.URL, tmp, meta, cfg.Parts); err != nil {
+		if err = parallel(ctx, client, cfg.URL, tmp, meta, cfg.Parts, tracker); err != nil {
+			tracker.set(0, meta.size)
 			return err
 		}
 	} else {
-		if err = single(ctx, client, cfg.URL, tmp); err != nil {
+		if err = single(ctx, client, cfg.URL, tmp, tracker); err != nil {
+			tracker.set(0, tracker.total())
 			return err
 		}
 	}
 	if err := tmp.Sync(); err != nil {
+		tracker.set(0, tracker.total())
+		return err
+	}
+	if err := verifySHA256(tmp, cfg.ExpectedSHA256); err != nil {
+		tracker.set(0, tracker.total())
 		return err
 	}
 	if err := tmp.Close(); err != nil {
+		tracker.set(0, tracker.total())
 		return err
 	}
 	// Both paths are in the same directory. Link publishes the complete inode
 	// without replacing a destination created while the transfer was running.
 	if err := os.Link(tmp.Name(), cfg.Output); err != nil {
+		tracker.set(0, tracker.total())
 		return fmt.Errorf("publish download: %w", err)
 	}
+	tracker.set(tracker.done(), tracker.done())
 	return nil
 }
 
@@ -151,7 +174,7 @@ func parseContentRange(v string) (int64, int64, int64, error) {
 	return start, end, size, nil
 }
 
-func parallel(parent context.Context, client *http.Client, rawURL string, file *os.File, meta resource, parts int) error {
+func parallel(parent context.Context, client *http.Client, rawURL string, file *os.File, meta resource, parts int, tracker *progressTracker) error {
 	if int64(parts) > meta.size {
 		parts = int(meta.size)
 	}
@@ -168,7 +191,7 @@ func parallel(parent context.Context, client *http.Client, rawURL string, file *
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := fetchPart(ctx, client, rawURL, file, meta, start, end); err != nil {
+			if _, err := fetchPart(ctx, client, rawURL, file, meta, start, end, tracker); err != nil {
 				errs <- err
 				cancel()
 			}
@@ -182,36 +205,37 @@ func parallel(parent context.Context, client *http.Client, rawURL string, file *
 	return parent.Err()
 }
 
-func fetchPart(ctx context.Context, client *http.Client, rawURL string, file *os.File, meta resource, start, end int64) error {
+func fetchPart(ctx context.Context, client *http.Client, rawURL string, file *os.File, meta resource, start, end int64, tracker *progressTracker) (int64, error) {
 	req, err := newRequest(ctx, rawURL)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	req.Header.Set("If-Range", meta.validator)
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusPartialContent {
-		return fmt.Errorf("range %d-%d returned %s", start, end, resp.Status)
+		return 0, fmt.Errorf("range %d-%d returned %s", start, end, resp.Status)
 	}
 	a, b, total, err := parseContentRange(resp.Header.Get("Content-Range"))
 	if err != nil || a != start || b != end || total != meta.size || resp.Header.Get(meta.key) != meta.validator {
-		return fmt.Errorf("range %d-%d changed or returned invalid metadata", start, end)
+		return 0, fmt.Errorf("range %d-%d changed or returned invalid metadata", start, end)
 	}
-	if _, err := io.CopyN(io.NewOffsetWriter(file, start), resp.Body, end-start+1); err != nil {
-		return err
+	w := &trackingWriter{writer: io.NewOffsetWriter(file, start), tracker: tracker}
+	if _, err := io.CopyN(w, resp.Body, end-start+1); err != nil {
+		return w.written, err
 	}
 	var extra [1]byte
 	if n, err := resp.Body.Read(extra[:]); n != 0 || (err != nil && !errors.Is(err, io.EOF)) {
-		return fmt.Errorf("range %d-%d returned extra data", start, end)
+		return w.written, fmt.Errorf("range %d-%d returned extra data", start, end)
 	}
-	return nil
+	return w.written, nil
 }
 
-func single(ctx context.Context, client *http.Client, rawURL string, file *os.File) error {
+func single(ctx context.Context, client *http.Client, rawURL string, file *os.File, tracker *progressTracker) error {
 	req, err := newRequest(ctx, rawURL)
 	if err != nil {
 		return err
@@ -224,6 +248,13 @@ func single(ctx context.Context, client *http.Client, rawURL string, file *os.Fi
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download returned %s", resp.Status)
 	}
-	_, err = io.Copy(file, resp.Body)
+	if resp.ContentLength > 0 {
+		tracker.setTotal(resp.ContentLength)
+	}
+	w := &trackingWriter{writer: file, tracker: tracker}
+	_, err = io.Copy(w, resp.Body)
+	if err == nil && resp.ContentLength > 0 && w.written != resp.ContentLength {
+		return io.ErrUnexpectedEOF
+	}
 	return err
 }

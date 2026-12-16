@@ -72,6 +72,20 @@ function jobCard(job) {
   const meta = textElement("p", "job-meta", "");
   for (const value of [job.id, job.type || "file", job.output, job.url]) meta.append(textElement("span", "", value));
   content.append(meta);
+  if (job.type !== "site" && (job.bytes_done > 0 || job.total_bytes > 0)) {
+    const done = Number(job.bytes_done || 0);
+    const total = Number(job.total_bytes || 0);
+    const label = total > 0 ? `${done.toLocaleString()} / ${total.toLocaleString()} bytes (${Math.floor(done / total * 100)}%)` : `${done.toLocaleString()} bytes received`;
+    content.append(textElement("p", "progress-label", label));
+    if (total > 0) {
+      const bar = document.createElement("progress");
+      bar.className = "progress-bar";
+      bar.max = total;
+      bar.value = Math.min(done, total);
+      bar.setAttribute("aria-label", "Download progress");
+      content.append(bar);
+    }
+  }
   const details = document.createElement("details");
   details.className = "job-details";
   details.append(textElement("summary", "", "Details"));
@@ -80,6 +94,7 @@ function jobCard(job) {
     ["Connections", job.type === "site" ? "Managed by yt-dlp" : String(job.parts)],
     ["Added", new Date(job.created_at).toLocaleString()],
     ["Updated", new Date(job.updated_at).toLocaleString()],
+    ...(job.sha256 ? [["Expected SHA-256", job.sha256]] : []),
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
   for (const file of job.files || []) lines.append(textElement("p", "", `Downloaded: ${file}`));
   details.append(lines);
@@ -111,6 +126,7 @@ function updateType() {
   form.elements.output.placeholder = site ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
   document.getElementById("parts-field").classList.toggle("hidden", site);
   document.getElementById("playlist-field").classList.toggle("hidden", !site);
+  document.getElementById("sha256-field").classList.toggle("hidden", site);
   form.elements.parts.required = !site;
 }
 
@@ -126,11 +142,12 @@ form.addEventListener("submit", async (event) => {
     const site = form.elements.type.value === "site";
     const body = {type: site ? "site" : "file", url: form.elements.url.value.trim()};
     if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; }
-    else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); }
+    else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); }
     const job = await api("/v1/jobs", { method: "POST", body });
     setMessage(formMessage, `Added ${job.id}`);
     form.elements.url.value = "";
     form.elements.output.value = "";
+    form.elements.sha256.value = "";
     await refresh();
   } catch (error) { setMessage(formMessage, error.message, true); }
   finally { button.disabled = false; }

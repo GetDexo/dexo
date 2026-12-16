@@ -76,6 +76,7 @@ func run(ctx context.Context, args []string) error {
 		directory := f.String("dir", ".", "site output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
+		sha256 := f.String("sha256", "", "expected SHA-256 hex digest for a file")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
@@ -93,10 +94,13 @@ func run(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			payload["output"], payload["parts"] = absolute, *parts
+			payload["output"], payload["parts"], payload["sha256"] = absolute, *parts, *sha256
 		case "site":
 			if *output != "" {
 				return errors.New("site jobs use -dir DIRECTORY, not -o")
+			}
+			if *sha256 != "" {
+				return errors.New("SHA-256 verification is available for file jobs only")
 			}
 			absolute, err := filepath.Abs(*directory)
 			if err != nil {
@@ -136,9 +140,9 @@ func run(ctx context.Context, args []string) error {
 		if *jsonOutput {
 			return json.NewEncoder(os.Stdout).Encode(jobs)
 		}
-		fmt.Println("ID\tSTATE\tOUTPUT")
+		fmt.Println("ID\tSTATE\tPROGRESS\tOUTPUT")
 		for _, j := range jobs {
-			fmt.Printf("%s\t%s\t%s\n", j.ID, j.State, j.Output)
+			fmt.Printf("%s\t%s\t%s\t%s\n", j.ID, j.State, progressText(j), j.Output)
 		}
 	case "inspect":
 		if len(args) != 2 {
@@ -163,13 +167,14 @@ func run(ctx context.Context, args []string) error {
 		f := flag.NewFlagSet("get", flag.ContinueOnError)
 		output := f.String("o", "", "destination file")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
+		sha256 := f.String("sha256", "", "expected SHA-256 hex digest")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if f.NArg() != 1 {
 			return usage()
 		}
-		if err := transfer.Download(ctx, transfer.Config{URL: f.Arg(0), Output: *output, Parts: *parts}); err != nil {
+		if err := transfer.Download(ctx, transfer.Config{URL: f.Arg(0), Output: *output, Parts: *parts, ExpectedSHA256: *sha256}); err != nil {
 			return err
 		}
 		fmt.Println(*output)
@@ -188,6 +193,19 @@ func run(ctx context.Context, args []string) error {
 		return usage()
 	}
 	return nil
+}
+
+func progressText(j manager.Job) string {
+	if j.Type != "file" {
+		return "-"
+	}
+	if j.TotalBytes > 0 {
+		return fmt.Sprintf("%d/%d", j.BytesDone, j.TotalBytes)
+	}
+	if j.BytesDone > 0 {
+		return fmt.Sprintf("%d/?", j.BytesDone)
+	}
+	return "-"
 }
 
 func stateDir() (string, error) {
@@ -345,4 +363,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] | -type site [-dir DIR] [-playlist]] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE URL | site URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] | -type site [-dir DIR] [-playlist]] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] URL | site URL | serve | version"

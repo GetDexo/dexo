@@ -161,6 +161,27 @@ func TestDamagedSavedPartIsFetchedAgain(t *testing.T) {
 	}
 }
 
+func TestResumableChecksumMismatchClearsPartial(t *testing.T) {
+	want := bytes.Repeat([]byte("verified"), 512)
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Range") == "bytes=0-0" {
+			return response(206, http.Header{"Etag": {`"v1"`}, "Content-Range": {fmt.Sprintf("bytes 0-0/%d", len(want))}}, want[:1]), nil
+		}
+		start, end := requestedBounds(t, r.Header.Get("Range"))
+		return response(206, http.Header{"Etag": {`"v1"`}, "Content-Range": {fmt.Sprintf("bytes %d-%d/%d", start, end, len(want))}}, want[start:end+1]), nil
+	})}
+	dir := t.TempDir()
+	cfg := Config{URL: "https://example.com/file", Output: filepath.Join(dir, "out.bin"), Parts: 2, Client: client, ResumePath: filepath.Join(dir, ".partial"), ExpectedSHA256: strings.Repeat("0", 64)}
+	if err := Download(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
+		t.Fatalf("checksum error = %v", err)
+	}
+	for _, path := range []string{cfg.Output, cfg.ResumePath, cfg.ResumePath + ".json"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected file %s: %v", path, err)
+		}
+	}
+}
+
 func requestedBounds(t *testing.T, value string) (int, int) {
 	t.Helper()
 	if !strings.HasPrefix(value, "bytes=") {

@@ -59,7 +59,7 @@ func matchingManifest(saved, current resumeManifest) bool {
 	return true
 }
 
-func downloadResumable(ctx context.Context, cfg Config, client *http.Client, meta resource) error {
+func downloadResumable(ctx context.Context, cfg Config, client *http.Client, meta resource, tracker *progressTracker) error {
 	manifestPath := cfg.ResumePath + ".json"
 	want := newManifest(cfg, meta)
 	file, manifest, err := openResume(cfg.ResumePath, manifestPath, want)
@@ -67,13 +67,27 @@ func downloadResumable(ctx context.Context, cfg Config, client *http.Client, met
 		return err
 	}
 	defer file.Close()
-	if err := fetchRemaining(ctx, client, cfg.URL, file, meta, manifestPath, &manifest); err != nil {
+	var saved int64
+	for _, p := range manifest.Parts {
+		if p.Done {
+			saved += p.End - p.Start + 1
+		}
+	}
+	tracker.set(saved, meta.size)
+	if err := fetchRemaining(ctx, client, cfg.URL, file, meta, manifestPath, &manifest, tracker); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := file.Sync(); err != nil {
+		return err
+	}
+	if err := verifySHA256(file, cfg.ExpectedSHA256); err != nil {
+		_ = file.Close()
+		_ = os.Remove(cfg.ResumePath)
+		_ = os.Remove(manifestPath)
+		tracker.set(0, meta.size)
 		return err
 	}
 	if err := file.Close(); err != nil {
@@ -85,6 +99,7 @@ func downloadResumable(ctx context.Context, cfg Config, client *http.Client, met
 	}
 	_ = os.Remove(cfg.ResumePath)
 	_ = os.Remove(manifestPath)
+	tracker.set(meta.size, meta.size)
 	return nil
 }
 
@@ -196,7 +211,7 @@ func hashPart(file *os.File, p savedPart) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func fetchRemaining(parent context.Context, client *http.Client, rawURL string, file *os.File, meta resource, manifestPath string, manifest *resumeManifest) error {
+func fetchRemaining(parent context.Context, client *http.Client, rawURL string, file *os.File, meta resource, manifestPath string, manifest *resumeManifest, tracker *progressTracker) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	var mu sync.Mutex
@@ -210,18 +225,22 @@ func fetchRemaining(parent context.Context, client *http.Client, rawURL string, 
 		wg.Add(1)
 		go func(index int) {
 			defer wg.Done()
-			if err := fetchPart(ctx, client, rawURL, file, meta, p.Start, p.End); err != nil {
+			written, err := fetchPart(ctx, client, rawURL, file, meta, p.Start, p.End, tracker)
+			if err != nil {
+				tracker.add(-written, true)
 				errs <- err
 				cancel()
 				return
 			}
 			if err := file.Sync(); err != nil {
+				tracker.add(-written, true)
 				errs <- err
 				cancel()
 				return
 			}
 			hash, err := hashPart(file, p)
 			if err != nil {
+				tracker.add(-written, true)
 				errs <- err
 				cancel()
 				return
@@ -236,6 +255,7 @@ func fetchRemaining(parent context.Context, client *http.Client, rawURL string, 
 			}
 			mu.Unlock()
 			if err != nil {
+				tracker.add(-written, true)
 				errs <- err
 				cancel()
 			}
