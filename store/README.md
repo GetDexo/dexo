@@ -37,10 +37,11 @@ tracker were verified public on 2026-12-16; check again before submission.
 
 **Privacy policy:** `https://getdexo.net/privacy/` is the preferred URL. Its
 static page includes the full text of [PRIVACY.md](../PRIVACY.md), generated
-by `python3 scripts/sync_privacy_page.py`; CI rejects a stale copy. The URL
-returned HTTP 200 on 2026-12-16, before this full-text change was deployed.
-Verify the deployed page includes the full policy before entering it in a
-store dashboard. A public GitHub permalink to `PRIVACY.md` is a fallback.
+by `python3 scripts/sync_privacy_page.py`; CI rejects a stale copy. On
+2026-12-16, the deployed URL returned HTTP 200 and exposed the full policy,
+including local storage, browser handoff, network requests, and user controls.
+The page was visually checked in dark and light modes. Recheck it when
+submitting to a store. A public GitHub permalink to `PRIVACY.md` is a fallback.
 
 **License:** Apache-2.0. **Price:** Free. Optional donations are outside the
 extension and are not required for any listed functionality.
