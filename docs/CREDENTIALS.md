@@ -3,10 +3,10 @@
 Dexo does not yet accept saved HTTP, FTP, or FTPS credentials. The existing
 anonymous FTP and unauthenticated HTTP paths remain the supported behavior.
 `internal/secretref` supplies an opaque, random reference and a fail-closed
-vault boundary for future support. `NativeStore()` uses Windows Credential
-Manager on Windows. It returns `ErrUnavailable` on macOS and Linux until a
-compatible direct backend is verified. No job field stores a credential
-reference yet, and no user-facing path calls the vault.
+vault boundary for future support. `NativeStore()` uses macOS Keychain on
+macOS and Windows Credential Manager on Windows. It returns `ErrUnavailable`
+on Linux until a compatible direct backend is verified. No job field stores a
+credential reference yet, and no user-facing path calls the vault.
 
 The job record must contain only a `dexo-secret:v1:` reference, never a
 password, authentication header, cookie, or credential-bearing URL. The vault
@@ -30,7 +30,7 @@ remain anonymous because it sends credentials without transport protection.
 
 | Platform | Native store | Integration path | Failure case |
 | --- | --- | --- | --- |
-| macOS | [Keychain Services](https://developer.apple.com/documentation/Security/adding-a-password-to-the-keychain) | Security framework via a reviewed Go binding | Locked or denied keychain item |
+| macOS | [Keychain Services](https://developer.apple.com/documentation/Security/adding-a-password-to-the-keychain) | Direct `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, and `SecItemDelete` calls through [`purego` v0.9.0](https://github.com/ebitengine/purego), without cgo or subprocesses | Locked or denied keychain item |
 | Windows | [Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew) | Implemented with [`danieljoos/wincred` v1.2.3](https://github.com/danieljoos/wincred), native API calls, no shell; 2,560-byte secret limit | Credential Manager unavailable or access denied |
 | Linux | [Secret Service](https://specifications.freedesktop.org/secret-service/latest/description.html) | User session D-Bus through a reviewed Go implementation | No user session bus, daemon, or unlocked collection |
 
@@ -42,12 +42,17 @@ supports older Go versions, but its macOS backend sends secrets to
 An embedded webview or authenticated download engine does not change the vault
 requirement.
 
+The macOS adapter passed a live Keychain create/read/update/delete/missing
+round trip on macOS arm64 with `CGO_ENABLED=0`. The opt-in test command is
+`DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref`. The implementation
+also cross-builds for macOS amd64; that architecture was not run locally.
 The Windows adapter has OS-independent tests for target naming, failure
 propagation, and absence of secrets from references. Windows builds compile
-with `CGO_ENABLED=0`. CI runs a live Windows Credential Manager round trip with
-`DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref`; this passed on the
-Windows GitHub runner for commit `c73098f`. macOS and Linux fail-closed behavior
-is tested on macOS.
+with `CGO_ENABLED=0`. CI runs a live Windows Credential Manager round trip
+with `DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref`; it passed on the
+Windows GitHub runner for commit `c73098f`. Linux fail-closed behavior is
+tested by platform-specific unit tests and cross-builds; no live Linux run
+has been done.
 
 ## Current URL guard
 
