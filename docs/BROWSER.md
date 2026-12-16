@@ -26,6 +26,8 @@ For a real browser smoke, load the unpacked extension in a separate test profile
 
 ## Package extensions
 
+The latest public release also attaches versioned unsigned [Chrome ZIP](https://github.com/GetDexo/dexo/releases/latest/download/dexo-chrome.zip), [Edge ZIP](https://github.com/GetDexo/dexo/releases/latest/download/dexo-edge.zip), and [Firefox XPI](https://github.com/GetDexo/dexo/releases/latest/download/dexo-firefox.xpi) packages. Unzip the Chrome or Edge archive and load its folder as an unpacked extension. Load the Firefox XPI temporarily through `about:debugging`. These packages are for development and local testing; they have not been signed or published by browser stores.
+
 Run `python3 scripts/package_extensions.py` to create deterministic unsigned `dist/extensions/dexo-chrome.zip`, `dexo-edge.zip`, and `dexo-firefox.xpi`. Run `python3 -m unittest discover -s scripts -p 'test_package_extensions.py'` to check archive contents. The Chrome and Edge archives contain the same Chromium source. These are upload/development artifacts, not signed store releases; Firefox store distribution requires Mozilla signing. The browser store ID must be registered with the native host after publication.
 
 ## Build the native host
