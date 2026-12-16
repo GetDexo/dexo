@@ -21,6 +21,7 @@ import (
 	"github.com/GetDexo/dexo/internal/ftp"
 	"github.com/GetDexo/dexo/internal/metalink"
 	"github.com/GetDexo/dexo/internal/proxyhttp"
+	"github.com/GetDexo/dexo/internal/secretref"
 	"github.com/GetDexo/dexo/internal/sftptransfer"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/torrentadapter"
@@ -49,6 +50,7 @@ type Job struct {
 	BandwidthLimit int64           `json:"bandwidth_limit,omitempty"`
 	ProxyURL       string          `json:"proxy_url,omitempty"`
 	Mirrors        []string        `json:"mirrors,omitempty"`
+	SecretRef      string          `json:"-"` // persisted by storedJob, never returned by the API
 	Metalink       []metalink.File `json:"metalink,omitempty"`
 	BytesDone      int64           `json:"bytes_done"`
 	TotalBytes     int64           `json:"total_bytes,omitempty"`
@@ -75,13 +77,19 @@ type Manager struct {
 	settings      Settings
 	settingsPath  string
 	globalLimiter *transfer.BandwidthLimiter
+	secrets       *secretref.Store
+}
+
+type storedJob struct {
+	Job
+	SecretRef string `json:"secret_ref,omitempty"`
 }
 
 func Open(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run, secrets: secretref.NativeStore()}
 	m.globalLimiter, _ = transfer.NewDynamicBandwidthLimiter(0)
 	if err := m.loadSettings(); err != nil {
 		return nil, err
@@ -93,18 +101,31 @@ func Open(dir string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	var jobs []*Job
+	var jobs []*storedJob
 	if err := json.Unmarshal(data, &jobs); err != nil {
 		return nil, fmt.Errorf("read jobs: %w", err)
 	}
 	dirty := false
-	for _, j := range jobs {
+	for _, stored := range jobs {
+		if stored == nil {
+			return nil, errors.New("read jobs: invalid job record")
+		}
+		j := &stored.Job
+		j.SecretRef = stored.SecretRef
 		if j == nil || j.ID == "" {
 			return nil, errors.New("read jobs: invalid job record")
 		}
 		if j.Type == "" {
 			j.Type = "file"
 			dirty = true
+		}
+		if j.SecretRef != "" {
+			if j.Type != "file" {
+				return nil, errors.New("read jobs: credentials only supported for file jobs")
+			}
+			if _, err := secretref.Parse(j.SecretRef); err != nil {
+				return nil, errors.New("read jobs: invalid secret reference")
+			}
 		}
 		if _, err := proxyhttp.Parse(j.ProxyURL); err != nil {
 			return nil, fmt.Errorf("read jobs: invalid proxy for job %s: %w", j.ID, err)
@@ -135,9 +156,9 @@ func Open(dir string) (*Manager, error) {
 }
 
 func (m *Manager) saveLocked() error {
-	jobs := make([]*Job, 0, len(m.jobs))
+	jobs := make([]storedJob, 0, len(m.jobs))
 	for _, j := range m.jobs {
-		jobs = append(jobs, j)
+		jobs = append(jobs, storedJob{Job: *j, SecretRef: j.SecretRef})
 	}
 	data, err := json.MarshalIndent(jobs, "", "  ")
 	if err != nil {
@@ -194,12 +215,29 @@ func (m *Manager) AddFileWithMirrors(rawURL, output string, parts int, sha256 st
 }
 
 func (m *Manager) addFileWithProxyAt(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL, category string, notBefore *time.Time, mirrors []string) (Job, error) {
+	return m.addFileWithAuthAt(rawURL, output, parts, sha256, bandwidthLimit, proxyURL, category, notBefore, mirrors, "")
+}
+
+func (m *Manager) addFileWithAuthAt(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL, category string, notBefore *time.Time, mirrors []string, authRef string) (Job, error) {
 	if _, err := proxyhttp.Parse(proxyURL); err != nil {
 		return Job{}, err
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.Fragment != "" {
 		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL without embedded credentials or fragment")
+	}
+	if authRef != "" {
+		if u.Scheme != "https" {
+			return Job{}, errors.New("authenticated file downloads require HTTPS")
+		}
+		if _, err := secretref.Parse(authRef); err != nil {
+			return Job{}, errors.New("invalid secret reference")
+		}
+		secret, err := m.secrets.Get(context.Background(), secretref.Ref(authRef))
+		if err != nil {
+			return Job{}, errors.New("credential unavailable in native vault")
+		}
+		clear(secret)
 	}
 	if err := validateFileMirrors(rawURL, mirrors); err != nil {
 		return Job{}, err
@@ -229,7 +267,7 @@ func (m *Manager) addFileWithProxyAt(rawURL, output string, parts int, sha256 st
 	if err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Category: category, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL, Mirrors: append([]string(nil), mirrors...), NotBefore: notBefore})
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Category: category, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL, Mirrors: append([]string(nil), mirrors...), SecretRef: authRef, NotBefore: notBefore})
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {

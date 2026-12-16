@@ -1,6 +1,6 @@
 # Third-party notices for Dexo Go binaries
 
-These notices cover the upstream Go modules in the compiled dependency graph of `dxo`, `dexo-desktop`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` at the versions in `go.mod` on 2026-12-16. The original 27-module graph was checked with `go list -deps` for all six release targets (darwin, linux, and windows on amd64 and arm64) with CGO disabled. `github.com/danieljoos/wincred`, `github.com/ebitengine/purego`, and `github.com/godbus/dbus/v5` are platform-specific dependencies of `internal/secretref`, which is not yet linked into the release binaries. Their exact licenses are supplied separately as `LICENSE.wincred`, `LICENSE.purego`, and `LICENSE.godbus`. Purego includes files copied from the Go runtime under the Go BSD-3 license, included as `LICENSE.Go-BSD-3` and identified in [its README](https://github.com/ebitengine/purego/tree/v0.9.0#external-code). The text below is copied from each other module's top-level `LICENSE` file in its downloaded, pinned Go module archive. SHA-256 identifies the source license file used. Dexo's own license is in the repository root `LICENSE`.
+These notices cover the upstream Go modules in the compiled dependency graph of `dxo`, `dexo-desktop`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` at the versions in `go.mod` on 2026-12-16. The pre-credential 27-module graph was checked with `go list -deps` for all six release targets (darwin, linux, and windows on amd64 and arm64) with CGO disabled. `github.com/danieljoos/wincred`, `github.com/ebitengine/purego`, and `github.com/godbus/dbus/v5` are platform-specific dependencies of `internal/secretref`, now linked into `dxo` for authenticated HTTPS file jobs. Their exact licenses are supplied separately as `LICENSE.wincred`, `LICENSE.purego`, and `LICENSE.godbus`. Purego includes files copied from the Go runtime under the Go BSD-3 license, included as `LICENSE.Go-BSD-3` and identified in [its README](https://github.com/ebitengine/purego/tree/v0.9.0#external-code). The text below is copied from each other module's top-level `LICENSE` file in its downloaded, pinned Go module archive. SHA-256 identifies the source license file used. Dexo's own license is in the repository root `LICENSE`.
 
 **Local replacements:** `github.com/nictuku/nettools` is resolved by the `replace` directive in `go.mod` to Dexo-authored `./third_party/nettools`, which is licensed under Apache-2.0 (see `third_party/nettools/LICENSE`). The upstream `nettools` archive has no discoverable license; none of its source files are included in this replacement. Its old transitive dependency, `github.com/youtube/vitess`, is also absent from the compiled graph. The module path and version remain in `go.mod` because Rain's DHT dependency imports that API, but the built source is the local replacement. Rain v2.2.1 itself is resolved to the modified local MIT source in `./third_party/rain`; see `third_party/rain/DEXO_CHANGES.md` and its preserved `LICENSE` in the Dexo source repository. Binary archives include Rain's MIT text below.
 
@@ -38,6 +38,7 @@ These notices cover the upstream Go modules in the compiled dependency graph of 
 | `github.com/zeebo/bencode@v1.0.0` | Included below | `384744905f58614fd859bac6bc9e184b1e804ffb1e82f62ca5737fdb77afc360` |
 | `go.etcd.io/bbolt@v1.4.0` | Included below | `c15d721c37e277a11584547de6d618541501f7aa10c4e32a945a4f9ff36cb0f6` |
 | `golang.org/x/crypto@v0.41.0` | Included below | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` |
+| `golang.org/x/term@v0.34.0` | Included below | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` |
 | `golang.org/x/sys@v0.35.0` | Included below | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` |
 | `lukechampine.com/blake3@v1.1.6` | Included below | `7a576402565d51f9c0c7ee5a639aa91d49ed1a54c21a8d0b56f0d25e72d8b2f1` |
 
@@ -1990,4 +1991,38 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## golang.org/x/term@v0.34.0
+
+Source: `golang.org/x/term@v0.34.0/LICENSE`
+
+```text
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```

@@ -124,6 +124,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			BandwidthLimit int64    `json:"bandwidth_limit"`
 			ProxyURL       string   `json:"proxy_url"`
 			Mirrors        []string `json:"mirrors"`
+			SecretRef      string   `json:"secret_ref"`
 			Playlist       bool     `json:"playlist"`
 			Format         string   `json:"format"`
 			NotBefore      string   `json:"not_before"`
@@ -153,7 +154,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 		var j Job
 		switch input.Type {
 		case "", "file":
-			j, err = m.addFileWithProxyAt(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL, input.Category, notBefore, input.Mirrors)
+			j, err = m.addFileWithAuthAt(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL, input.Category, notBefore, input.Mirrors, input.SecretRef)
 		case "ftp":
 			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("FTP jobs require one part, an output file, and no file or site options")

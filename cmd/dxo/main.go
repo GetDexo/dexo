@@ -23,6 +23,7 @@ import (
 	"github.com/GetDexo/dexo/internal/desktop"
 	"github.com/GetDexo/dexo/internal/manager"
 	"github.com/GetDexo/dexo/internal/proxyhttp"
+	"github.com/GetDexo/dexo/internal/secretref"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
 	"github.com/GetDexo/dexo/internal/ui"
@@ -132,6 +133,7 @@ func run(ctx context.Context, args []string) error {
 		category := f.String("category", "", "optional category label")
 		notBefore := f.String("not-before", "", "start after this RFC3339 time")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest for a file")
+		authBasic := f.Bool("auth-basic", false, "prompt for HTTPS Basic credentials and save them in the native vault")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
@@ -228,6 +230,21 @@ func run(ctx context.Context, args []string) error {
 			payload["output"], payload["parts"] = absolute, 1
 		default:
 			return errors.New("type must be file, site, metalink, torrent, ftp, or sftp")
+		}
+		var authRef secretref.Ref
+		if *authBasic {
+			if *jobType != "file" {
+				return errors.New("-auth-basic is available for HTTPS file jobs only")
+			}
+			u, err := url.Parse(f.Arg(0))
+			if err != nil || u.Scheme != "https" || u.User != nil {
+				return errors.New("-auth-basic requires an HTTPS URL without embedded credentials")
+			}
+			authRef, err = captureBasicCredential(ctx)
+			if err != nil {
+				return err
+			}
+			payload["secret_ref"] = string(authRef)
 		}
 		var j manager.Job
 		if err := request(ctx, dir, "POST", "/v1/jobs", payload, &j); err != nil {
@@ -634,4 +651,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"

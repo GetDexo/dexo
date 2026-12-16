@@ -1,31 +1,29 @@
 # Credential storage design
 
-Dexo does not yet accept saved HTTP, FTP, or FTPS credentials. The existing
-anonymous FTP and unauthenticated HTTP paths remain the supported behavior.
-`internal/secretref` supplies an opaque, random reference and a fail-closed
-vault boundary for future support. `NativeStore()` uses macOS Keychain,
-Windows Credential Manager, or Linux Secret Service according to the host OS.
-On Linux it requires an existing user D-Bus session and an unlocked default
-collection; otherwise operations return `ErrUnavailable`. No job field stores
-a credential reference yet, and no user-facing path calls the vault.
+Dexo supports HTTPS Basic authentication for queued file jobs through an
+interactive terminal prompt. Run `dxo add -type file -o FILE -auth-basic URL`.
+The URL must be HTTPS and must not contain userinfo. The CLI reads the username
+and hidden password from the controlling terminal, stores one credential item
+in the current user's native vault, and sends only its opaque `dexo-secret:v1:`
+reference to the local service. The reference is saved in `jobs.json`; API
+responses, `dxo ps`, and `dxo inspect` omit it. Plain HTTP authentication is
+rejected because it would send Basic credentials without transport encryption.
 
-The job record must contain only a `dexo-secret:v1:` reference, never a
-password, authentication header, cookie, or credential-bearing URL. The vault
-item should hold the whole credential, including username when applicable,
-under service `net.getdexo.credentials` and the random reference as account.
-Only the service worker should resolve it when a job starts. Missing, locked,
-or unavailable vaults must pause or fail a job clearly; they must never trigger
-an environment variable, command-line, or plaintext file fallback. Deleting a
-history record should not delete a vault item still referenced by another job.
+The worker resolves the vault item when a job starts or resumes. It attaches
+Basic auth only to requests for the original URL's exact HTTPS origin (scheme,
+host, and effective port). Cross-origin redirects are followed anonymously;
+mirrors always use an anonymous client and separate partial files. If the item
+is missing or the vault is locked, the job fails with a generic vault error and
+makes no network request. Resume after restoring vault access uses the same
+reference. The CLI never accepts a password flag or environment variable.
 
-Before enabling credentials, the native backend must be tested on all three
-platforms, including locked and missing vaults, restart behavior, duplicate
-references, deletion, and absence of secrets from `jobs.json`, API responses,
-logs, and process arguments. A terminal prompt or protected local UI action
-can collect credentials; CLI flags and URLs cannot. The worker must bind HTTP
-credentials to the original origin and strip them on redirects to any other
-origin. FTP credentials require FTPS with TLS verification; plain FTP should
-remain anonymous because it sends credentials without transport protection.
+macOS Keychain, Windows Credential Manager, and Linux Secret Service have
+native backends. On Linux, an existing user D-Bus session and unlocked default
+collection are required; an unavailable or locked vault fails closed. Existing
+anonymous HTTP, FTP, and SFTP paths are unchanged. Signed URL query parameters can still be
+visible in job history and should be avoided for secrets. Removing a job does
+not delete its vault item, because another job may reuse the reference; users
+can remove stale items through their OS credential manager.
 
 ## Native backend candidates
 

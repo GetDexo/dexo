@@ -49,6 +49,16 @@ func removeFileMirrorPartial(j Job, index int) {
 }
 
 func (m *Manager) runFile(ctx context.Context, j Job, client *http.Client) error {
+	authClient := client
+	if j.SecretRef != "" {
+		var cleanup func()
+		var err error
+		authClient, cleanup, err = m.authenticatedFileClient(ctx, client, j.URL, j.SecretRef)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+	}
 	sources := make([]string, 0, 1+len(j.Mirrors))
 	sources = append(sources, j.URL)
 	sources = append(sources, j.Mirrors...)
@@ -64,8 +74,12 @@ func (m *Manager) runFile(ctx context.Context, j Job, client *http.Client) error
 			current.BytesDone, current.TotalBytes = 0, 0
 		}
 		m.mu.Unlock()
+		sourceClient := client
+		if index == 0 {
+			sourceClient = authClient
+		}
 		err := transfer.Download(ctx, transfer.Config{
-			URL: source, Output: j.Output, Parts: j.Parts, Client: client,
+			URL: source, Output: j.Output, Parts: j.Parts, Client: sourceClient,
 			ResumePath: fileMirrorPartialPath(j, index), ExpectedSHA256: j.SHA256,
 			BandwidthLimit: j.BandwidthLimit, GlobalLimiter: m.globalLimiter, OnProgress: func(p transfer.Progress) {
 				m.mu.Lock()
