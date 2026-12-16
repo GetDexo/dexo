@@ -103,8 +103,9 @@ func TestScheduledStartPersistsAndWakesWithoutQueueEvents(t *testing.T) {
 		return []string{filepath.Join(output, "video.mp4")}, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go reopened.Run(ctx)
+	done := make(chan struct{})
+	go func() { reopened.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
 	select {
 	case at := <-started:
 		t.Fatalf("started early at %s", at)
@@ -134,8 +135,9 @@ func TestScheduledPauseThenResumeAfterDue(t *testing.T) {
 	started := make(chan struct{}, 1)
 	m.siteRun = func(ctx context.Context, cfg site.Config) ([]string, error) { started <- struct{}{}; return nil, nil }
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go m.Run(ctx)
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
 	if _, err := m.Action(job.ID, "pause"); err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +154,7 @@ func TestScheduledPauseThenResumeAfterDue(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("resumed due job did not start")
 	}
+	waitForState(t, m, job.ID, Completed)
 }
 
 func TestScheduledStartAPI(t *testing.T) {
