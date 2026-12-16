@@ -176,12 +176,47 @@ func probe(ctx context.Context, client *http.Client, rawURL string) (resource, e
 	if resp.Request != nil && resp.Request.URL != nil {
 		meta.finalURL = resp.Request.URL.String()
 	}
-	if etag := resp.Header.Get("ETag"); etag != "" && !strings.HasPrefix(etag, "W/") {
-		meta.validator, meta.key = etag, "ETag"
-	} else if date := resp.Header.Get("Last-Modified"); date != "" {
-		meta.validator, meta.key = date, "Last-Modified"
-	}
+	meta.validator, meta.key = rangeValidator(resp)
 	return meta, nil
+}
+
+// Combining partial responses requires a strong validator. An HTTP date is
+// implicitly weak unless the response Date is sufficiently later; it must
+// also not be used for If-Range when the response supplied an entity tag.
+func rangeValidator(resp *http.Response) (string, string) {
+	if etag := resp.Header.Get("ETag"); etag != "" {
+		if strongETag(etag) {
+			return etag, "ETag"
+		}
+		return "", ""
+	}
+	modified := resp.Header.Get("Last-Modified")
+	date := resp.Header.Get("Date")
+	if modified == "" || date == "" {
+		return "", ""
+	}
+	modifiedAt, err := http.ParseTime(modified)
+	if err != nil {
+		return "", ""
+	}
+	responseAt, err := http.ParseTime(date)
+	if err != nil || responseAt.Sub(modifiedAt) < time.Minute {
+		return "", ""
+	}
+	return modified, "Last-Modified"
+}
+
+func strongETag(etag string) bool {
+	if len(etag) < 2 || etag[0] != '"' || etag[len(etag)-1] != '"' {
+		return false
+	}
+	for i := 1; i < len(etag)-1; i++ {
+		c := etag[i]
+		if c != '!' && (c < '#' || c > '~') && c < 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 func parseContentRange(v string) (int64, int64, int64, error) {

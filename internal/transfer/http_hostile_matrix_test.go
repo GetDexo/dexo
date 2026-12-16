@@ -217,6 +217,70 @@ func TestUnsatisfiedNonemptyRangeRemainsAnError(t *testing.T) {
 	}
 }
 
+func TestHTTPRangeValidatorStrength(t *testing.T) {
+	old := bytes.Repeat([]byte("old-representation"), 32)
+	newData := bytes.Repeat([]byte("new-representation"), 32)
+	for _, tc := range []struct {
+		name, etag, modified, date string
+		parallel                   bool
+	}{
+		{name: "weak ETag overrides old date", etag: `W/"revision-1"`, modified: "Tue, 15 Nov 1994 12:45:26 GMT", date: "Tue, 15 Nov 1994 12:47:26 GMT"},
+		{name: "recent modification is weak", modified: "Tue, 15 Nov 1994 12:45:26 GMT", date: "Tue, 15 Nov 1994 12:45:26 GMT"},
+		{name: "malformed ETag is not a validator", etag: "revision-1", modified: "Tue, 15 Nov 1994 12:45:26 GMT", date: "Tue, 15 Nov 1994 12:47:26 GMT"},
+		{name: "old modification is strong", modified: "Tue, 15 Nov 1994 12:45:26 GMT", date: "Tue, 15 Nov 1994 12:47:26 GMT", parallel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var probes, parts, full atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Date", tc.date)
+				w.Header().Set("Last-Modified", tc.modified)
+				if tc.etag != "" {
+					w.Header().Set("ETag", tc.etag)
+				}
+				if r.Header.Get("Range") == "" {
+					full.Add(1)
+					_, _ = w.Write(newData)
+					return
+				}
+				start, end, ok := parseFixtureRange(r.Header.Get("Range"), len(old))
+				if !ok {
+					http.Error(w, "bad range", http.StatusBadRequest)
+					return
+				}
+				if start == 0 && end == 0 {
+					probes.Add(1)
+				} else {
+					parts.Add(1)
+					if r.Header.Get("If-Range") != tc.modified {
+						http.Error(w, "bad If-Range", http.StatusBadRequest)
+						return
+					}
+				}
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(old)))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(old[start : end+1])
+			}))
+			defer server.Close()
+
+			output := filepath.Join(t.TempDir(), "download.bin")
+			if err := Download(context.Background(), Config{URL: server.URL + "/file", Output: output, Parts: 4}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := newData
+			if tc.parallel {
+				want = old
+			}
+			if !bytes.Equal(got, want) || probes.Load() != 1 || (parts.Load() > 0) != tc.parallel || (full.Load() > 0) == tc.parallel {
+				t.Fatalf("output matched = %t; requests probe=%d parts=%d full=%d", bytes.Equal(got, want), probes.Load(), parts.Load(), full.Load())
+			}
+		})
+	}
+}
+
 func parseFixtureRange(value string, size int) (int, int, bool) {
 	var start, end int
 	if _, err := fmt.Sscanf(value, "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= size {
