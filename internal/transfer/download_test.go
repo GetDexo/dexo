@@ -72,6 +72,30 @@ func TestFallbackWithoutRangeSupport(t *testing.T) {
 	}
 }
 
+func TestRejectsBodyContradictingZeroContentLength(t *testing.T) {
+	var requests atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		if r.Header.Get("Range") != "" {
+			return response(http.StatusOK, nil, nil), nil
+		}
+		resp := response(http.StatusOK, http.Header{"Content-Length": {"0"}}, []byte("unexpected data"))
+		resp.ContentLength = 0
+		return resp, nil
+	})}
+	output := filepath.Join(t.TempDir(), "result.bin")
+	err := Download(context.Background(), Config{URL: "https://example.com/file", Output: output, Parts: 4, Client: client})
+	if err == nil || !strings.Contains(err.Error(), "more bytes than Content-Length") {
+		t.Fatalf("invalid zero-length response error = %v", err)
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("published contradictory body: %v", err)
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("HTTP requests = %d, want probe and full GET", requests.Load())
+	}
+}
+
 func TestRejectsChangedRangeAndLeavesNoDestination(t *testing.T) {
 	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("If-Range") != "" {

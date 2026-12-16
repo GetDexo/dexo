@@ -377,7 +377,10 @@ func singleOnce(ctx context.Context, client *http.Client, rawURL string, file *o
 		tracker.setTotal(resp.ContentLength)
 	}
 	w := &trackingWriter{writer: file, tracker: tracker}
-	if resp.ContentLength > 0 {
+	// A declared zero-length body is as binding as a positive length. Some
+	// custom transports expose an invalid body despite that declaration;
+	// never publish those bytes as a successful download.
+	if resp.ContentLength > 0 || (resp.ContentLength == 0 && resp.Header.Get("Content-Length") != "") {
 		if _, err := io.CopyN(w, tracker.reader(ctx, resp.Body), resp.ContentLength); err != nil {
 			return err
 		}
