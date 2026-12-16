@@ -1,0 +1,173 @@
+package transfer
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// A strong ETag can change after the probe but before parallel part requests.
+// That response must fail instead of publishing a mixture of revisions.
+func TestChangingValidatorOverHTTPRejectsParallelParts(t *testing.T) {
+	old := bytes.Repeat([]byte("old-version"), 32)
+	newData := bytes.Repeat([]byte("new-version"), 32)
+	var ranged atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start, end, ok := parseFixtureRange(r.Header.Get("Range"), len(old))
+		if !ok {
+			http.Error(w, "bad range", http.StatusBadRequest)
+			return
+		}
+		if start == 0 && end == 0 {
+			writeFixturePart(w, old, `"revision-1"`, start, end)
+			return
+		}
+		if r.Header.Get("If-Range") != `"revision-1"` {
+			http.Error(w, "missing If-Range", http.StatusBadRequest)
+			return
+		}
+		ranged.Add(1)
+		writeFixturePart(w, newData, `"revision-2"`, start, end)
+	}))
+	defer server.Close()
+
+	output := filepath.Join(t.TempDir(), "changed.bin")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := Download(ctx, Config{URL: server.URL + "/file", Output: output, Parts: 4})
+	if err == nil || !strings.Contains(err.Error(), "changed or returned invalid metadata") {
+		t.Fatalf("changed validator error = %v", err)
+	}
+	if ranged.Load() == 0 {
+		t.Fatal("no parallel range was requested")
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("published file after validator changed: %v", err)
+	}
+}
+
+func TestMisbehavingHTTPRangeResponsesStayUnpublished(t *testing.T) {
+	want := bytes.Repeat([]byte("range-content"), 32)
+	for _, tc := range []struct {
+		name, errorText string
+		respond         func(http.ResponseWriter, []byte, int, int)
+	}{
+		{
+			name: "wrong total", errorText: "changed or returned invalid metadata",
+			respond: func(w http.ResponseWriter, data []byte, start, end int) {
+				w.Header().Set("ETag", `"stable"`)
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)+1))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(data[start : end+1])
+			},
+		},
+		{
+			name: "extra body", errorText: "returned extra data",
+			respond: func(w http.ResponseWriter, data []byte, start, end int) {
+				w.Header().Set("ETag", `"stable"`)
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(append(append([]byte(nil), data[start:end+1]...), '!'))
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				start, end, ok := parseFixtureRange(r.Header.Get("Range"), len(want))
+				if !ok {
+					http.Error(w, "bad range", http.StatusBadRequest)
+					return
+				}
+				if start == 0 && end == 0 {
+					writeFixturePart(w, want, `"stable"`, start, end)
+					return
+				}
+				tc.respond(w, want, start, end)
+			}))
+			defer server.Close()
+
+			output := filepath.Join(t.TempDir(), "bad.bin")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			err := Download(ctx, Config{URL: server.URL + "/file", Output: output, Parts: 4})
+			if err == nil || !strings.Contains(err.Error(), tc.errorText) {
+				t.Fatalf("bad range error = %v", err)
+			}
+			if _, err := os.Stat(output); !os.IsNotExist(err) {
+				t.Fatalf("published file from invalid ranges: %v", err)
+			}
+		})
+	}
+}
+
+func TestRangeFreeHTTPServerStreamsOneVerifiedFile(t *testing.T) {
+	want := bytes.Repeat([]byte("single-stream"), 64)
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		request := requests.Add(1)
+		if request == 1 {
+			if r.Header.Get("Range") != "bytes=0-0" {
+				http.Error(w, "probe did not request one byte", http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusOK) // Ignores Range, so Dexo must use one stream.
+			return
+		}
+		if r.Header.Get("Range") != "" {
+			http.Error(w, "unexpected parallel range", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(want)))
+		_, _ = w.Write(want)
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	partial := filepath.Join(dir, ".old-partial")
+	for _, path := range []string{partial, partial + ".json"} {
+		if err := os.WriteFile(path, []byte("stale"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output := filepath.Join(dir, "streamed.bin")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := Download(ctx, Config{URL: server.URL + "/file", Output: output, Parts: 4, ResumePath: partial}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("single-stream output differs: %v", err)
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("HTTP requests = %d, want probe and one full GET", requests.Load())
+	}
+	for _, path := range []string{partial, partial + ".json"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("stale partial remains: %s (%v)", path, err)
+		}
+	}
+}
+
+func parseFixtureRange(value string, size int) (int, int, bool) {
+	var start, end int
+	if _, err := fmt.Sscanf(value, "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= size {
+		return 0, 0, false
+	}
+	return start, end, true
+}
+
+func writeFixturePart(w http.ResponseWriter, data []byte, etag string, start, end int) {
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+	w.WriteHeader(http.StatusPartialContent)
+	_, _ = w.Write(data[start : end+1])
+}
