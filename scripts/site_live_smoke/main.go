@@ -1,6 +1,7 @@
 // Command site_live_smoke checks Dexo's site adapter against a small public
-// Wikimedia Commons fixture using an externally installed yt-dlp. It is opt-in
-// because it depends on a live website and never belongs in ordinary CI.
+// Wikimedia Commons fixture using an externally installed yt-dlp. The -audio
+// option also checks FFmpeg extraction. It is opt-in because it depends on a
+// live website and never belongs in ordinary CI.
 package main
 
 import (
@@ -28,10 +29,11 @@ type job struct {
 }
 
 func main() {
-	if len(os.Args) != 1 {
-		fail(errors.New("run from the repository root: go run ./scripts/site_live_smoke"))
+	withAudio := len(os.Args) == 2 && os.Args[1] == "-audio"
+	if len(os.Args) != 1 && !withAudio {
+		fail(errors.New("run from the repository root: go run ./scripts/site_live_smoke [-audio]"))
 	}
-	if err := smoke(); err != nil {
+	if err := smoke(withAudio); err != nil {
 		fail(err)
 	}
 }
@@ -41,9 +43,16 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-func smoke() error {
+func smoke(withAudio bool) error {
 	if _, err := exec.LookPath("yt-dlp"); err != nil {
 		return errors.New("yt-dlp must be installed on PATH; run dxo doctor first")
+	}
+	if withAudio {
+		for _, tool := range []string{"ffmpeg", "ffprobe"} {
+			if _, err := exec.LookPath(tool); err != nil {
+				return fmt.Errorf("%s must be installed on PATH for -audio; run dxo doctor first", tool)
+			}
+		}
 	}
 	version, err := command(nil, "yt-dlp", "--version")
 	if err != nil || len(bytes.TrimSpace(version)) == 0 || len(version) > 64 {
@@ -148,7 +157,48 @@ func smoke() error {
 	if err != nil || !bytes.Equal(media, queuedMedia) {
 		return fmt.Errorf("queued media differs from direct media (%d versus %d bytes): %w", len(queuedMedia), len(media), err)
 	}
+	if withAudio {
+		if err := smokeAudio(temp, goodEnv, cli); err != nil {
+			return err
+		}
+	}
 	fmt.Printf("verified live Wikimedia metadata, direct WebM, failed queued job, and retry with yt-dlp %s (%d bytes)\n", strings.TrimSpace(string(version)), len(media))
+	return nil
+}
+
+func smokeAudio(temp string, env []string, cli string) error {
+	directDir := filepath.Join(temp, "audio-direct")
+	queueDir := filepath.Join(temp, "audio-queue")
+	for _, dir := range []string{directDir, queueDir} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
+	}
+	out, err := command(env, cli, "site", "-audio-format", "wav", "-dir", directDir, fixtureURL)
+	if err != nil {
+		return fmt.Errorf("direct audio: %s: %w", out, err)
+	}
+	direct, err := readWAV(directDir, strings.TrimSpace(string(out)))
+	if err != nil {
+		return fmt.Errorf("direct audio: %w", err)
+	}
+	added, err := command(env, cli, "add", "-json", "-type", "site", "-audio-format", "wav", "-dir", queueDir, fixtureURL)
+	if err != nil {
+		return fmt.Errorf("queue audio: %s: %w", added, err)
+	}
+	var queued job
+	if err := json.Unmarshal(added, &queued); err != nil || queued.ID == "" {
+		return fmt.Errorf("invalid queued audio job: %s: %w", added, err)
+	}
+	completed, err := awaitJob(env, cli, queued.ID, "completed")
+	if err != nil || len(completed.Files) != 1 {
+		return fmt.Errorf("queued audio: %+v: %w", completed, err)
+	}
+	queuedAudio, err := readWAV(queueDir, completed.Files[0])
+	if err != nil || !bytes.Equal(direct, queuedAudio) {
+		return fmt.Errorf("queued audio differs from direct audio (%d versus %d bytes): %w", len(queuedAudio), len(direct), err)
+	}
+	fmt.Printf("verified direct and queued Wikimedia WAV extraction (%d bytes)\n", len(direct))
 	return nil
 }
 
@@ -194,6 +244,30 @@ func readWebM(dir, path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil || len(data) < 4 || len(data) > 2<<20 || !bytes.Equal(data[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}) {
 		return nil, fmt.Errorf("expected a small WebM file, got %d bytes at %q: %w", len(data), path, err)
+	}
+	return data, nil
+}
+
+func readWAV(dir, path string) ([]byte, error) {
+	if err := containedFile(dir, path); err != nil {
+		return nil, err
+	}
+	if filepath.Ext(path) != ".wav" {
+		return nil, fmt.Errorf("expected a WAV path, got %q", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) < 44 || len(data) > 10<<20 || !bytes.Equal(data[:4], []byte("RIFF")) || !bytes.Equal(data[8:12], []byte("WAVE")) {
+		return nil, fmt.Errorf("expected a small WAV file, got %d bytes at %q", len(data), path)
+	}
+	codec, err := command(nil, "ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "default=noprint_wrappers=1:nokey=1", path)
+	if err != nil {
+		return nil, fmt.Errorf("ffprobe audio: %w", err)
+	}
+	if strings.TrimSpace(string(codec)) != "pcm_s16le" {
+		return nil, fmt.Errorf("expected decodable PCM audio, got ffprobe codec %q", strings.TrimSpace(string(codec)))
 	}
 	return data, nil
 }
