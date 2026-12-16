@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f9f7">
+  <meta name="description" content="Download Dexo for Windows, macOS, and Linux. Portable, free, Apache-2.0 licensed.">
+  <link rel="canonical" href="https://getdexo.net/download/">
+  <link rel="icon" type="image/png" href="/assets/dexo-icon.png">
+  <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/assets/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/site.js" defer></script>
+  <title>Dexo — Download</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a>
+      <nav class="primary-nav" aria-label="Primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav>
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-symbol" data-theme-symbol aria-hidden="true">☾</span><span class="theme-word" data-theme-word>Dark</span></button>
+        <details class="mobile-nav"><summary>Menu</summary><nav aria-label="Mobile primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav></details>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="page-hero container"><span class="eyebrow">Get Dexo</span><h1>Take control of <em>every download.</em></h1><p>Free and open source. Get the latest portable archive for your computer, verify its checksum, and install it in your user account.</p><div class="button-row left"><a class="button" href="https://github.com/GetDexo/dexo/releases/latest">Latest release on GitHub <span aria-hidden="true">↗</span></a><a class="button secondary" href="https://github.com/GetDexo/dexo/releases/latest/download/SHA256SUMS">SHA-256 checksums <span aria-hidden="true">↗</span></a></div></section>
+    <section class="page-section container" aria-labelledby="choose-platform"><span class="eyebrow">01 / Choose your system</span><h2 id="choose-platform">One download manager. Three desktops.</h2><p>Release archives include the <code>dxo</code> CLI, local UI, desktop launcher, installer, and browser native host. Choose the archive matching your system and processor.</p><div class="platform-grid">
+      <article class="platform"><span class="small-label">APPLE</span><h3>macOS</h3><p>Portable archive for Apple silicon (arm64) or Intel (amd64). Requires an explicit security approval for these unsigned early builds.</p><a href="https://github.com/GetDexo/dexo/releases/latest">Download macOS ↗</a></article>
+      <article class="platform"><span class="small-label">PENGUIN</span><h3>Linux</h3><p>Portable archive for amd64 or arm64. Per-user installation, with optional desktop launcher and autostart.</p><a href="https://github.com/GetDexo/dexo/releases/latest">Download Linux ↗</a></article>
+      <article class="platform"><span class="small-label">WINDOWS</span><h3>Windows</h3><p>Portable ZIP for amd64 or arm64. Installs into your user account without an administrator password.</p><a href="https://github.com/GetDexo/dexo/releases/latest">Download Windows ↗</a></article>
+    </div><p class="small-note">The GitHub release page lists all six architecture-specific archives. These are portable, unsigned builds; signed installers are still planned.</p></section>
+    <section class="page-section container" aria-labelledby="install-title"><div class="reading"><span class="eyebrow">02 / Install</span><h2 id="install-title">A few steps to get moving.</h2><ol><li>Download the archive for your OS and processor from the latest release, along with <code>SHA256SUMS</code>.</li><li>Verify the archive checksum against the matching line in <code>SHA256SUMS</code>, then extract it.</li><li>Run <code>dexo-install install</code> from the extracted folder (or <code>.\dexo-install.exe install</code> in PowerShell).</li><li>Run <code>dxo doctor</code> and <code>dxo ui</code> from the installed folder. Add it to your user <code>PATH</code> if you want <code>dxo</code> anywhere.</li></ol><div class="callout"><p>Installation is per user. Browser handoff needs the included extension and native host registration; see the browser guide for the current development workflow.</p></div><p><a class="text-link" href="https://github.com/GetDexo/dexo/blob/main/docs/INSTALL.md">Read the full install guide <span aria-hidden="true">↗</span></a></p></div></section>
+    <section class="page-section container" aria-labelledby="after-title"><div class="reading"><span class="eyebrow">03 / Start</span><h2 id="after-title">Use the window or terminal.</h2><pre class="code-block"><code>dxo ui
+dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
+dxo list
+dxo pause JOB_ID
+dxo resume JOB_ID</code></pre><p>The UI and CLI control the same persistent local queue. The separate <code>dexo-desktop</code> launcher opens the local UI in an app-style window when a supported browser runtime is present.</p><p><a class="text-link" href="/docs/">Explore the docs <span aria-hidden="true">→</span></a></p></div></section>
+    <section class="page-section container" aria-labelledby="browser-title"><div class="reading"><span class="eyebrow">Browser status</span><h2 id="browser-title">Browser handoff is in development.</h2><p>Unsigned development extensions are available for Chrome, Edge, and Firefox. They can submit a link or page to the local queue after native host setup. Store-distributed extensions and Safari packaging are not available yet.</p><p><a class="text-link" href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Browser development guide <span aria-hidden="true">↗</span></a></p></div></section>
+  </main>
+  <footer class="site-footer"><div class="container"><div class="footer-main"><div><a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a><p>A free, open-source download manager built around one local queue.</p></div><div class="footer-links"><div><strong>Product</strong><a href="/download/">Download</a><a href="/docs/">Docs</a><a href="/privacy/">Privacy</a></div><div><strong>Project</strong><a href="https://github.com/GetDexo/dexo">Source code</a><a href="https://github.com/GetDexo/dexo/issues">Issues</a><a href="https://github.com/GetDexo/dexo/blob/main/LICENSE">Apache-2.0</a></div><div><strong>Guides</strong><a href="https://github.com/GetDexo/dexo/blob/main/docs/INSTALL.md">Install</a><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Browsers</a><a href="https://github.com/GetDexo/dexo/blob/main/SECURITY.md">Security</a></div></div></div><div class="footer-bottom"><span>© 2026 GetDexo contributors · Apache-2.0</span><span>Built for Windows, macOS, and Linux</span></div></div></footer>
+</body>
+</html>

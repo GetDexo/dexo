@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f9f7">
+  <meta name="description" content="Dexo is a free, open-source download manager. One local queue for the CLI, desktop UI, and browser handoff on Windows, macOS, and Linux.">
+  <link rel="canonical" href="https://getdexo.net/">
+  <link rel="icon" type="image/png" href="/assets/dexo-icon.png">
+  <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/assets/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/site.js" defer></script>
+  <title>Dexo — Downloads in one place</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a>
+      <nav class="primary-nav" aria-label="Primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav>
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-symbol" data-theme-symbol aria-hidden="true">☾</span><span class="theme-word" data-theme-word>Dark</span></button>
+        <details class="mobile-nav"><summary>Menu</summary><nav aria-label="Mobile primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav></details>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero container" aria-labelledby="hero-title">
+      <span class="eyebrow">One download manager, your way</span>
+      <h1 id="hero-title">Let your downloads <em>flow</em> in one place.</h1>
+      <p class="lead">A clear local queue for files, media, and more. Start from the browser, the desktop, or the terminal. Pick up where you left off.</p>
+      <div class="button-row"><a class="button" href="/download/">Get Dexo <span aria-hidden="true">↗</span></a><a class="button secondary" href="#how">See how it works <span aria-hidden="true">→</span></a></div>
+      <p class="hero-note">Free and open source · Apache-2.0 · Windows, macOS, and Linux</p>
+    </section>
+    <section class="container" id="how" aria-label="How Dexo works">
+      <div class="flow">
+        <div class="flow-step"><span class="number mono">01 / START</span><div class="arrow" aria-hidden="true">↗</div><h2>Add a source</h2><p>Paste a URL in the local UI, run <code>dxo add</code>, or send a chosen link from a development browser extension.</p></div>
+        <div class="flow-step"><span class="number mono">02 / MANAGE</span><div class="arrow" aria-hidden="true">≡</div><h2>Stay in control</h2><p>Pause, resume, schedule, and watch the same persistent queue from the CLI or UI.</p></div>
+        <div class="flow-step"><span class="number mono">03 / FINISH</span><div class="arrow" aria-hidden="true">✓</div><h2>Keep your file</h2><p>Dexo protects existing destinations and checks SHA-256 when you provide a digest.</p></div>
+      </div>
+    </section>
+    <section class="section container" id="features" aria-labelledby="features-title">
+      <div class="section-head"><div><span class="eyebrow">Made for the whole download</span><h2 id="features-title">Useful controls, without a second engine.</h2></div><p>Every surface speaks to one local service. Dexo remains free, with no account or paid feature gate.</p></div>
+      <div class="feature-grid">
+        <article class="feature"><span class="glyph" aria-hidden="true">↘</span><h3>Parallel when it is safe</h3><p>Validated HTTP byte ranges can download parts in parallel. If a server does not support safe ranges, Dexo uses one stream.</p></article>
+        <article class="feature"><span class="glyph" aria-hidden="true">↻</span><h3>Recovery you can trust</h3><p>Verified completed parts can resume after interruption. Retries, ordered mirrors, and optional SHA-256 checks help protect the result.</p></article>
+        <article class="feature"><span class="glyph" aria-hidden="true">⌘</span><h3>One shared queue</h3><p>Use <code>dxo add</code>, <code>ps</code>, <code>watch</code>, <code>pause</code>, and <code>resume</code> or choose the same actions in the local UI.</p></article>
+        <article class="feature"><span class="glyph" aria-hidden="true">⇄</span><h3>More ways to fetch</h3><p>HTTP(S), Metalink, FTP/FTPS, SSH-agent SFTP, BitTorrent v1, and optional yt-dlp site jobs share the queue.</p></article>
+      </div>
+    </section>
+    <section class="section container visual-grid" aria-labelledby="queue-title">
+      <div class="visual-copy"><span class="eyebrow">The approachable side of the CLI</span><h2 id="queue-title">See what is moving. Change what happens next.</h2><p>The desktop UI makes queue state and progress easy to read. The CLI remains there for quick checks, scripts, and people who prefer a terminal.</p><a class="text-link" href="/docs/">Explore the controls <span aria-hidden="true">→</span></a></div>
+      <div><div class="queue-visual" aria-label="Illustration of the Dexo download queue"><div class="queue-top"><strong>Downloads</strong><span class="mono">LOCAL QUEUE / ILLUSTRATION</span></div><div class="queue-body"><div class="queue-row"><div><strong>archive.zip</strong><small>2.1 GB of 3.0 GB · 4 connections</small><div class="progress-track" aria-hidden="true"><span></span></div></div><span class="state">Running</span></div><div class="queue-row"><div><strong>project-assets.tar.gz</strong><small>Ready in Downloads</small></div><span class="state done">Complete</span></div><div class="queue-row"><div><strong>release.meta4</strong><small>Scheduled for tomorrow</small></div><span class="state done">Queued</span></div></div></div><p class="visual-caption">Illustrative jobs and progress. Actual appearance and source data vary.</p></div>
+    </section>
+    <section class="section container" aria-labelledby="paths-title">
+      <div class="section-head"><div><span class="eyebrow">Choose your way in</span><h2 id="paths-title">Three doors to the same queue.</h2></div><p>Start where the link is. Continue where you work.</p></div>
+      <div class="route-list"><article class="route"><span class="small-label">01 / BROWSER</span><h3>Send a link</h3><p>Development builds for Chrome, Edge, and Firefox can hand off a chosen link. Store releases are still in progress.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Browser setup <span aria-hidden="true">↗</span></a></article><article class="route"><span class="small-label">02 / DESKTOP</span><h3>See the whole queue</h3><p><code>dxo ui</code> opens a local control panel. An optional app-style launcher opens the same UI in its own window.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/DESKTOP.md">Desktop guide <span aria-hidden="true">↗</span></a></article><article class="route"><span class="small-label">03 / TERMINAL</span><h3>Keep it scriptable</h3><p>Add, inspect, watch, pause, resume, cancel, and remove finished history with short <code>dxo</code> commands.</p><a href="/docs/">CLI quick start <span aria-hidden="true">→</span></a></article></div>
+    </section>
+    <section class="download-band" aria-labelledby="download-title"><div class="container inner"><div><span class="eyebrow">Portable and open</span><h2 id="download-title">Ready to take a closer look?</h2><p>Choose a verified archive for your system from GitHub Releases. Install per user, or build from source.</p></div><a class="button" href="/download/">Download Dexo <span aria-hidden="true">↗</span></a></div></section>
+    <section class="section container privacy-band" aria-labelledby="privacy-title"><div><span class="eyebrow">Your computer, your data</span><h2 id="privacy-title">No account. No Dexo telemetry.</h2></div><div><p>Dexo stores job history and its private local service token in your user configuration directory. The site uses no analytics or third-party runtime scripts.</p><a class="text-link" href="/privacy/">Read the privacy note <span aria-hidden="true">→</span></a></div></section>
+  </main>
+  <footer class="site-footer"><div class="container"><div class="footer-main"><div><a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a><p>A free, open-source download manager built around one local queue.</p></div><div class="footer-links"><div><strong>Product</strong><a href="/download/">Download</a><a href="/docs/">Docs</a><a href="/privacy/">Privacy</a></div><div><strong>Project</strong><a href="https://github.com/GetDexo/dexo">Source code</a><a href="https://github.com/GetDexo/dexo/issues">Issues</a><a href="https://github.com/GetDexo/dexo/blob/main/LICENSE">Apache-2.0</a></div><div><strong>Guides</strong><a href="https://github.com/GetDexo/dexo/blob/main/docs/INSTALL.md">Install</a><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Browsers</a><a href="https://github.com/GetDexo/dexo/blob/main/SECURITY.md">Security</a></div></div></div><div class="footer-bottom"><span>© 2026 GetDexo contributors · Apache-2.0</span><span>Built for Windows, macOS, and Linux</span></div></div></footer>
+</body>
+</html>

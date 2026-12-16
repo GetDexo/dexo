@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f9f7">
+  <meta name="description" content="Start using Dexo from the CLI, local UI, or browser development extension.">
+  <link rel="canonical" href="https://getdexo.net/docs/">
+  <link rel="icon" type="image/png" href="/assets/dexo-icon.png">
+  <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/assets/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/site.js" defer></script>
+  <title>Dexo — Docs</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a>
+      <nav class="primary-nav" aria-label="Primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav>
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-symbol" data-theme-symbol aria-hidden="true">☾</span><span class="theme-word" data-theme-word>Dark</span></button>
+        <details class="mobile-nav"><summary>Menu</summary><nav aria-label="Mobile primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav></details>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="page-hero container"><span class="eyebrow">Documentation</span><h1>Get going. <em>Keep control.</em></h1><p>Dexo keeps one persistent download queue on your computer. Use a command when it is faster, or open the local UI to see and manage the same jobs.</p></section>
+    <section class="page-section container" aria-labelledby="quick-title"><div class="reading"><span class="eyebrow">Quick start</span><h2 id="quick-title">Your first download.</h2><pre class="code-block"><code>dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
+dxo list
+dxo inspect JOB_ID
+dxo pause JOB_ID
+dxo resume JOB_ID
+dxo cancel JOB_ID
+dxo ui</code></pre><p>Each new job gets an ID. Use that ID to inspect or change it later. <code>dxo ui</code> opens the local control panel for the same queue.</p><p><a class="text-link" href="https://github.com/GetDexo/dexo/blob/main/README.md">Read the CLI overview <span aria-hidden="true">↗</span></a></p></div></section>
+    <section class="page-section container" aria-labelledby="guides-title"><span class="eyebrow">Guides</span><h2 id="guides-title">Go deeper when you need to.</h2><div class="doc-list">
+      <div class="doc-item"><strong>Install &amp; update</strong><p>Verify archives, install per user, set up the desktop launcher, and check for releases.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/INSTALL.md">Open guide ↗</a></div>
+      <div class="doc-item"><strong>Browser handoff</strong><p>Load unsigned Chrome, Edge, or Firefox builds and register the native host. Store releases are pending.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Open guide ↗</a></div>
+      <div class="doc-item"><strong>Desktop UI</strong><p>Run the local UI or app-style launcher, both backed by the same service.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/DESKTOP.md">Open guide ↗</a></div>
+      <div class="doc-item"><strong>Downloads &amp; protocols</strong><p>HTTP ranges and mirrors, Metalink, FTP/FTPS, SFTP, BitTorrent v1, and optional site downloads through yt-dlp.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/STATUS.md">Feature status ↗</a></div>
+      <div class="doc-item"><strong>Security &amp; privacy</strong><p>Local service token, credential vault behavior, and responsible vulnerability reports.</p><a href="https://github.com/GetDexo/dexo/blob/main/SECURITY.md">Security policy ↗</a></div>
+    </div></section>
+    <section class="page-section container" aria-labelledby="contribute-title"><div class="reading"><span class="eyebrow">Open source</span><h2 id="contribute-title">Built in the open.</h2><p>Dexo is free under the Apache License 2.0 license. You can inspect the source, report a bug, or contribute a fix on GitHub.</p><p><a class="button" href="https://github.com/GetDexo/dexo">View source on GitHub <span aria-hidden="true">↗</span></a></p></div></section>
+  </main>
+  <footer class="site-footer"><div class="container"><div class="footer-main"><div><a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a><p>A free, open-source download manager built around one local queue.</p></div><div class="footer-links"><div><strong>Product</strong><a href="/download/">Download</a><a href="/docs/">Docs</a><a href="/privacy/">Privacy</a></div><div><strong>Project</strong><a href="https://github.com/GetDexo/dexo">Source code</a><a href="https://github.com/GetDexo/dexo/issues">Issues</a><a href="https://github.com/GetDexo/dexo/blob/main/LICENSE">Apache-2.0</a></div><div><strong>Guides</strong><a href="https://github.com/GetDexo/dexo/blob/main/docs/INSTALL.md">Install</a><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Browsers</a><a href="https://github.com/GetDexo/dexo/blob/main/SECURITY.md">Security</a></div></div></div><div class="footer-bottom"><span>© 2026 GetDexo contributors · Apache-2.0</span><span>Built for Windows, macOS, and Linux</span></div></div></footer>
+</body>
+</html>

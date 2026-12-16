@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f9f7">
+  <meta name="description" content="Dexo privacy: local download queue, no account, no telemetry, and no analytics on this website.">
+  <link rel="canonical" href="https://getdexo.net/privacy/">
+  <link rel="icon" type="image/png" href="/assets/dexo-icon.png">
+  <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/assets/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/site.js" defer></script>
+  <title>Dexo — Privacy</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a>
+      <nav class="primary-nav" aria-label="Primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav>
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-symbol" data-theme-symbol aria-hidden="true">☾</span><span class="theme-word" data-theme-word>Dark</span></button>
+        <details class="mobile-nav"><summary>Menu</summary><nav aria-label="Mobile primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/docs/">Docs</a></nav></details>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="page-hero container"><span class="eyebrow">Privacy</span><h1>Your queue stays <em>yours.</em></h1><p>Dexo runs on your computer. Here is what it keeps locally and what this website does.</p></section>
+    <section class="page-section container"><div class="prose"><h2>On your computer</h2><p>Dexo does not require an account and does not send analytics or telemetry to GetDexo. The local service stores your jobs, including source URLs and local output paths, in your user configuration directory. URLs can contain query tokens, so keep your local job history private.</p><p>The CLI and UI talk to a loopback service protected by a private bearer token. Browser handoff uses a separately installed native host and an extension identity you choose to authorize.</p><h2>When you download</h2><p>Your computer connects to the source, mirror, proxy, tracker, or peer required for the job you request. Site downloads use <code>yt-dlp</code> when installed. Optional update checks contact GitHub Releases only when you run them; they do not install updates automatically.</p><h2>Credentials</h2><p>Some authenticated downloads can use your operating system's credential vault. Dexo avoids putting passwords in job URLs or its history. Read the credential guide for supported systems and exact behavior.</p><p><a href="https://github.com/GetDexo/dexo/blob/main/docs/CREDENTIALS.md">Credential guide ↗</a></p><h2>This website</h2><p>This static site uses no account, analytics, cookies, or third-party runtime scripts. Its fonts and icon are served from this site. A theme choice is saved only in your browser's local storage under <code>dexo-theme</code>. GitHub and its privacy terms apply when you follow a GitHub link.</p><h2>Full policy</h2><p>For the complete project privacy details, read <a href="https://github.com/GetDexo/dexo/blob/main/PRIVACY.md">PRIVACY.md on GitHub ↗</a>. You can inspect the website source in the same repository.</p></div></section>
+  </main>
+  <footer class="site-footer"><div class="container"><div class="footer-main"><div><a class="brand" href="/" aria-label="Dexo home"><img src="/assets/dexo-icon.png" width="40" height="40" alt=""><span>Dexo</span></a><p>A free, open-source download manager built around one local queue.</p></div><div class="footer-links"><div><strong>Product</strong><a href="/download/">Download</a><a href="/docs/">Docs</a><a href="/privacy/">Privacy</a></div><div><strong>Project</strong><a href="https://github.com/GetDexo/dexo">Source code</a><a href="https://github.com/GetDexo/dexo/issues">Issues</a><a href="https://github.com/GetDexo/dexo/blob/main/LICENSE">Apache-2.0</a></div><div><strong>Guides</strong><a href="https://github.com/GetDexo/dexo/blob/main/docs/INSTALL.md">Install</a><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Browsers</a><a href="https://github.com/GetDexo/dexo/blob/main/SECURITY.md">Security</a></div></div></div><div class="footer-bottom"><span>© 2026 GetDexo contributors · Apache-2.0</span><span>Built for Windows, macOS, and Linux</span></div></div></footer>
+</body>
+</html>
