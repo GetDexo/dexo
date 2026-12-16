@@ -1,0 +1,137 @@
+# Browser marketplace submission kit
+
+These are draft listing fields for the **free, open source** Dexo extension. The
+publisher must verify the privacy/support URLs and capture real screenshots
+before submission. No store submission or signing has occurred.
+
+## Shared listing copy
+
+**Name:** Dexo Download Manager
+
+**Short description:** Send a link or page to your local Dexo download queue.
+
+**Full description (Chrome, Edge, Firefox):**
+
+> Send a selected HTTP(S) link to Dexo as a file download, or use the toolbar
+> popup to queue the current page as a media job. The popup also shows the
+> latest jobs submitted from this browser. Dexo runs locally on your computer;
+> install the Dexo desktop app or CLI and its native messaging host first.
+>
+> Browser download handoff is optional and off by default. If you enable it,
+> the extension asks for the Downloads permission and offers browser download
+> URLs to Dexo. It cancels the browser copy only after Dexo confirms the job
+> was queued. The extension does not read cookies, request headers, passwords,
+> or page contents. Site downloads depend on yt-dlp and supported sites.
+>
+> Dexo is free and open source under Apache-2.0. It has no account, analytics,
+> advertising, or telemetry.
+
+The first paragraph alone meets Edge's 250-character minimum description.
+Avoid claims that any site can be downloaded or that Dexo bypasses site access
+controls. Do not use Internet Download Manager or aria2 branding in listings.
+
+**Category:** Productivity / Tools (use the closest option each store offers).
+
+**Support:** `https://github.com/GetDexo/dexo/issues` — verify the repository
+and issue tracker are public before entering this URL; otherwise publish a
+support page at `getdexo.net`.
+
+**Privacy policy:** `https://getdexo.net/privacy` is the preferred public URL
+once the website publishes the exact text of [PRIVACY.md](../PRIVACY.md).
+Verify it loads publicly before entering it. A public GitHub permalink to
+`PRIVACY.md` is a fallback. Do not claim an unverified URL is live.
+
+**License:** Apache-2.0. **Price:** Free. Optional donations are outside the
+extension and are not required for any listed functionality.
+
+## Privacy questionnaire and reviewer notes
+
+- Disclose **page/link URLs** as browsing activity or web history: the user
+  explicitly submits a URL to the local native Dexo service, or opts into
+  browser download event handoff. The browser extension stores up to 10 recent
+  submitted job URLs in extension-local storage for its popup.
+- Dexo processes the URL locally to fetch a file or pass a site job to yt-dlp.
+  Fetching a remote URL necessarily sends a request to that destination. The
+  extension itself has no Dexo cloud account or analytics endpoint. No sale or
+  advertising use of URL data.
+- `activeTab`: obtain the current tab URL after the user clicks the popup.
+  `contextMenus`: explicit right-click link action. `nativeMessaging`: send
+  the URL to the installed local host. `storage`: opt-in setting and recent
+  submissions. Optional `downloads`: only after the user enables automatic
+  browser download handoff. No `cookies`, `webRequest`, or broad host access.
+- Reviewer setup: install Dexo and the native host using
+  [browser setup](../docs/BROWSER.md), open the popup, submit an HTTP(S) test
+  link, and use `dxo ps -a` or the Dexo UI to inspect the queued job. For the
+  optional Downloads flow, enable its toggle in the popup first and use a
+  small, public test file. A failed native host connection leaves the browser
+  download intact.
+
+Firefox's manifest declares required `browsingActivity` because a selected
+URL is sent to a native app. Firefox 140+ is the supported minimum for its
+built-in data disclosure. The separate Downloads permission remains optional.
+Review this classification in AMO before publishing if its questionnaire
+changes.
+
+## Artwork and screenshots
+
+- `assets/dexo-300.png` is a 300×300 square logo for Edge listing upload. The
+  extension archives include 16/32/48/128 PNG icons. Safari's app target has
+  a macOS AppIcon asset catalog generated from the same mark.
+- Capture at least one **real** 1280×800 Chrome screenshot showing the popup
+  and Dexo queue; up to five may be uploaded. The current Chrome dashboard
+  calls its 440×280 promotional tile optional. Edge accepts up to
+  six 640×480 or 1280×800 screenshots and may accept a 440×280 tile. Do not
+  submit a mockup as a product screenshot.
+- Firefox AMO listing screenshots and Mac App Store screenshots should be
+  captured from the actual installed extension/app. App Store Connect requires
+  Mac screenshots at supported sizes, such as 1280×800 or 1440×900.
+
+## Build artifacts
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
+python3 scripts/package_extensions.py --output dist/extensions
+```
+
+The build writes deterministic unsigned `dexo-chrome.zip`, `dexo-edge.zip`,
+and `dexo-firefox.xpi` archives. The same Chromium source is packaged under
+two names; each store applies its own signing. The script rejects missing or
+malformed icon assets and symlinks. Re-run
+`python3 scripts/generate_extension_icons.py` only when changing the mark,
+then review and commit the resulting assets.
+
+## Publisher checklist
+
+1. Verify the public support and privacy URLs and finalize the screenshots
+   and listing artwork. Review store privacy answers against the exact release.
+2. Register the Chrome Web Store developer account, pay its one-time fee, and
+   upload `dexo-chrome.zip`; complete listing, privacy, distribution, and
+   reviewer instructions, then submit for review.
+3. Register Microsoft Edge Partner Center, upload `dexo-edge.zip`, complete
+   properties, privacy, listing, and reviewer notes, then submit for review.
+4. Register AMO developer account, upload `dexo-firefox.xpi`, complete source,
+   license, support, privacy, and reviewer fields, then submit for signing and
+   review. Preserve the stable `bridge@getdexo.net` add-on ID.
+5. For Safari, enroll in the Apple Developer Program, provision both app and
+   extension IDs and App Group, redesign the currently **unsandboxed** app
+   target for Mac App Store sandboxing, then archive, sign, test, and submit
+   through App Store Connect. The present Safari project is a development
+   scaffold and must not be represented as App Store ready.
+
+No publisher-account session, store API credential, or Apple signing identity
+was found in the local build environment on 2026-12-16. This does not prove
+whether the owner has accounts elsewhere. No account creation, submission,
+push, or publication was attempted.
+
+## Official submission references
+
+- [Chrome publishing](https://developer.chrome.com/docs/webstore/publish),
+  [listing assets](https://developer.chrome.com/docs/webstore/cws-dashboard-listing),
+  [privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy)
+- [Microsoft Edge publishing and listing asset sizes](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)
+- [Mozilla submitting an add-on](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/),
+  [add-on policies](https://extensionworkshop.com/documentation/publish/add-on-policies/),
+  [Gecko data collection manifest](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings)
+- [Apple Safari distribution](https://developer.apple.com/documentation/safariservices/distributing-your-safari-web-extension),
+  [App Store sandbox requirement](https://developer.apple.com/app-store/review/guidelines/),
+  [Mac screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)

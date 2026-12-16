@@ -4,6 +4,7 @@
 import argparse
 import json
 from pathlib import Path
+import struct
 import zipfile
 
 
@@ -20,7 +21,27 @@ def package(source: Path, destination: Path) -> None:
     manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("manifest_version") != 3 or manifest.get("action", {}).get("default_popup") != "popup.html":
         raise ValueError(f"{source}: expected a Manifest V3 extension with popup.html")
-    files = sorted(path for path in source.rglob("*") if path.is_file() and not path.name.startswith("."))
+    if set(manifest.get("icons", {})) != {"16", "32", "48", "128"}:
+        raise ValueError(f"{source}: missing required PNG icon sizes")
+    if source.name == "firefox":
+        gecko = manifest.get("browser_specific_settings", {}).get("gecko", {})
+        if not gecko.get("id") or gecko.get("data_collection_permissions", {}).get("required") != ["browsingActivity"]:
+            raise ValueError(f"{source}: Firefox AMO identity or data disclosure missing")
+    files = []
+    for path in sorted(source.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"{source}: symlink in extension source: {path}")
+        if path.is_file() and not path.name.startswith("."):
+            files.append(path)
+    for dimension, name in manifest["icons"].items():
+        path = source / name
+        if path not in files or not name.startswith("icons/"):
+            raise ValueError(f"{source}: icon {name} missing from package")
+        data = path.read_bytes()
+        if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) < 24:
+            raise ValueError(f"{source}: {name} is not a PNG")
+        if struct.unpack(">II", data[16:24]) != (int(dimension), int(dimension)):
+            raise ValueError(f"{source}: {name} has incorrect dimensions")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in files:

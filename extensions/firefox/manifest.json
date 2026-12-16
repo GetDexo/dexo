@@ -3,11 +3,16 @@
   "name": "Dexo Download Manager",
   "version": "0.1.0",
   "description": "Send a link as a file download or the current page as a media job to Dexo.",
+  "icons": {"16": "icons/dexo-16.png", "32": "icons/dexo-32.png", "48": "icons/dexo-48.png", "128": "icons/dexo-128.png"},
   "permissions": ["activeTab", "contextMenus", "nativeMessaging", "storage"],
   "optional_permissions": ["downloads"],
   "background": { "scripts": ["background.js"] },
   "action": { "default_title": "Open Dexo", "default_popup": "popup.html" },
   "browser_specific_settings": {
-    "gecko": { "id": "bridge@getdexo.net" }
+    "gecko": {
+      "id": "bridge@getdexo.net",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {"required": ["browsingActivity"]}
+    }
   }
 }

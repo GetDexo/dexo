@@ -15,6 +15,7 @@ targets:
     platform: macOS
     sources:
       - path: App/DexoSafariApp.swift
+      - path: App/Assets.xcassets
     info:
       path: App/Info.plist
       properties:
@@ -53,6 +54,9 @@ targets:
       - path: Extension/Resources/popup.css
         buildPhase: resources
       - path: Extension/Resources/popup.js
+        buildPhase: resources
+      - path: Extension/Resources/icons
+        type: folder
         buildPhase: resources
     info:
       path: Extension/Info.plist

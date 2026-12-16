@@ -7,9 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4B61EDFEE21C19F42B2624CF /* icons in Resources */ = {isa = PBXBuildFile; fileRef = E7D4A9A4587EA9D1824ECC52 /* icons */; };
 		4FD4D7E8CF78017AE936BDFC /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 07AE797B27CCE311544C542E /* background.js */; };
 		596E4DB805FF2CF946D83621 /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = 0E3D82785AC9300BFBCC476E /* popup.css */; };
 		65303EB2F802E84C2F58E979 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = CFE96E66C986B137F174A89C /* manifest.json */; };
+		897D6F3DF32433C4DF96A916 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 732F605891FEA5D20018051F /* Assets.xcassets */; };
 		93EBF33970FC2729B65C96FA /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = A4E05A67FEA0DF118D2FD88F /* popup.js */; };
 		A3734A4344D30AE09A021E36 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C533958DAA49059BC7F1E5B /* SafariWebExtensionHandler.swift */; };
 		CBBBE9E20BB8BB3D4216BD14 /* DexoSafariApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63409A20E59BA342BA56F7B /* DexoSafariApp.swift */; };
@@ -47,9 +49,11 @@
 		14588A72463A51BEEA2B64E5 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
 		29307CC143A152B5E05030EE /* DexoSafari.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DexoSafari.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		439E4AD52F3B4E3733836BF1 /* DexoSafariExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DexoSafariExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		732F605891FEA5D20018051F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8C533958DAA49059BC7F1E5B /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		A4E05A67FEA0DF118D2FD88F /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
 		CFE96E66C986B137F174A89C /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		E7D4A9A4587EA9D1824ECC52 /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = Extension/Resources/icons; sourceTree = SOURCE_ROOT; };
 		F63409A20E59BA342BA56F7B /* DexoSafariApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DexoSafariApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -66,6 +70,7 @@
 		63773810B42376BC729C8D66 = {
 			isa = PBXGroup;
 			children = (
+				E7D4A9A4587EA9D1824ECC52 /* icons */,
 				846A6680F725CA79D73FE448 /* App */,
 				F6EC11BB3D62D42138974B93 /* Extension */,
 				F2814B68D550CD73F0D72A52 /* Resources */,
@@ -76,6 +81,7 @@
 		846A6680F725CA79D73FE448 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				732F605891FEA5D20018051F /* Assets.xcassets */,
 				F63409A20E59BA342BA56F7B /* DexoSafariApp.swift */,
 			);
 			path = App;
@@ -110,6 +116,7 @@
 			buildConfigurationList = FE068254A26688995ADFBBF5 /* Build configuration list for PBXNativeTarget "DexoSafari" */;
 			buildPhases = (
 				79AAB4E694E464ED190DC180 /* Sources */,
+				05F2E0DAE89C6BC55DD9EBEB /* Resources */,
 				21F103B020217FDD7F62EE9E /* Embed Foundation Extensions */,
 				D356C585FB0579576B4F181D /* Build and bundle Dexo CLI */,
 			);
@@ -181,11 +188,20 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		05F2E0DAE89C6BC55DD9EBEB /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				897D6F3DF32433C4DF96A916 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A4AECA9B87887BAD00A51DFF /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				4FD4D7E8CF78017AE936BDFC /* background.js in Resources */,
+				4B61EDFEE21C19F42B2624CF /* icons in Resources */,
 				65303EB2F802E84C2F58E979 /* manifest.json in Resources */,
 				596E4DB805FF2CF946D83621 /* popup.css in Resources */,
 				FEE8D5EF61846DA0A42430A0 /* popup.html in Resources */,

@@ -30,6 +30,7 @@ Run the containing app once, then enable **Dexo Download Manager** under Safari 
 
 - CI has completed an unsigned Xcode build, but this local environment has Apple Command Line Tools rather than full Xcode. The app has not been signed, installed, or smoke-tested inside Safari. The project is generated with XcodeGen; local source checks can validate Swift, JSON, and JavaScript behavior.
 - The app needs its App Group entitlement and a valid team configuration for shared token access. Its containing app is intentionally unsandboxed so it can start the local `dxo` service and read its token; this distribution approach needs review before any Mac App Store submission.
+- The extension and containing app now include source-controlled icon assets. This does not make the app App Store ready: Apple requires Mac App Store apps to be sandboxed, so the unsandboxed containing app and its token/service startup model need redesign before App Store Connect submission. See [browser marketplace checklist](../store/README.md).
 - Media page submission uses the shared queue's `site` job type. Supported sites and formats depend on the installed `yt-dlp` and FFmpeg versions.
 - The containing app refreshes its App Group configuration when opened or reconnected. Automatic launch at login and a token rotation notification are later lifecycle work.
 
