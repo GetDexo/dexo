@@ -134,7 +134,7 @@ func probe(ctx context.Context, client *http.Client, rawURL string) (resource, e
 		return resource{}, err
 	}
 	req.Header.Set("Range", "bytes=0-0")
-	resp, err := client.Do(req)
+	resp, err := DoWithRetry(ctx, client, req)
 	if err != nil {
 		return resource{}, err
 	}
@@ -214,13 +214,27 @@ func parallel(parent context.Context, client *http.Client, rawURL string, file *
 }
 
 func fetchPart(ctx context.Context, client *http.Client, rawURL string, file *os.File, meta resource, start, end int64, tracker *progressTracker) (int64, error) {
+	for attempt := 0; attempt < maxHTTPAttempts; attempt++ {
+		written, err := fetchPartOnce(ctx, client, rawURL, file, meta, start, end, tracker)
+		if err == nil || attempt == maxHTTPAttempts-1 || !retryableBodyError(err) {
+			return written, err
+		}
+		tracker.add(-written, true)
+		if err := waitRetry(ctx, retryDelay(attempt, nil)); err != nil {
+			return 0, err
+		}
+	}
+	return 0, errors.New("range retry loop ended unexpectedly")
+}
+
+func fetchPartOnce(ctx context.Context, client *http.Client, rawURL string, file *os.File, meta resource, start, end int64, tracker *progressTracker) (int64, error) {
 	req, err := newRequest(ctx, rawURL)
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	req.Header.Set("If-Range", meta.validator)
-	resp, err := client.Do(req)
+	resp, err := DoWithRetry(ctx, client, req)
 	if err != nil {
 		return 0, err
 	}
@@ -237,18 +251,42 @@ func fetchPart(ctx context.Context, client *http.Client, rawURL string, file *os
 		return w.written, err
 	}
 	var extra [1]byte
-	if n, err := resp.Body.Read(extra[:]); n != 0 || (err != nil && !errors.Is(err, io.EOF)) {
+	if n, err := resp.Body.Read(extra[:]); n != 0 {
 		return w.written, fmt.Errorf("range %d-%d returned extra data", start, end)
+	} else if err != nil && !errors.Is(err, io.EOF) {
+		return w.written, err
 	}
 	return w.written, nil
 }
 
 func single(ctx context.Context, client *http.Client, rawURL string, file *os.File, tracker *progressTracker) error {
+	for attempt := 0; attempt < maxHTTPAttempts; attempt++ {
+		if attempt > 0 {
+			if err := file.Truncate(0); err != nil {
+				return err
+			}
+			if _, err := file.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+			tracker.set(0, 0)
+		}
+		err := singleOnce(ctx, client, rawURL, file, tracker)
+		if err == nil || attempt == maxHTTPAttempts-1 || !retryableBodyError(err) {
+			return err
+		}
+		if err := waitRetry(ctx, retryDelay(attempt, nil)); err != nil {
+			return err
+		}
+	}
+	return errors.New("download retry loop ended unexpectedly")
+}
+
+func singleOnce(ctx context.Context, client *http.Client, rawURL string, file *os.File, tracker *progressTracker) error {
 	req, err := newRequest(ctx, rawURL)
 	if err != nil {
 		return err
 	}
-	resp, err := client.Do(req)
+	resp, err := DoWithRetry(ctx, client, req)
 	if err != nil {
 		return err
 	}

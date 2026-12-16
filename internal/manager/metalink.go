@@ -44,12 +44,14 @@ func (m *Manager) AddMetalink(ctx context.Context, rawURL, dir string, parts int
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return Job{}, err
 	}
 	req.Header.Set("Accept", "application/metalink4+xml, application/xml;q=0.9")
-	resp, err := client.Do(req)
+	resp, err := transfer.DoWithRetry(fetchCtx, client, req)
 	if err != nil {
 		return Job{}, fmt.Errorf("fetch Metalink: %w", err)
 	}

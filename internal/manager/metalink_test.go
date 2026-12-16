@@ -162,3 +162,38 @@ func TestMetalinkAPIQueuesManifest(t *testing.T) {
 		t.Fatalf("POST Metalink: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestMetalinkRetriesManifestAndMirrorTransientStatus(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="file.bin"><size>4</size><url>https://mirror.example/file</url></file></metalink>`
+	var manifestCalls, mirrorCalls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "manifest.example" {
+			if manifestCalls.Add(1) == 1 {
+				return metalinkResponse(429, "busy"), nil
+			}
+			return metalinkResponse(200, manifest), nil
+		}
+		if mirrorCalls.Add(1) == 1 {
+			return metalinkResponse(503, "busy"), nil
+		}
+		return metalinkResponse(200, "data"), nil
+	})}
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = client
+	job, err := m.AddMetalink(context.Background(), "https://manifest.example/file.meta4", dir, 1)
+	if err != nil || manifestCalls.Load() != 2 {
+		t.Fatalf("manifest enqueue error=%v attempts=%d", err, manifestCalls.Load())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, job.ID, Completed)
+	got, err := os.ReadFile(filepath.Join(dir, "file.bin"))
+	if err != nil || string(got) != "data" || mirrorCalls.Load() != 3 {
+		t.Fatalf("output=%q error=%v mirror requests=%d", got, err, mirrorCalls.Load())
+	}
+}
