@@ -36,7 +36,7 @@ For a one-shot download without the service:
 
 The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It retries bounded transient HTTP failures and never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination. Set `-limit-bps N` to cap the aggregate bytes per second of an HTTP or Metalink job.
 
-Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls. For a one-shot site download without the queue:
+Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls, with live progress for the current media item. For a one-shot site download without the queue:
 
 ```sh
 ./dxo site -dir ./downloads 'https://example.com/watch?v=123'
