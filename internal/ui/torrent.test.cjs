@@ -16,3 +16,12 @@ test("torrent UI rejects empty, unknown, duplicate, and stale selections", () =>
   assert.throws(() => selection(preview, preview.source, ["bundle/first.bin", "bundle/first.bin"]), /invalid/);
   assert.throws(() => selection(preview, "/tmp/changed.torrent", ["bundle/first.bin"]), /source changed/);
 });
+
+test("torrent UI binds magnet selection to discovered metadata", () => {
+  const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+  const discovered = { ...preview, source: magnet, metadata_id: "abcdef123456" };
+  assert.deepEqual(selection(discovered, magnet, ["bundle/middle.bin"]), {
+    selected_files: ["bundle/middle.bin"], info_hash: preview.info_hash, metadata_id: "abcdef123456",
+  });
+  assert.throws(() => selection({ ...discovered, metadata_id: "" }, magnet, ["bundle/middle.bin"]), /expired/);
+});

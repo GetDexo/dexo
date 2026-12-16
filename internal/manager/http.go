@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/GetDexo/dexo/internal/site"
-	"github.com/GetDexo/dexo/internal/torrentadapter"
 )
 
 func Token(dir string) (string, error) {
@@ -117,10 +116,12 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 	mux.HandleFunc("GET /v1/torrent/files", func(w http.ResponseWriter, r *http.Request) {
 		source := r.URL.Query().Get("source")
 		if len(source) == 0 || len(source) > 4096 {
-			http.Error(w, "source must be a local .torrent path", http.StatusBadRequest)
+			http.Error(w, "source must be a magnet link or local .torrent path", http.StatusBadRequest)
 			return
 		}
-		preview, err := torrentadapter.PreviewLocal(source)
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		preview, err := m.PreviewTorrent(ctx, source)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -144,6 +145,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			Format         string   `json:"format"`
 			SelectedFiles  []string `json:"selected_files"`
 			InfoHash       string   `json:"info_hash"`
+			MetadataID     string   `json:"metadata_id"`
 			NotBefore      string   `json:"not_before"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
@@ -168,8 +170,8 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			http.Error(w, "mirrors are available for file jobs only", http.StatusBadRequest)
 			return
 		}
-		if (input.SelectedFiles != nil || input.InfoHash != "") && input.Type != "torrent" {
-			http.Error(w, "selected_files and info_hash are available for torrent jobs only", http.StatusBadRequest)
+		if (input.SelectedFiles != nil || input.InfoHash != "" || input.MetadataID != "") && input.Type != "torrent" {
+			http.Error(w, "selected_files, info_hash, and metadata_id are available for torrent jobs only", http.StatusBadRequest)
 			return
 		}
 		notBefore, err := parseNotBefore(input.NotBefore, time.Now())
@@ -221,7 +223,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 				if input.Dir == "" {
 					input.Dir = input.Output
 				}
-				j, err = m.addTorrentAt(input.URL, input.Dir, input.Category, notBefore, input.SelectedFiles, input.InfoHash)
+				j, err = m.addTorrentAt(input.URL, input.Dir, input.Category, notBefore, input.SelectedFiles, input.InfoHash, input.MetadataID)
 			}
 		default:
 			http.Error(w, "type must be file, ftp, ftps, ftpes, sftp, site, metalink, or torrent", http.StatusBadRequest)

@@ -8,21 +8,25 @@ Dexo accepts a `magnet:` link containing a v1 `btih` hash or a local `.torrent` 
 
 For a local file, set `url` to its path. Dexo copies its metainfo into the state directory before enqueueing, so the original can be moved later. Each job stores resume data in `<state>/torrent/<job-id>.db` and writes files in `<dir>/<job-id>/<torrent-name>/`. The job's `files`, `bytes_done` and `total_bytes` fields use the same API as other downloads. `bytes_done` counts pieces verified by Rain. Pause retains data and resume state. Cancel removes the job's torrent data and resume database. Completed jobs stop downloading and do not continue seeding.
 
-To download a subset of a **local** `.torrent`, inspect its paths and select one or more exact names:
+To download a subset of a local `.torrent` or magnet link, inspect its paths and select one or more exact names:
 
 ```sh
 dxo torrent files ./release.torrent
 dxo add -type torrent -dir ./downloads -file 'bundle/part-2.bin' ./release.torrent
+dxo torrent files 'magnet:?xt=urn:btih:...'
+dxo add -type torrent -dir ./downloads -file 'bundle/part-2.bin' 'magnet:?xt=urn:btih:...'
 ```
 
-The local UI has an **Inspect torrent files** button and starts with all files checked. Uncheck unwanted files before adding the job. CLI and UI both send `selected_files` and the preview `info_hash`; Dexo compares the hash with its saved metainfo snapshot and rejects a changed file. The API preview is `GET /v1/torrent/files?source=<local-path>` and requires the normal service bearer token. A selected create request looks like:
+The local UI has an **Inspect torrent files** button and starts with all files checked. Uncheck unwanted files before adding the job. CLI and UI both send `selected_files` and the preview `info_hash`; Dexo compares the hash with its saved metainfo snapshot and rejects a changed file. The API preview is `GET /v1/torrent/files?source=<local-path-or-magnet>` and requires the normal service bearer token. Magnet preview contacts peers or trackers for metadata only, waits at most 25 seconds through the API, and limits metadata to 10 MiB. It returns a short-lived `metadata_id` for queueing the exact snapshot. A selected local-file create request looks like:
 
 ```json
 {"type":"torrent","url":"/path/release.torrent","dir":"/downloads","selected_files":["bundle/part-2.bin"],"info_hash":"0123456789abcdef0123456789abcdef01234567"}
 ```
 
-Selected progress counts verified bytes in chosen files. Pieces shared with adjacent files may transfer extra bytes for hash verification, but unselected files remain outside the visible output folder. The selected paths and total are persisted with the job and replayed on restart. Omitting `selected_files` retains the original all-files behavior; an empty list is rejected. Selection is available only for local `.torrent` files, not magnets.
+For a magnet, use the magnet URL in `url` and include `metadata_id` from its preview. The preview expires after 30 minutes and is consumed by a successful queue request; inspect again to retry later. Dexo checks that the saved metainfo hash matches both the preview and magnet URL before queuing. The selected job uses that saved metainfo across restarts. Normal magnet jobs without `selected_files` continue to download all files.
 
-Torrent sessions use an ephemeral DHT port so concurrent jobs do not fight over a fixed port. Magnet metadata discovery still depends on reachable peers or trackers. Dexo currently supports BitTorrent v1 hashes and local `.torrent` files. It does not support selective magnet downloads, torrent creation, v2-only magnet hashes, seeding after completion, or remote `.torrent` URLs. The [selective-file implementation notes](TORRENT_SELECTION.md) describe the engine and platform limits. Downloads of copyrighted material must be authorized by the user.
+Selected progress counts verified bytes in chosen files. Pieces shared with adjacent files may transfer extra bytes for hash verification, but unselected files remain outside the visible output folder. The selected paths and total are persisted with the job and replayed on restart. Omitting `selected_files` retains the original all-files behavior; an empty list is rejected.
+
+Torrent sessions use an ephemeral DHT port so concurrent jobs do not fight over a fixed port. Magnet metadata discovery still depends on reachable peers or trackers. Dexo currently supports BitTorrent v1 hashes and local `.torrent` files. It does not support torrent creation, v2-only magnet hashes, seeding after completion, or remote `.torrent` URLs. The [selective-file implementation notes](TORRENT_SELECTION.md) describe the engine and platform limits. Downloads of copyrighted material must be authorized by the user.
 
 The adapter uses a [local fork of Rain v2.2.1](../third_party/rain/DEXO_CHANGES.md), based on the latest Rain release compatible with the module's Go 1.23 target. Rain is MIT licensed; its notice is in [`third_party/LICENSE.rain`](../third_party/LICENSE.rain). Other transitive Go modules and their exact versions are recorded in `go.mod` and `go.sum`; bundled notices are in [`third_party/NOTICES.md`](../third_party/NOTICES.md).

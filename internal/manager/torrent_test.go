@@ -155,6 +155,44 @@ func TestTorrentSelectedAPIValidationAndPreview(t *testing.T) {
 	}
 }
 
+func TestSelectedMagnetBindsPreviewSnapshotAndHash(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	m, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := selectionTorrentFile(t)
+	data, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := torrentadapter.PreviewBytes(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "abcdef123456"
+	if err := os.MkdirAll(filepath.Dir(m.magnetPreviewPath(id)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(m.magnetPreviewPath(id), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	badMagnet := "magnet:?xt=urn:btih:" + strings.Repeat("0", 40)
+	if _, err := m.addTorrentAt(badMagnet, output, "", nil, []string{"bundle/middle.bin"}, preview.InfoHash, id); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("wrong magnet hash: %v", err)
+	}
+	if _, err := os.Stat(m.magnetPreviewPath(id)); err != nil {
+		t.Fatalf("failed queue consumed preview: %v", err)
+	}
+	goodMagnet := "magnet:?xt=urn:btih:" + preview.InfoHash
+	if _, err := m.addTorrentAt(goodMagnet, output, "", nil, []string{"bundle/absent.bin"}, preview.InfoHash, id); err == nil {
+		t.Fatal("unknown selected path accepted")
+	}
+	if _, err := m.addTorrentAt(goodMagnet, output, "", nil, []string{"bundle/middle.bin"}, preview.InfoHash, "bad"); err == nil {
+		t.Fatal("invalid metadata ID accepted")
+	}
+}
+
 func TestTorrentQueuePauseResumeAndProgress(t *testing.T) {
 	state, output := t.TempDir(), t.TempDir()
 	m, err := Open(state)

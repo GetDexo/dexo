@@ -1,6 +1,6 @@
 # Selective BitTorrent files: implementation plan
 
-**Status: local `.torrent` selection is wired into the queue, authenticated API, CLI, and local UI.** `internal/torrentselect` validates the file layout and computes the pieces required by exact selected paths, including shared boundary pieces. The manager snapshots metainfo, verifies its info hash against the preview, and persists the selected paths so restart uses the same plan. Omitting a selection keeps the original full-torrent behavior. Magnet selection remains unsupported.
+**Status: local `.torrent` and magnet selection are wired into the queue, authenticated API, CLI, and local UI.** `internal/torrentselect` validates the file layout and computes the pieces required by exact selected paths, including shared boundary pieces. The manager snapshots metainfo, verifies its info hash against the preview, and persists the selected paths so restart uses the same plan. Omitting a selection keeps the original full-torrent behavior.
 
 ## Why upstream Rain cannot do this directly
 
@@ -17,13 +17,13 @@ The pinned MIT-licensed Rain version is now forked locally under `third_party/ra
 - `SelectionProgress` counts selected-file bytes covered by verified pieces, excluding neighboring unselected bytes. `torrentadapter.PreviewLocal` parses a nonempty regular `.torrent` file of at most 10 MiB with Rain's metainfo parser and validates the resulting paths offline. It reports the info hash, piece length, and file sizes.
 - On Linux and macOS, selected jobs get an exclusively created private output directory. Selected file storage walks from a held directory descriptor with `openat`, `O_NOFOLLOW`, and private directory checks. Symlinks at the selected root, parent, or leaf are rejected. Existing output roots on first run are rejected; resume requires a real private directory.
 - On local Windows drives, selected file and scratch opens use `NtCreateFile` relative to held directory handles, disallow reparse traversal, inspect each opened handle, and keep rename/delete sharing disabled while descendants are opened or payload bytes are written. [Windows CI run 49775430065](https://github.com/GetDexo/dexo/actions/runs/49775430065) passed root, parent, and intermediate-ancestor junction tests, plus selected download/resume. UNC and device paths fail closed until separately tested.
-- **Still required:** magnet metadata inspection is not implemented; selection still rejects magnets. Bind any eventual preview to the exact metainfo or info hash queued for download. Local preview callers must likewise revalidate the queued snapshot before payload download.
+- Magnet inspection uses Rain's `StopAfterMetadata` mode in a temporary session. The API bounds discovery to 25 seconds and Rain rejects metadata over 10 MiB. A private short-lived preview snapshot supplies exact metainfo to the selected job; the queue checks both the preview hash and magnet `btih`, then persists the snapshot for restart. An uninspected magnet still downloads all files.
 
 ## Product integration
 
 - `selected_files` is in the torrent create request and persisted `Job`. `-file PATH` is repeatable in `dxo add -type torrent`; `dxo torrent files SOURCE` lists metadata paths. `dxo add -type torrent -dir DIR SOURCE` still downloads all files.
 - The local UI offers file checkboxes after an explicit preview. All files start checked. An inspected selection uses the same `selected_files` and `info_hash` fields as the CLI. No selected files is rejected.
-- Local metainfo is snapshotted before parsing and queueing, and the preview hash is compared with the snapshot. The worker validates the selected plan before payload download. A magnet always downloads all files; future magnet inspection must bind selection to discovered metainfo.
+- Local metainfo is snapshotted before parsing and queueing, and the preview hash is compared with the snapshot. The worker validates the selected plan before payload download. For magnets, `metadata_id` ties the preview to saved metadata; selecting files requires a current preview.
 
 ## Verification
 
@@ -32,4 +32,4 @@ The pinned MIT-licensed Rain version is now forked locally under `third_party/ra
 - Local seeder integration tests use three files and select the middle one: selected bytes match exactly, neighboring visible files are absent, and payload transfer is bounded to wanted pieces. The manager test restarts a queued selection before its real transfer; adapter tests cover pause/resume and cancel cleanup. Windows CI runs selected adapter tests.
 - Manager, API, CLI, and UI tests cover the same selection semantics and full-torrent default. A manager end-to-end test restarts a queued selected job and downloads only the chosen middle file from a local seeder.
 
-The current scope intentionally excludes magnet file selection and Windows UNC/device-root selected outputs.
+The current scope excludes Windows UNC/device-root selected outputs and BitTorrent v2-only magnets.

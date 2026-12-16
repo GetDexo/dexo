@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -121,6 +123,60 @@ func selectionConfig(t *testing.T, meta []byte) Config {
 		t.Fatal(err)
 	}
 	return Config{ID: id, Source: filepath.Join(t.TempDir(), "original.torrent"), Dir: output, StateDir: state, DisableDHT: true, SelectedFiles: []string{"bundle/middle.bin"}}
+}
+
+func TestPreviewMagnetDownloadsOnlyMetadata(t *testing.T) {
+	meta, _, uploaded := localSelectionSeeder(t)
+	local, err := PreviewBytes(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The local fixture advertises its peer through its HTTP tracker.
+	var envelope struct {
+		Announce string `bencode:"announce"`
+	}
+	if err := bencode.DecodeBytes(meta, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	magnet := "magnet:?xt=urn:btih:" + hex.EncodeToString(mustHash(t, local.InfoHash)) + "&tr=" + url.QueryEscape(envelope.Announce)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	before := uploaded()
+	preview, discovered, err := PreviewMagnet(ctx, magnet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.InfoHash != local.InfoHash || len(preview.Files) != 3 {
+		t.Fatalf("preview = %+v", preview)
+	}
+	if len(discovered) == 0 || len(discovered) > MaxTorrentFile {
+		t.Fatalf("metadata length = %d", len(discovered))
+	}
+	if after := uploaded(); after != before {
+		t.Fatalf("preview downloaded payload: uploaded %d → %d", before, after)
+	}
+}
+
+func TestPreviewMagnetHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, _, err := PreviewMagnet(ctx, "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("preview cancellation: %v", err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("preview cleanup took too long: %s", time.Since(start))
+	}
+}
+
+func mustHash(t *testing.T, value string) []byte {
+	t.Helper()
+	decoded, err := hex.DecodeString(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return decoded
 }
 
 func TestSelectiveLocalTorrentExactBytes(t *testing.T) {

@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -21,6 +24,14 @@ import (
 )
 
 func TestSelectedTorrentQueueRestartDownloadsOnlyWantedFile(t *testing.T) {
+	runSelectedTorrentQueueRestart(t, false)
+}
+
+func TestSelectedMagnetQueueRestartDownloadsOnlyWantedFile(t *testing.T) {
+	runSelectedTorrentQueueRestart(t, true)
+}
+
+func runSelectedTorrentQueueRestart(t *testing.T, magnet bool) {
 	const pieceLength = 16 << 10
 	first := bytes.Repeat([]byte("a"), 40<<10)
 	wanted := bytes.Repeat([]byte("b"), 32<<10)
@@ -118,13 +129,47 @@ func TestSelectedTorrentQueueRestartDownloadsOnlyWantedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := torrentadapter.PreviewLocal(source)
+	var preview torrentadapter.Preview
+	var jobSource = source
+	if magnet {
+		hash := sha1.Sum(info)
+		jobSource = "magnet:?xt=urn:btih:" + hex.EncodeToString(hash[:]) + "&tr=" + url.QueryEscape(tracker.URL)
+		handler := Handler(m, "secret")
+		request := httptest.NewRequest(http.MethodGet, "/v1/torrent/files?source="+url.QueryEscape(jobSource), nil)
+		request.Header.Set("Authorization", "Bearer secret")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("magnet preview API: %d %s", response.Code, response.Body.String())
+		}
+		err = json.Unmarshal(response.Body.Bytes(), &preview)
+	} else {
+		preview, err = torrentadapter.PreviewLocal(source)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, err := m.AddTorrentSelected(source, output, []string{"bundle/wanted.bin"}, preview.InfoHash)
+	var j Job
+	if magnet {
+		body, _ := json.Marshal(map[string]any{"type": "torrent", "url": jobSource, "dir": output, "selected_files": []string{"bundle/wanted.bin"}, "info_hash": preview.InfoHash, "metadata_id": preview.MetadataID})
+		request := httptest.NewRequest(http.MethodPost, "/v1/jobs", bytes.NewReader(body))
+		request.Header.Set("Authorization", "Bearer secret")
+		response := httptest.NewRecorder()
+		Handler(m, "secret").ServeHTTP(response, request)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("magnet queue API: %d %s", response.Code, response.Body.String())
+		}
+		err = json.Unmarshal(response.Body.Bytes(), &j)
+	} else {
+		j, err = m.AddTorrentSelected(source, output, []string{"bundle/wanted.bin"}, preview.InfoHash)
+	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	if magnet {
+		if _, err := os.Stat(m.magnetPreviewPath(preview.MetadataID)); !os.IsNotExist(err) {
+			t.Fatalf("preview cache was not consumed: %v", err)
+		}
 	}
 	if err := os.Remove(source); err != nil {
 		t.Fatal(err)

@@ -29,15 +29,21 @@ type Config struct {
 	DisableDHT bool
 	// DownloadKBps is a per-session download cap. Zero uses Rain's default.
 	DownloadKBps int64
-	// SelectedFiles is experimental engine-only input for local .torrent files.
-	// nil keeps the existing full-torrent behavior. It is not exposed by the API.
+	// SelectedFiles selects exact paths from the job's saved metainfo snapshot.
+	// nil keeps the full-torrent behavior.
 	SelectedFiles []string
 }
 
 func ValidateMagnet(source string) error {
+	_, err := MagnetInfoHash(source)
+	return err
+}
+
+// MagnetInfoHash returns the canonical v1 hash used to bind preview metadata.
+func MagnetInfoHash(source string) (string, error) {
 	u, err := url.Parse(source)
 	if err != nil || u.Scheme != "magnet" {
-		return errors.New("expected a magnet link")
+		return "", errors.New("expected a magnet link")
 	}
 	for _, xt := range u.Query()["xt"] {
 		if !strings.HasPrefix(strings.ToLower(xt), "urn:btih:") {
@@ -45,17 +51,17 @@ func ValidateMagnet(source string) error {
 		}
 		hash := xt[len("urn:btih:"):]
 		if len(hash) == 40 {
-			if _, err := hex.DecodeString(hash); err == nil {
-				return nil
+			if value, err := hex.DecodeString(hash); err == nil {
+				return hex.EncodeToString(value), nil
 			}
 		}
 		if len(hash) == 32 {
-			if _, err := base32.StdEncoding.DecodeString(strings.ToUpper(hash)); err == nil {
-				return nil
+			if value, err := base32.StdEncoding.DecodeString(strings.ToUpper(hash)); err == nil {
+				return hex.EncodeToString(value), nil
 			}
 		}
 	}
-	return errors.New("magnet link requires a valid v1 btih info hash")
+	return "", errors.New("magnet link requires a valid v1 btih info hash")
 }
 
 func IsMagnet(source string) bool { return strings.HasPrefix(strings.ToLower(source), "magnet:") }
@@ -89,8 +95,8 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if cfg.ID == "." || cfg.ID == ".." || filepath.Base(cfg.ID) != cfg.ID {
 		return nil, errors.New("invalid torrent job ID")
 	}
-	if cfg.SelectedFiles != nil && (len(cfg.SelectedFiles) == 0 || IsMagnet(cfg.Source)) {
-		return nil, errors.New("experimental file selection requires a nonempty list and a local .torrent file")
+	if cfg.SelectedFiles != nil && len(cfg.SelectedFiles) == 0 {
+		return nil, errors.New("file selection requires a nonempty list")
 	}
 	if err := os.MkdirAll(filepath.Join(cfg.StateDir, "torrent"), 0700); err != nil {
 		return nil, err
@@ -164,7 +170,7 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	t := s.GetTorrent(cfg.ID)
 	if t == nil {
 		opt := &torrent.AddTorrentOptions{ID: cfg.ID, Stopped: true, StopAfterDownload: true}
-		if IsMagnet(cfg.Source) {
+		if IsMagnet(cfg.Source) && cfg.SelectedFiles == nil {
 			if err := ValidateMagnet(cfg.Source); err != nil {
 				return nil, err
 			}
@@ -176,6 +182,12 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 			}
 			t, err = s.AddTorrent(f, opt)
 			_ = f.Close()
+			if err == nil && IsMagnet(cfg.Source) {
+				hash, hashErr := MagnetInfoHash(cfg.Source)
+				if hashErr != nil || t.InfoHash().String() != hash {
+					return nil, errors.New("saved magnet metadata does not match source info hash")
+				}
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("add torrent: %w", err)

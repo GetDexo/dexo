@@ -128,7 +128,7 @@ func run(ctx context.Context, args []string) error {
 		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL for file and Metalink jobs")
 		var mirrors []string
 		var selectedFiles []string
-		f.Func("file", "select a path from local .torrent metadata (repeatable)", func(value string) error {
+		f.Func("file", "select a path from inspected torrent metadata (repeatable)", func(value string) error {
 			selectedFiles = append(selectedFiles, value)
 			return nil
 		})
@@ -227,17 +227,32 @@ func run(ctx context.Context, args []string) error {
 			}
 			payload["dir"] = absolute
 			if len(selectedFiles) > 0 {
-				source, err := filepath.Abs(f.Arg(0))
-				if err != nil {
-					return err
+				source := f.Arg(0)
+				if !torrentadapter.IsMagnet(source) {
+					var err error
+					source, err = filepath.Abs(source)
+					if err != nil {
+						return err
+					}
 				}
-				preview, err := torrentadapter.PreviewLocal(source)
-				if err != nil {
-					return err
+				var preview torrentadapter.Preview
+				if torrentadapter.IsMagnet(source) {
+					if err := request(ctx, dir, "GET", "/v1/torrent/files?source="+url.QueryEscape(source), nil, &preview); err != nil {
+						return err
+					}
+				} else {
+					var err error
+					preview, err = torrentadapter.PreviewLocal(source)
+					if err != nil {
+						return err
+					}
 				}
 				payload["url"] = source
 				payload["selected_files"] = selectedFiles
 				payload["info_hash"] = preview.InfoHash
+				if preview.MetadataID != "" {
+					payload["metadata_id"] = preview.MetadataID
+				}
 			} else if !torrentadapter.IsMagnet(f.Arg(0)) {
 				source, err := filepath.Abs(f.Arg(0))
 				if err != nil {
@@ -436,9 +451,17 @@ func run(ctx context.Context, args []string) error {
 		if len(args) != 3 || args[1] != "files" {
 			return usage()
 		}
-		preview, err := torrentadapter.PreviewLocal(args[2])
-		if err != nil {
-			return err
+		var preview torrentadapter.Preview
+		if torrentadapter.IsMagnet(args[2]) {
+			if err := request(ctx, dir, "GET", "/v1/torrent/files?source="+url.QueryEscape(args[2]), nil, &preview); err != nil {
+				return err
+			}
+		} else {
+			var err error
+			preview, err = torrentadapter.PreviewLocal(args[2])
+			if err != nil {
+				return err
+			}
 		}
 		fmt.Printf("Info hash: %s\n", preview.InfoHash)
 		for _, file := range preview.Files {
@@ -709,4 +732,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"

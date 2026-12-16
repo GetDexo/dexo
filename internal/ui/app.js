@@ -20,7 +20,7 @@ function clearTorrentPreview() {
   torrentPreview = null;
   torrentList.replaceChildren();
   document.getElementById("torrent-selection").classList.add("hidden");
-  setMessage(torrentMessage, "All files download by default. Inspect a local .torrent file to choose a subset.");
+  setMessage(torrentMessage, "All files download by default. Inspect a magnet or local .torrent file to choose a subset.");
 }
 
 function setMessage(node, text, error = false) {
@@ -334,10 +334,10 @@ form.elements.url.addEventListener("input", () => {
 document.getElementById("inspect-torrent").addEventListener("click", async () => {
   const button = document.getElementById("inspect-torrent");
   const source = form.elements.url.value.trim();
-  if (!source || source.startsWith("magnet:")) { setMessage(torrentMessage, "Choose a local .torrent file. Magnet links download all files.", true); return; }
+  if (!source) { setMessage(torrentMessage, "Enter a magnet link or local .torrent file.", true); return; }
   button.disabled = true;
   clearTorrentPreview();
-  setMessage(torrentMessage, "Inspecting local torrent metadata…");
+  setMessage(torrentMessage, source.startsWith("magnet:") ? "Discovering magnet metadata…" : "Inspecting local torrent metadata…");
   try {
     const preview = await api(`/v1/torrent/files?source=${encodeURIComponent(source)}`);
     if (form.elements.type.value !== "torrent" || form.elements.url.value.trim() !== source) throw new Error("Torrent source changed. Inspect its files again.");

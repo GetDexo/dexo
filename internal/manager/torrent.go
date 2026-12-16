@@ -1,6 +1,8 @@
 package manager
 
 import (
+	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -12,19 +14,84 @@ import (
 	"github.com/GetDexo/dexo/internal/torrentselect"
 )
 
+const magnetPreviewTTL = 30 * time.Minute
+
+func (m *Manager) magnetPreviewPath(id string) string {
+	return filepath.Join(filepath.Dir(m.path), "torrent", "previews", id+".torrent")
+}
+
+// PreviewTorrent fetches magnet metadata only and stores the exact validated
+// metainfo privately. The returned ID binds a later selected job to these bytes.
+func (m *Manager) PreviewTorrent(ctx context.Context, source string) (torrentadapter.Preview, error) {
+	if !torrentadapter.IsMagnet(source) {
+		return torrentadapter.PreviewLocal(source)
+	}
+	preview, data, err := torrentadapter.PreviewMagnet(ctx, source)
+	if err != nil {
+		return torrentadapter.Preview{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return torrentadapter.Preview{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	dir := filepath.Join(filepath.Dir(m.path), "torrent", "previews")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return torrentadapter.Preview{}, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return torrentadapter.Preview{}, err
+	}
+	active := 0
+	for _, entry := range entries {
+		st, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		if time.Since(st.ModTime()) > magnetPreviewTTL {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+			continue
+		}
+		active++
+	}
+	if active >= 100 {
+		return torrentadapter.Preview{}, errors.New("too many pending magnet previews; retry later")
+	}
+	id, err := newJobID()
+	if err != nil {
+		return torrentadapter.Preview{}, err
+	}
+	f, err := os.OpenFile(m.magnetPreviewPath(id), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return torrentadapter.Preview{}, err
+	}
+	_, writeErr := f.Write(data)
+	closeErr := f.Close()
+	if writeErr != nil || closeErr != nil {
+		_ = os.Remove(m.magnetPreviewPath(id))
+		if writeErr != nil {
+			return torrentadapter.Preview{}, writeErr
+		}
+		return torrentadapter.Preview{}, closeErr
+	}
+	preview.MetadataID = id
+	return preview, nil
+}
+
 // AddTorrent enqueues a magnet link or a local .torrent file. Local metainfo is
 // snapshotted so the queued job does not depend on the original file later.
 func (m *Manager) AddTorrent(source, dir string, category ...string) (Job, error) {
-	return m.addTorrentAt(source, dir, firstCategory(category), nil, nil, "")
+	return m.addTorrentAt(source, dir, firstCategory(category), nil, nil, "", "")
 }
 
 // AddTorrentSelected queues exact local .torrent paths from a previous preview.
 // The preview's info hash must match the metainfo snapshot stored for this job.
 func (m *Manager) AddTorrentSelected(source, dir string, selected []string, infoHash string, category ...string) (Job, error) {
-	return m.addTorrentAt(source, dir, firstCategory(category), nil, selected, infoHash)
+	return m.addTorrentAt(source, dir, firstCategory(category), nil, selected, infoHash, "")
 }
 
-func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Time, selected []string, expectedHash string) (Job, error) {
+func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Time, selected []string, expectedHash, metadataID string) (Job, error) {
 	if err := ValidateCategory(category); err != nil {
 		return Job{}, err
 	}
@@ -33,6 +100,9 @@ func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Tim
 	}
 	if selected == nil && expectedHash != "" {
 		return Job{}, errors.New("info_hash requires selected_files")
+	}
+	if metadataID != "" && (selected == nil || !torrentadapter.IsMagnet(source)) {
+		return Job{}, errors.New("metadata_id requires selected magnet files")
 	}
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
@@ -49,18 +119,28 @@ func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Tim
 	if err != nil {
 		return Job{}, err
 	}
-	if torrentadapter.IsMagnet(source) {
+	isMagnet := torrentadapter.IsMagnet(source)
+	if isMagnet {
 		if selected != nil {
-			return Job{}, errors.New("file selection requires a local .torrent file; magnets download all files")
+			if len(metadataID) != 12 {
+				return Job{}, errors.New("selected magnet files require a preview metadata_id")
+			}
+			if _, err := hex.DecodeString(metadataID); err != nil {
+				return Job{}, errors.New("invalid metadata_id")
+			}
 		}
 		if err := torrentadapter.ValidateMagnet(source); err != nil {
 			return Job{}, err
 		}
-	} else {
-		if filepath.Ext(source) != ".torrent" {
-			return Job{}, errors.New("source must be a magnet link or local .torrent file")
+	} else if filepath.Ext(source) != ".torrent" {
+		return Job{}, errors.New("source must be a magnet link or local .torrent file")
+	}
+	if !isMagnet || selected != nil {
+		copySource := source
+		if metadataID != "" {
+			copySource = m.magnetPreviewPath(metadataID)
 		}
-		f, err := os.Open(source)
+		f, err := os.Open(copySource)
 		if err != nil {
 			return Job{}, err
 		}
@@ -71,6 +151,9 @@ func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Tim
 		}
 		if !st.Mode().IsRegular() || st.Size() == 0 || st.Size() > torrentadapter.MaxTorrentFile {
 			return Job{}, fmt.Errorf(".torrent file must be a nonempty regular file of at most %d bytes", torrentadapter.MaxTorrentFile)
+		}
+		if metadataID != "" && time.Since(st.ModTime()) > magnetPreviewTTL {
+			return Job{}, errors.New("magnet preview expired; inspect files again")
 		}
 		metaDir := filepath.Join(filepath.Dir(m.path), "torrent")
 		if err := os.MkdirAll(metaDir, 0700); err != nil {
@@ -107,6 +190,13 @@ func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Tim
 			_ = os.Remove(snapshot)
 			return Job{}, errors.New("torrent metadata changed since preview; inspect files again")
 		}
+		if metadataID != "" {
+			magnetHash, err := torrentadapter.MagnetInfoHash(source)
+			if err != nil || preview.InfoHash != magnetHash {
+				_ = os.Remove(snapshot)
+				return Job{}, errors.New("magnet source does not match preview metadata")
+			}
+		}
 		plan, err := torrentselect.Build(preview.Files, int64(preview.PieceLength), selected)
 		if err != nil {
 			_ = os.Remove(snapshot)
@@ -121,6 +211,8 @@ func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Tim
 	job, err := m.enqueue(Job{ID: id, Type: "torrent", URL: source, Output: absolute, Category: category, NotBefore: notBefore, SelectedFiles: append([]string(nil), selected...), TotalBytes: selectedBytes})
 	if err != nil {
 		_ = os.Remove(torrentadapter.SnapshotPath(filepath.Dir(m.path), id))
+	} else if metadataID != "" {
+		_ = os.Remove(m.magnetPreviewPath(metadataID))
 	}
 	return job, err
 }

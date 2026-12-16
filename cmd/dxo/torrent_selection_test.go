@@ -50,7 +50,4 @@ func TestTorrentFilesCLIAndSelectionFlagValidation(t *testing.T) {
 	if err := run(context.Background(), []string{"add", "-type", "file", "-file", "payload.bin", "-o", filepath.Join(t.TempDir(), "out"), "https://example.com/file"}); err == nil || !strings.Contains(err.Error(), "-file is available for torrent") {
 		t.Fatalf("file job selection error: %v", err)
 	}
-	if err := run(context.Background(), []string{"add", "-type", "torrent", "-file", "payload.bin", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"}); err == nil || !strings.Contains(err.Error(), "local .torrent") {
-		t.Fatalf("magnet selection error: %v", err)
-	}
 }
