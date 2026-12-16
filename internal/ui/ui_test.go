@@ -3,6 +3,7 @@ package ui
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,45 @@ func TestHandlerServesAssetsWithSecurityHeaders(t *testing.T) {
 		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, path, nil))
 		if r.Code != http.StatusNotFound {
 			t.Fatalf("%s: status %d", path, r.Code)
+		}
+	}
+}
+
+func TestFormControlsHaveLabelsAndDescribedByTargets(t *testing.T) {
+	page, err := assets.ReadFile("index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	ids := make(map[string]bool)
+	for _, match := range regexp.MustCompile(`\bid="([^"]+)"`).FindAllStringSubmatch(html, -1) {
+		if ids[match[1]] {
+			t.Errorf("duplicate id %q", match[1])
+		}
+		ids[match[1]] = true
+	}
+	labels := make(map[string]bool)
+	for _, match := range regexp.MustCompile(`<label\b[^>]*\bfor="([^"]+)"`).FindAllStringSubmatch(html, -1) {
+		labels[match[1]] = true
+	}
+	for _, match := range regexp.MustCompile(`<(?:input|textarea|select)\b[^>]*>`).FindAllString(html, -1) {
+		id := regexp.MustCompile(`\bid="([^"]+)"`).FindStringSubmatch(match)
+		if id == nil {
+			// A checkbox can be labeled by its enclosing label.
+			if !strings.Contains(match, `type="checkbox"`) {
+				t.Errorf("control has no id: %s", match)
+			}
+			continue
+		}
+		if !labels[id[1]] && !strings.Contains(match, `type="checkbox"`) {
+			t.Errorf("control %q has no matching label", id[1])
+		}
+		if described := regexp.MustCompile(`\baria-describedby="([^"]+)"`).FindStringSubmatch(match); described != nil {
+			for _, target := range strings.Fields(described[1]) {
+				if !ids[target] {
+					t.Errorf("control %q references missing description %q", id[1], target)
+				}
+			}
 		}
 	}
 }

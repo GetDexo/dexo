@@ -6,6 +6,7 @@ if (tokenFromLink) {
 let token = sessionStorage.getItem("dexoToken");
 const jobsNode = document.getElementById("jobs");
 const listMessage = document.getElementById("list-message");
+const queueCount = document.getElementById("queue-count");
 const formMessage = document.getElementById("form-message");
 const form = document.getElementById("add-form");
 const batchForm = document.getElementById("batch-form");
@@ -17,6 +18,7 @@ const settingsMessage = document.getElementById("settings-message");
 function setMessage(node, text, error = false) {
   node.textContent = text;
   node.classList.toggle("error", error);
+  node.setAttribute("aria-live", error ? "assertive" : "polite");
 }
 
 function scheduledTime(value) {
@@ -33,6 +35,8 @@ function setConnected(connected) {
   form.elements.format.disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("list-formats").disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("refresh").disabled = !connected;
+  document.getElementById("category-filter").disabled = !connected;
+  document.getElementById("show-all").disabled = !connected;
 }
 
 async function api(path, options = {}) {
@@ -60,19 +64,25 @@ function textElement(tag, className, value) {
   return node;
 }
 
-function actionButton(label, action, id, dangerous = false) {
+function actionButton(label, action, id, filename, dangerous = false) {
   const button = textElement("button", dangerous ? "danger" : "", label);
   button.type = "button";
+  button.setAttribute("aria-label", `${label} ${filename}, job ${id}`);
   button.addEventListener("click", async () => {
+    const restoreFocus = document.activeElement === button;
     button.disabled = true;
     try {
       if (action === "rm") await api(`/v1/jobs/${encodeURIComponent(id)}`, { method: "DELETE" });
       else await api(`/v1/jobs/${encodeURIComponent(id)}/${action}`, { method: "POST" });
       setMessage(listMessage, `${{ pause: "Paused", resume: "Resumed", cancel: "Canceled", rm: "Removed" }[action]} job ${id}.${action === "rm" ? " Downloaded files were kept." : ""}`);
       await refresh();
+      if (restoreFocus) jobsNode.focus();
     } catch (error) {
       setMessage(listMessage, error.message, true);
-    } finally { button.disabled = false; }
+    } finally {
+      button.disabled = false;
+      if (restoreFocus && button.isConnected) button.focus();
+    }
   });
   return button;
 }
@@ -82,7 +92,10 @@ function jobCard(job) {
   const content = document.createElement("div");
   const title = textElement("div", "job-title", "");
   const filename = job.type === "site" ? (new URL(job.url)).hostname : job.type === "metalink" ? ((new URL(job.url)).pathname.split("/").pop() || "Metalink") : job.type === "torrent" ? (job.url.startsWith("magnet:") ? (new URL(job.url)).searchParams.get("dn") || "Magnet download" : job.url.split(/[\\/]/).pop() || "Torrent") : (job.output.split(/[\\/]/).pop() || job.output);
-  title.append(textElement("strong", "", filename));
+  const heading = textElement("h3", "job-name", filename);
+  heading.id = `job-${job.id}`;
+  row.setAttribute("aria-labelledby", heading.id);
+  title.append(heading);
   title.append(textElement("span", `badge ${job.state}`, job.state));
   if (job.category) title.append(textElement("span", "badge category", job.category));
   content.append(title);
@@ -106,7 +119,9 @@ function jobCard(job) {
   }
   const details = document.createElement("details");
   details.className = "job-details";
-  details.append(textElement("summary", "", "Details"));
+  const summary = textElement("summary", "", "Details");
+  summary.setAttribute("aria-label", `Details for ${filename}, job ${job.id}`);
+  details.append(summary);
   const lines = textElement("div", "", "");
   for (const [label, value] of [
     ["Connections", job.type === "site" ? "Managed by yt-dlp" : job.type === "torrent" ? "Managed by BitTorrent" : String(job.parts)],
@@ -123,10 +138,10 @@ function jobCard(job) {
   content.append(details);
   if (job.error) content.append(textElement("p", "job-error", job.error));
   const actions = textElement("div", "job-actions", "");
-  if (["queued", "running"].includes(job.state)) actions.append(actionButton("Pause", "pause", job.id));
-  if (["paused", "failed"].includes(job.state)) actions.append(actionButton("Resume", "resume", job.id));
-  if (["queued", "running", "paused"].includes(job.state)) actions.append(actionButton("Cancel", "cancel", job.id, true));
-  if (["completed", "failed", "canceled"].includes(job.state)) actions.append(actionButton("Remove from history", "rm", job.id, true));
+  if (["queued", "running"].includes(job.state)) actions.append(actionButton("Pause", "pause", job.id, filename));
+  if (["paused", "failed"].includes(job.state)) actions.append(actionButton("Resume", "resume", job.id, filename));
+  if (["queued", "running", "paused"].includes(job.state)) actions.append(actionButton("Cancel", "cancel", job.id, filename, true));
+  if (["completed", "failed", "canceled"].includes(job.state)) actions.append(actionButton("Remove from history", "rm", job.id, filename, true));
   row.append(content, actions);
   return row;
 }
@@ -145,7 +160,7 @@ async function refresh() {
     const visible = jobs.filter(job => !categoryFilter.value || (categoryFilter.value === "uncategorized" ? !job.category : job.category === categoryFilter.value.slice(9)));
     jobsNode.replaceChildren(...visible.map(jobCard));
     if (!visible.length) jobsNode.append(textElement("div", "empty", jobs.length ? "No downloads in this category." : "No downloads yet. Add one above."));
-    if (!listMessage.classList.contains("error")) setMessage(listMessage, `${visible.length} job${visible.length === 1 ? "" : "s"}`);
+    queueCount.textContent = `${visible.length} job${visible.length === 1 ? "" : "s"} shown`;
   } catch (error) { setMessage(listMessage, error.message, true); }
 }
 
