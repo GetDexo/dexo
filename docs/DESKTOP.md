@@ -14,9 +14,11 @@ From the repository root, with Go, Node 24+, and [Chrome for Testing](https://go
 CHROME_FOR_TESTING=/absolute/path/to/chrome node scripts/desktop_ui_live_smoke.mjs
 ```
 
-The opt-in smoke refuses to run if another Dexo service occupies `127.0.0.1:39009`. It builds a disposable `dxo`, starts it with a temporary `DEXO_HOME`, and opens the real UI in a temporary headless Chrome profile. It exchanges a one-time launch code, submits a paced local HTTP file through the rendered form, clicks the rendered Pause and Resume buttons while the transfer is in flight, then checks the completed job and exact output bytes. It shuts down its service and removes its temporary files; it does not use a normal browser profile or Dexo installation. This exercises the Chrome-rendered local UI on the host where it runs, not a signed desktop launcher or browser extension.
+The opt-in smoke refuses to run if another Dexo service occupies `127.0.0.1:39009`. It builds a disposable `dxo`, starts it with a temporary `DEXO_HOME`, and opens the real UI in a temporary headless Chrome profile. It exchanges a one-time launch code, checks that the update button waits for a click and renders a controlled release response, submits a paced local HTTP file through the rendered form, clicks the rendered Pause and Resume buttons while the transfer is in flight, then checks the completed job and exact output bytes. The update response is local to the test; it does not claim GitHub availability. It shuts down its service and removes its temporary files; it does not use a normal browser profile or Dexo installation. This exercises the Chrome-rendered local UI on the host where it runs, not a signed desktop launcher or browser extension.
 
 On 2026-12-16 the smoke passed on macOS arm64 with Chrome for Testing and a 2,097,152-byte fixture. The [hosted Windows, macOS, and Linux run](https://github.com/GetDexo/dexo/actions/runs/49865670592) then passed the same rendered add, pause, resume, and exact-byte checks on all three systems. Installed desktop packaging remains a separate release gate.
+
+The update-button version of the smoke passed locally on macOS arm64 using a disposable installed-Chrome profile and the browser's mock-keychain flag. The [hosted run](https://github.com/GetDexo/dexo/actions/runs/49924695308) passed on Linux and Windows; its macOS job was still queued at the time of this note.
 
 Maintainers can run the same check on hosted Windows, macOS, and Linux through
 the manual [Desktop UI live smoke](../.github/workflows/desktop-ui-live-smoke.yml)
