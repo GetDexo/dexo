@@ -20,6 +20,7 @@ import (
 	"github.com/GetDexo/dexo/internal/proxyhttp"
 	"github.com/GetDexo/dexo/internal/sftptransfer"
 	"github.com/GetDexo/dexo/internal/site"
+	"github.com/GetDexo/dexo/internal/torrentadapter"
 	"github.com/GetDexo/dexo/internal/transfer"
 )
 
@@ -63,6 +64,7 @@ type Manager struct {
 	wake         chan struct{}
 	client       *http.Client
 	siteRun      func(context.Context, site.Config) ([]string, error)
+	torrentRun   func(context.Context, torrentadapter.Config) ([]string, error)
 	settings     Settings
 	settingsPath string
 }
@@ -71,7 +73,7 @@ func Open(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run}
 	if err := m.loadSettings(); err != nil {
 		return nil, err
 	}
@@ -215,14 +217,20 @@ func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format st
 }
 
 func (m *Manager) enqueue(j Job) (Job, error) {
-	var b [6]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return Job{}, err
+	if j.ID == "" {
+		id, err := newJobID()
+		if err != nil {
+			return Job{}, err
+		}
+		j.ID = id
 	}
 	now := time.Now().UTC()
-	j.ID, j.State, j.CreatedAt, j.UpdatedAt = hex.EncodeToString(b[:]), Queued, now, now
+	j.State, j.CreatedAt, j.UpdatedAt = Queued, now, now
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.jobs[j.ID] != nil {
+		return Job{}, errors.New("job ID collision")
+	}
 	m.jobs[j.ID] = &j
 	if err := m.saveLocked(); err != nil {
 		delete(m.jobs, j.ID)
@@ -230,6 +238,14 @@ func (m *Manager) enqueue(j Job) (Job, error) {
 	}
 	m.signal()
 	return cloneJob(j), nil
+}
+
+func newJobID() (string, error) {
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
 }
 
 func cloneJob(j Job) Job {
@@ -314,7 +330,7 @@ func (m *Manager) Action(id, action string) (Job, error) {
 		m.signal()
 	}
 	if action == "cancel" && m.cancel[id] == nil {
-		removeJobPartials(*j)
+		m.removeJobPartials(*j)
 	}
 	return cloneJob(*j), nil
 }
@@ -329,7 +345,7 @@ func removePartial(j Job) {
 	_ = os.Remove(path + ".json")
 }
 
-func removeJobPartials(j Job) {
+func (m *Manager) removeJobPartials(j Job) {
 	if j.Type == "file" {
 		removePartial(j)
 	} else if j.Type == "ftp" {
@@ -342,6 +358,8 @@ func removeJobPartials(j Job) {
 			_ = os.Remove(path)
 			_ = os.Remove(path + ".json")
 		}
+	} else if j.Type == "torrent" {
+		torrentadapter.Cleanup(filepath.Dir(m.path), j.ID, j.Output)
 	}
 }
 
@@ -360,6 +378,14 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && current.State == Running {
 				current.BytesDone, current.TotalBytes = p.Done, p.Total
+			}
+			m.mu.Unlock()
+		}})
+	case "torrent":
+		files, err = m.torrentRun(jobCtx, torrentadapter.Config{ID: id, Source: job.URL, Dir: job.Output, StateDir: filepath.Dir(m.path), OnProgress: func(done, total int64) {
+			m.mu.Lock()
+			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
+				current.BytesDone, current.TotalBytes = done, total
 			}
 			m.mu.Unlock()
 		}})
@@ -402,8 +428,8 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 	m.mu.Lock()
 	delete(m.cancel, id)
 	current := m.jobs[id]
-	if current.State == Canceled {
-		removeJobPartials(*current)
+	if current.State == Canceled && err != nil {
+		m.removeJobPartials(*current)
 	}
 	if err == nil && (current.State == Paused || current.State == Canceled || current.State == Queued) {
 		// The transfer published just before the control action arrived.

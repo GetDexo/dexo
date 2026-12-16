@@ -1,0 +1,164 @@
+// Package torrentadapter runs BitTorrent jobs using Rain with a separate resume
+// database per Dexo job. The manager owns queue and cancellation semantics.
+package torrentadapter
+
+import (
+	"context"
+	"encoding/base32"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/cenkalti/rain/v2/torrent"
+)
+
+const MaxTorrentFile = 10 << 20
+
+type Config struct {
+	ID, Source, Dir, StateDir string
+	OnProgress                func(done, total int64)
+}
+
+func ValidateMagnet(source string) error {
+	u, err := url.Parse(source)
+	if err != nil || u.Scheme != "magnet" {
+		return errors.New("expected a magnet link")
+	}
+	for _, xt := range u.Query()["xt"] {
+		if !strings.HasPrefix(strings.ToLower(xt), "urn:btih:") {
+			continue
+		}
+		hash := xt[len("urn:btih:"):]
+		if len(hash) == 40 {
+			if _, err := hex.DecodeString(hash); err == nil {
+				return nil
+			}
+		}
+		if len(hash) == 32 {
+			if _, err := base32.StdEncoding.DecodeString(strings.ToUpper(hash)); err == nil {
+				return nil
+			}
+		}
+	}
+	return errors.New("magnet link requires a valid v1 btih info hash")
+}
+
+func IsMagnet(source string) bool { return strings.HasPrefix(strings.ToLower(source), "magnet:") }
+
+func SnapshotPath(stateDir, id string) string {
+	return filepath.Join(stateDir, "torrent", id+".torrent")
+}
+func databasePath(stateDir, id string) string { return filepath.Join(stateDir, "torrent", id+".db") }
+
+func Cleanup(stateDir, id, dir string) {
+	_ = os.Remove(SnapshotPath(stateDir, id))
+	_ = os.Remove(databasePath(stateDir, id))
+	_ = os.RemoveAll(filepath.Join(dir, id))
+}
+
+func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if cfg.ID == "" || cfg.Dir == "" || cfg.StateDir == "" {
+		return nil, errors.New("torrent job ID, output directory and state directory are required")
+	}
+	if err := os.MkdirAll(filepath.Join(cfg.StateDir, "torrent"), 0700); err != nil {
+		return nil, err
+	}
+	c := torrent.DefaultConfig
+	c.Database = databasePath(cfg.StateDir, cfg.ID)
+	c.DataDir = cfg.Dir
+	c.DataDirIncludesTorrentID = true
+	c.ResumeOnStartup = false
+	c.RPCEnabled = false
+	c.DHTPort = 0 // A separate Rain session per job must not contend for the default port.
+	c.MaxOpenFiles = 0
+	s, err := torrent.NewSession(c)
+	if err != nil {
+		return nil, fmt.Errorf("start torrent session: %w", err)
+	}
+	defer func() {
+		if err := s.Close(); runErr == nil && err != nil {
+			runErr = err
+		}
+	}()
+	t := s.GetTorrent(cfg.ID)
+	if t == nil {
+		opt := &torrent.AddTorrentOptions{ID: cfg.ID, Stopped: true, StopAfterDownload: true}
+		if IsMagnet(cfg.Source) {
+			if err := ValidateMagnet(cfg.Source); err != nil {
+				return nil, err
+			}
+			t, err = s.AddURI(cfg.Source, opt)
+		} else {
+			f, openErr := os.Open(SnapshotPath(cfg.StateDir, cfg.ID))
+			if openErr != nil {
+				return nil, fmt.Errorf("open torrent snapshot: %w", openErr)
+			}
+			t, err = s.AddTorrent(f, opt)
+			_ = f.Close()
+		}
+		if err != nil {
+			return nil, fmt.Errorf("add torrent: %w", err)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := t.Start(); err != nil {
+		return nil, fmt.Errorf("start torrent: %w", err)
+	}
+	complete := t.NotifyComplete()
+	stopped := t.NotifyStop()
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	progress := func() {
+		if cfg.OnProgress != nil {
+			st := t.Stats()
+			cfg.OnProgress(st.Bytes.Completed, st.Bytes.Total)
+		}
+	}
+	completedFiles := func() ([]string, error) {
+		progress()
+		fs, err := t.Files()
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(fs))
+		for _, f := range fs {
+			path := filepath.Join(t.Dir(), f.Path())
+			if rel, err := filepath.Rel(t.Dir(), path); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+				return nil, errors.New("torrent contains an unsafe file path")
+			}
+			out = append(out, path)
+		}
+		return out, nil
+	}
+	progress()
+	for {
+		select {
+		case <-ctx.Done():
+			_ = t.Stop()
+			return nil, ctx.Err()
+		case <-complete:
+			return completedFiles()
+		case err := <-stopped:
+			st := t.Stats()
+			if err == nil && st.Bytes.Total > 0 && st.Bytes.Completed == st.Bytes.Total {
+				return completedFiles()
+			}
+			if err == nil {
+				err = errors.New("torrent stopped before completion")
+			}
+			return nil, err
+		case <-ticker.C:
+			progress()
+		}
+	}
+}

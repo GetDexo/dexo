@@ -156,8 +156,17 @@ func Handler(m *Manager, token string) http.Handler {
 				input.Dir = input.Output
 			}
 			j, err = m.AddMetalinkWithProxy(r.Context(), input.URL, input.Dir, input.Parts, input.BandwidthLimit, input.ProxyURL)
+		case "torrent":
+			if input.SHA256 != "" || input.Playlist || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
+				err = errors.New("torrent jobs do not accept file or site options")
+			} else {
+				if input.Dir == "" {
+					input.Dir = input.Output
+				}
+				j, err = m.AddTorrent(input.URL, input.Dir)
+			}
 		default:
-			http.Error(w, "type must be file, ftp, sftp, site, or metalink", http.StatusBadRequest)
+			http.Error(w, "type must be file, ftp, sftp, site, metalink, or torrent", http.StatusBadRequest)
 			return
 		}
 		if err != nil {
