@@ -55,3 +55,8 @@ the Homebrew keg and remain after `brew uninstall`.
 
 The release archive hash checks consistency with the published GitHub assets;
 it is not a publisher signature. These early macOS/Linux archives are unsigned.
+
+Maintainers can run the opt-in **Public Linux Homebrew install smoke** GitHub
+Actions workflow after changing the formula. It installs the pinned public
+release on a disposable Ubuntu runner, checks the CLI and native host binaries,
+and uninstalls without modifying a user's machine.

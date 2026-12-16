@@ -1,0 +1,16 @@
+name: Public Linux Homebrew install smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned public release through Homebrew
+        run: bash scripts/homebrew_linux_live_smoke.sh
