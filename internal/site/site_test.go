@@ -18,7 +18,7 @@ func TestArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--ignore-config", "--quiet", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--", "https://example.com/watch?v=1"}
+	want := []string{"--ignore-config", "--quiet", "--windows-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--", "https://example.com/watch?v=1"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %q; want %q", got, want)
 	}
@@ -30,7 +30,7 @@ func TestFormatArgsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--ignore-config", "--quiet", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--format", "137", "--", "https://example.com/watch"}
+	want := []string{"--ignore-config", "--quiet", "--windows-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--format", "137", "--", "https://example.com/watch"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %q; want %q", got, want)
 	}
@@ -215,20 +215,39 @@ func TestRunWithResultCapturesCompletedFiles(t *testing.T) {
 	}
 	bin := t.TempDir()
 	path := filepath.Join(bin, "yt-dlp")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s\\n' 'DEXO_PROGRESS\t25\t100\tnull' 'DEXO_PROGRESS\t100\t100\tnull' 'DEXO_FILE\t/tmp/first video.mp4' 'DEXO_FILE\t/tmp/second.mp4'\n"), 0700); err != nil {
+	dir := t.TempDir()
+	first, second := filepath.Join(dir, "first video.mp4"), filepath.Join(dir, "second.mp4")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf first > \"$DEXO_OUTPUT_1\"\nprintf second > \"$DEXO_OUTPUT_2\"\nprintf 'DEXO_PROGRESS\\t25\\t100\\tnull\\nDEXO_PROGRESS\\t100\\t100\\tnull\\nDEXO_FILE\\t%s\\nDEXO_FILE\\t%s\\n' \"$DEXO_OUTPUT_1\" \"$DEXO_OUTPUT_2\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
+	t.Setenv("DEXO_OUTPUT_1", first)
+	t.Setenv("DEXO_OUTPUT_2", second)
 	var progress []Progress
-	files, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: t.TempDir(), OnProgress: func(p Progress) { progress = append(progress, p) }})
+	files, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: dir, OnProgress: func(p Progress) { progress = append(progress, p) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(files, []string{"/tmp/first video.mp4", "/tmp/second.mp4"}) {
+	if !reflect.DeepEqual(files, []string{first, second}) {
 		t.Fatalf("files = %q", files)
 	}
 	if !reflect.DeepEqual(progress, []Progress{{Done: 25, Total: 100}, {Done: 100, Total: 100}}) {
 		t.Fatalf("progress = %+v", progress)
+	}
+}
+
+func TestRunWithResultRejectsMissingReportedFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin, dir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte("#!/bin/sh\nprintf 'DEXO_FILE\\t%s\\n' \"$DEXO_MISSING_OUTPUT\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DEXO_MISSING_OUTPUT", filepath.Join(dir, "missing.mp4"))
+	if files, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: dir}); err == nil || !strings.Contains(err.Error(), "invalid output") || len(files) != 0 {
+		t.Fatalf("missing reported file = %q, %v", files, err)
 	}
 }
 
@@ -238,13 +257,16 @@ func TestAudioRunReportsMissingFFmpegBeforeExtractorStarts(t *testing.T) {
 	}
 	bin := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "started")
-	script := "#!/bin/sh\nprintf started > \"$DEXO_STARTED\"\nprintf '%s\\n' 'DEXO_FILE\t/tmp/audio.mp3'\n"
+	script := "#!/bin/sh\nprintf started > \"$DEXO_STARTED\"\nprintf audio > \"$DEXO_AUDIO_OUTPUT\"\nprintf 'DEXO_FILE\\t%s\\n' \"$DEXO_AUDIO_OUTPUT\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
 	t.Setenv("DEXO_STARTED", marker)
-	config := Config{URL: "https://example.com/watch", Dir: t.TempDir(), AudioFormat: "mp3"}
+	dir := t.TempDir()
+	audioOutput := filepath.Join(dir, "audio.mp3")
+	t.Setenv("DEXO_AUDIO_OUTPUT", audioOutput)
+	config := Config{URL: "https://example.com/watch", Dir: dir, AudioFormat: "mp3"}
 	if _, err := RunWithResult(context.Background(), config); err == nil || !strings.Contains(err.Error(), "ffmpeg and ffprobe") || !strings.Contains(err.Error(), "dxo doctor") {
 		t.Fatalf("missing dependency error = %v", err)
 	}
@@ -261,7 +283,7 @@ func TestAudioRunReportsMissingFFmpegBeforeExtractorStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := RunWithResult(context.Background(), config)
-	if err != nil || !reflect.DeepEqual(files, []string{"/tmp/audio.mp3"}) {
+	if err != nil || !reflect.DeepEqual(files, []string{audioOutput}) {
 		t.Fatalf("audio run = %q, %v", files, err)
 	}
 	if _, err := os.Stat(marker); err != nil {

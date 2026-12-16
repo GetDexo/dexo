@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -68,7 +69,10 @@ func (c Config) Args() ([]string, error) {
 		}
 		return append(args, "--", c.URL), nil
 	}
-	args := []string{"--ignore-config", "--quiet", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", c.Dir, "--print", "after_move:" + filePrefix + "%(filepath)s"}
+	// Use one filename policy on every platform. Without this, yt-dlp can
+	// report a Windows path with punctuation removed while writing a filename
+	// with replacement Unicode punctuation instead.
+	args := []string{"--ignore-config", "--quiet", "--windows-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", c.Dir, "--print", "after_move:" + filePrefix + "%(filepath)s"}
 	if !c.Playlist {
 		args = append(args, "--no-playlist")
 	}
@@ -298,7 +302,34 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 	if len(files) == 0 {
 		return nil, errors.New("yt-dlp completed with no downloaded files")
 	}
+	for _, file := range files {
+		if err := validateDownloadedFile(c.Dir, file); err != nil {
+			return nil, fmt.Errorf("yt-dlp reported an invalid output %q: %w", file, err)
+		}
+	}
 	return files, nil
+}
+
+func validateDownloadedFile(dir, file string) error {
+	if !filepath.IsAbs(file) {
+		return errors.New("path is not absolute")
+	}
+	base, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(base, file)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return errors.New("path is outside the output directory")
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("path is not a regular file")
+	}
+	return nil
 }
 
 const maxMetadataBytes = 16 << 20
