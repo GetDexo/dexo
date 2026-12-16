@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -203,6 +205,99 @@ func TestFTPSWorkerResolvesCredentialOnlyAtRunTime(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestFTPSLockedVaultAcrossRestartAndRecovery(t *testing.T) {
+	for _, scheme := range []string{"ftps", "ftpes"} {
+		t.Run(scheme, func(t *testing.T) {
+			vault := &memoryVault{values: map[secretref.Ref][]byte{}}
+			store := secretref.NewStore(vault)
+			encoded, err := EncodeBasicCredential("alice", "private-password")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref, err := store.Put(context.Background(), encoded)
+			clear(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			state := filepath.Join(dir, "state")
+			output := filepath.Join(dir, "file.bin")
+			initial, err := Open(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			initial.secrets = store
+			job, err := initial.addFTPWithAuthAt(scheme+"://example.com/file.bin", output, "", nil, string(ref))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			vault.mu.Lock()
+			vault.unavailable = true
+			vault.mu.Unlock()
+			locked, err := Open(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			locked.secrets = store
+			var attempted atomic.Bool
+			locked.ftpRun = func(context.Context, ftp.Config) error { attempted.Store(true); return nil }
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() { locked.Run(ctx); close(done) }()
+			waitForState(t, locked, job.ID, Failed)
+			failed, err := locked.Get(job.ID)
+			if err != nil || failed.Error != "credential unavailable in native vault" || attempted.Load() {
+				t.Fatalf("locked state = %s, job error = %q, FTP attempted = %t, get error = %v", failed.State, failed.Error, attempted.Load(), err)
+			}
+			if _, err := os.Stat(output); !os.IsNotExist(err) {
+				t.Fatalf("locked job published output: %v", err)
+			}
+			cancel()
+			<-done
+
+			vault.mu.Lock()
+			vault.unavailable = false
+			vault.mu.Unlock()
+			recovered, err := Open(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			recovered.secrets = store
+			if persisted, err := recovered.Get(job.ID); err != nil || persisted.State != Failed {
+				t.Fatalf("FTPS state after restart = %s, get error = %v", persisted.State, err)
+			}
+			recovered.ftpRun = func(_ context.Context, cfg ftp.Config) error {
+				if cfg.URL != job.URL || cfg.Username != "alice" || cfg.Password != "private-password" {
+					return errors.New("resolved FTP credential did not match vault item")
+				}
+				return os.WriteFile(cfg.Output, []byte("recovered"), 0600)
+			}
+			if _, err := recovered.Action(job.ID, "resume"); err != nil {
+				t.Fatal(err)
+			}
+			ctx2, cancel2 := context.WithCancel(context.Background())
+			done2 := make(chan struct{})
+			go func() { recovered.Run(ctx2); close(done2) }()
+			waitForState(t, recovered, job.ID, Completed)
+			cancel2()
+			<-done2
+			data, err := os.ReadFile(output)
+			if err != nil || string(data) != "recovered" {
+				t.Fatalf("recovered output %q: %v", data, err)
+			}
+			stored, err := os.ReadFile(filepath.Join(state, "jobs.json"))
+			if err != nil || !bytes.Contains(stored, []byte(ref)) || bytes.Contains(stored, []byte("private-password")) {
+				t.Fatalf("persisted queue lost reference or exposed password: %v", err)
+			}
+			visible, _ := json.Marshal(failed)
+			if bytes.Contains(visible, []byte(ref)) || bytes.Contains(visible, []byte("private-password")) {
+				t.Fatal("failed job API representation exposed vault data")
+			}
+		})
+	}
 }
 
 func TestFTPESAPIQueuesVaultReferenceWithoutExposure(t *testing.T) {

@@ -74,6 +74,7 @@ jobs:
           dbus-run-session -- bash -euo pipefail -c '
             printf "\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
             DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref -run "^TestLinuxSecretServiceRoundTrip$" -count=1
+            DEXO_TEST_NATIVE_VAULT=1 go test ./internal/manager -run "^TestLinuxCredentialJobsNativeVaultRestart$" -count=1
           '
       - name: Validate installed Linux XDG autostart entry
         if: matrix.os == 'ubuntu-latest'
