@@ -1,6 +1,6 @@
 # Selective BitTorrent files: implementation plan
 
-**Status: design only.** Dexo currently downloads every file in a torrent. Do not expose a file selector until the engine can avoid downloading unneeded pieces, report selected progress accurately, and resume the same selection.
+**Status: engine planning stage only.** `internal/torrentselect` now validates a torrent file layout and computes the pieces required by a fixed file selection, including shared boundary pieces. It is not connected to Rain or the Dexo API. Dexo still downloads every file in a torrent. Do not expose a file selector until the engine can avoid downloading unneeded pieces, report selected progress accurately, and resume the same selection.
 
 ## Why the current Rain adapter cannot do this
 
