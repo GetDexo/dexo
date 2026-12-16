@@ -68,6 +68,12 @@ extension and are not required for any listed functionality.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
+The exact public v0.2.13 Edge ZIP passed a [real Edge optional Downloads
+permission and handoff smoke](https://github.com/GetDexo/dexo/actions/runs/49908427863).
+The run captured the browser prompt and confirmed that a browser download was
+canceled only after Dexo queued the job and completed the local test file.
+This is runtime evidence for the reviewer notes, not a marketplace submission.
+
 Firefox's manifest declares required `browsingActivity` because a selected
 URL is sent to a native app. Firefox 140+ is the supported minimum for its
 built-in data disclosure. The separate Downloads permission remains optional.
