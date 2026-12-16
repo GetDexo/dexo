@@ -335,7 +335,20 @@ try {
     }
     await popup.evaluate('document.querySelector("#refresh").click()');
     await until("three completed popup jobs", async () => popup.evaluate('(async () => (await chrome.storage.local.get({recentJobs:[]})).recentJobs.filter(job => job.state === "completed").length >= 3)()'));
-    await captureScreenshot(popup, path.join(assets, "chrome-extension-popup-1280x800.png"));
+    for (const [theme, filename] of [
+      ["dark", "chrome-extension-popup-1280x800.png"],
+      ["light", "chrome-extension-popup-light-1280x800.png"],
+    ]) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (await popup.evaluate('document.documentElement.getAttribute("data-theme")') === theme) break;
+        await popup.evaluate('document.querySelector("#theme-toggle").click()');
+        await until(`saved popup theme`, async () => popup.evaluate(`(async () =>
+          (await chrome.storage.local.get({theme:"system"})).theme ===
+          (document.documentElement.getAttribute("data-theme") || "system"))()`));
+      }
+      assert.equal(await popup.evaluate('document.documentElement.getAttribute("data-theme")'), theme);
+      await captureScreenshot(popup, path.join(assets, filename));
+    }
     if (captureQueue) {
       popup.close(); popup = null;
       root.close(); root = null;

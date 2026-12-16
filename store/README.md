@@ -79,9 +79,11 @@ changes.
 - `assets/dexo-300.png` is a 300×300 square logo for Edge listing upload. The
   extension archives include 16/32/48/128 PNG icons. Safari's app target has
   a macOS AppIcon asset catalog generated from the same mark.
-- `assets/chrome-extension-popup-1280x800.png` is a real Chrome for Testing
-  capture of the current editorial popup in the system dark theme, refreshed
-  after the light/dark Dexo icon update.
+- `assets/chrome-extension-popup-1280x800.png` and
+  `assets/chrome-extension-popup-light-1280x800.png` are real Chrome for Testing
+  captures of the current editorial popup in explicit dark and light themes.
+  The capture ran after three jobs submitted through the extension completed
+  against a local fixture; the popup's recent-job list is below the viewport.
   `assets/chrome-dexo-queue-1280x800.png` is a real capture of the
   authenticated Dexo queue after three local HTTP fixture jobs completed. The
   queue image is cropped from a full-page screenshot. Neither image contains
