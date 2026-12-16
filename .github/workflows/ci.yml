@@ -110,6 +110,14 @@ jobs:
           go run ./scripts/release/verify -version v0.0.0-ci -targets linux/amd64 -dir "$RUNNER_TEMP/dexo-ci-release"
           go run ./scripts/release -version v0.0.0-ci -targets linux/amd64 -out "$RUNNER_TEMP/dexo-ci-release-repeat"
           cmp "$RUNNER_TEMP/dexo-ci-release/SHA256SUMS" "$RUNNER_TEMP/dexo-ci-release-repeat/SHA256SUMS"
+      - name: Build unsigned Safari container
+        if: matrix.os == 'macos-latest'
+        run: xcodebuild -project safari/DexoSafari.xcodeproj -target DexoSafari -configuration Debug -sdk macosx CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Check Safari bridge protocol
+        if: matrix.os == 'macos-latest'
+        run: |
+          swiftc -parse-as-library safari/Extension/SafariWebExtensionHandler.swift safari/tests/BridgeProtocolTests.swift -o "$RUNNER_TEMP/dexo-safari-bridge-tests"
+          "$RUNNER_TEMP/dexo-safari-bridge-tests"
 
   cross-build:
     runs-on: ubuntu-latest
@@ -143,17 +151,3 @@ jobs:
           go build -o dexo-install-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-install
           go build -o dexo-host-install-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-host-install
           go build -o dexo-native-host-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-native-host
-
-  safari-build:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.27.5'
-      - name: Build unsigned Safari container
-        run: xcodebuild -project safari/DexoSafari.xcodeproj -target DexoSafari -configuration Debug -sdk macosx CODE_SIGNING_ALLOWED=NO -quiet build
-      - name: Check Safari bridge protocol
-        run: |
-          swiftc -parse-as-library safari/Extension/SafariWebExtensionHandler.swift safari/tests/BridgeProtocolTests.swift -o "$RUNNER_TEMP/dexo-safari-bridge-tests"
-          "$RUNNER_TEMP/dexo-safari-bridge-tests"
