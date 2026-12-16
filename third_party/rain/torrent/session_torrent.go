@@ -101,11 +101,14 @@ func (t *Torrent) ConfigureSelection(files, pieces []bool, scratchDir string) er
 	if err := os.MkdirAll(scratchDir, 0700); err != nil {
 		return err
 	}
-	info, err := os.Lstat(scratchDir)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return errors.New("selection scratch directory must be a private real directory")
+	if err := validateSelectionScratchDir(scratchDir); err != nil {
+		return fmt.Errorf("selection scratch directory must be a private real directory: %w", err)
 	}
-	inner.storage = newSelectionStorage(inner.storage, inner.info.Files, files, scratchDir)
+	selectedStorage, err := newSelectionStorage(inner.storage, inner.info.Files, files, scratchDir)
+	if err != nil {
+		return err
+	}
+	inner.storage = selectedStorage
 	inner.wantedPieces = append([]bool(nil), pieces...)
 	inner.selectedFiles = append([]bool(nil), files...)
 	inner.selectionCompleteC = make(chan struct{})

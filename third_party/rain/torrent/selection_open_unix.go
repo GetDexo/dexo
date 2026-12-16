@@ -77,3 +77,14 @@ func openSelectedFile(base storage.Storage, name string, size int64) (storage.Fi
 	}
 	return f, exists, nil
 }
+
+func validateSelectionScratchDir(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return fmt.Errorf("scratch path is not a private real directory")
+	}
+	return nil
+}

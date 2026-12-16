@@ -8,6 +8,7 @@ import (
 
 	"github.com/cenkalti/rain/v2/internal/metainfo"
 	"github.com/cenkalti/rain/v2/internal/storage"
+	"github.com/cenkalti/rain/v2/internal/storage/filestorage"
 )
 
 // selectionStorage retains the full file layout for v1 piece hashing while
@@ -15,18 +16,22 @@ import (
 // Scratch files are private and persist across a stopped-session restart.
 type selectionStorage struct {
 	base       storage.Storage
-	scratchDir string
+	scratch    storage.Storage
 	unselected map[string]int
 }
 
-func newSelectionStorage(base storage.Storage, files []metainfo.File, selected []bool, scratchDir string) storage.Storage {
+func newSelectionStorage(base storage.Storage, files []metainfo.File, selected []bool, scratchDir string) (storage.Storage, error) {
+	scratch, err := filestorage.New(scratchDir, 0700)
+	if err != nil {
+		return nil, err
+	}
 	unselected := make(map[string]int)
 	for i, file := range files {
 		if !selected[i] {
 			unselected[file.Path] = i
 		}
 	}
-	return &selectionStorage{base: base, scratchDir: scratchDir, unselected: unselected}
+	return &selectionStorage{base: base, scratch: scratch, unselected: unselected}, nil
 }
 
 func (s *selectionStorage) RootDir() string { return s.base.RootDir() }
@@ -36,23 +41,7 @@ func (s *selectionStorage) Open(name string, size int64) (storage.File, bool, er
 	if !scratch {
 		return openSelectedFile(s.base, name, size)
 	}
-	path := filepath.Join(s.scratchDir, fmt.Sprintf("file-%d", i))
-	info, err := os.Lstat(path)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, false, err
-	}
-	if err == nil && (!info.Mode().IsRegular() || info.Size() != size) {
-		return nil, false, fmt.Errorf("invalid selection scratch file %q", path)
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return nil, false, err
-	}
-	if err := f.Truncate(size); err != nil {
-		_ = f.Close()
-		return nil, false, err
-	}
-	return f, info != nil, nil
+	return openSelectedFile(s.scratch, fmt.Sprintf("file-%d", i), size)
 }
 
 // rejectExistingSymlinks is the fallback check on platforms without openat.

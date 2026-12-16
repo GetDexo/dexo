@@ -28,6 +28,12 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         working-directory: third_party/rain
         run: go test ./internal/piecepicker ./torrent -run '^(TestWantedPiecesLimitWebseedGaps|TestSelectedOpen.*)$' -count=1
+      - name: Exercise Windows selected torrent path containment
+        if: matrix.os == 'windows-latest'
+        run: go test github.com/cenkalti/rain/v2/torrent -run '^TestSelectedOpenWindows' -count=1 -v
+      - name: Exercise Windows selected torrent download and resume
+        if: matrix.os == 'windows-latest'
+        run: go test ./internal/torrentadapter -run '^(TestSelective|TestPreviewLocal)' -count=1 -v
       - name: Exercise Windows Credential Manager
         if: matrix.os == 'windows-latest'
         env:
