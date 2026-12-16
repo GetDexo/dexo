@@ -271,6 +271,13 @@ func fetchPartOnce(ctx context.Context, client *http.Client, rawURL string, file
 	if resp.StatusCode != http.StatusPartialContent {
 		return 0, fmt.Errorf("range %d-%d returned %s", start, end, resp.Status)
 	}
+	finalURL := rawURL
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalURL = resp.Request.URL.String()
+	}
+	if finalURL != meta.finalURL {
+		return 0, fmt.Errorf("range %d-%d redirected to a different resource", start, end)
+	}
 	a, b, total, err := parseContentRange(resp.Header.Get("Content-Range"))
 	if err != nil || a != start || b != end || total != meta.size || resp.Header.Get(meta.key) != meta.validator {
 		return 0, fmt.Errorf("range %d-%d changed or returned invalid metadata", start, end)

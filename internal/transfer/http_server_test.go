@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -75,5 +76,84 @@ func TestParallelRangesFromSlowHTTPServer(t *testing.T) {
 	}
 	if requests.Load() != 4 || !intermediate.Load() {
 		t.Fatalf("range requests = %d; intermediate progress = %v", requests.Load(), intermediate.Load())
+	}
+}
+
+// ETags are scoped to a resource: two redirect targets can legitimately use
+// the same validator and size for different bytes. Never join their ranges.
+func TestRejectsRangesRedirectedToDifferentResources(t *testing.T) {
+	const size = 64
+	first := bytes.Repeat([]byte("a"), size)
+	second := bytes.Repeat([]byte("b"), size)
+	var ranges atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/file" {
+			target := "/first"
+			if r.Header.Get("Range") != "bytes=0-0" && ranges.Add(1)%2 == 0 {
+				target = "/second"
+			}
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+		var body []byte
+		switch r.URL.Path {
+		case "/first":
+			body = first
+		case "/second":
+			body = second
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		var start, end int
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= len(body) {
+			http.Error(w, "invalid range", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("ETag", `"same-validator"`)
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(body)))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(body[start : end+1])
+	}))
+	defer server.Close()
+	output := filepath.Join(t.TempDir(), "joined.bin")
+	err := Download(context.Background(), Config{URL: server.URL + "/file", Output: output, Parts: 4})
+	if err == nil || !strings.Contains(err.Error(), "redirected to a different resource") {
+		t.Fatalf("expected redirect-target rejection, got %v", err)
+	}
+	if _, statErr := os.Stat(output); !os.IsNotExist(statErr) {
+		t.Fatalf("published mixed-resource download: %v", statErr)
+	}
+}
+
+func TestParallelRangesFollowStableRedirect(t *testing.T) {
+	want := bytes.Repeat([]byte("stable-target"), 16)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/file" {
+			http.Redirect(w, r, "/data", http.StatusFound)
+			return
+		}
+		if r.URL.Path != "/data" {
+			http.NotFound(w, r)
+			return
+		}
+		var start, end int
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= len(want) {
+			http.Error(w, "invalid range", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("ETag", `"stable"`)
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(want)))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(want[start : end+1])
+	}))
+	defer server.Close()
+	output := filepath.Join(t.TempDir(), "joined.bin")
+	if err := Download(context.Background(), Config{URL: server.URL + "/file", Output: output, Parts: 4}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("stable redirected download differs: %v", err)
 	}
 }
