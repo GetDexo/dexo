@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Dexo — Downloads</title>
+  <link rel="stylesheet" href="/ui/style.css">
+  <script src="/ui/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="mark" aria-hidden="true">↘</span><span>Dexo</span></div>
+      <span class="subtitle">Your downloads, in one place</span>
+    </header>
+    <main>
+      <div id="auth-message" class="notice hidden" role="alert">Open this page with <code>dxo ui</code> to connect to your local Dexo service.</div>
+      <div class="heading-row">
+        <div><p class="eyebrow">DOWNLOAD MANAGER</p><h1>Downloads</h1><p class="intro">Add a file, then manage it here or from the command line.</p></div>
+        <button type="button" id="refresh" class="secondary">Refresh</button>
+      </div>
+      <section class="card add-card" aria-labelledby="add-title">
+        <div><h2 id="add-title">New download</h2><p>Paste a direct HTTP or HTTPS link and choose where to save it.</p></div>
+        <form id="add-form">
+          <label for="url">Download URL</label>
+          <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url">
+          <div class="form-row">
+            <div class="grow"><label for="output">Save as</label><input id="output" name="output" type="text" placeholder="/path/to/Downloads/archive.zip" required autocomplete="off"><small>Enter a full path on this computer. Existing files are protected.</small></div>
+            <div class="parts"><label for="parts">Connections</label><input id="parts" name="parts" type="number" min="1" max="32" value="4" required></div>
+          </div>
+          <div class="form-actions"><button type="submit" id="add-button">Add download</button><p id="form-message" class="message" role="status" aria-live="polite"></p></div>
+        </form>
+      </section>
+      <section class="downloads" aria-labelledby="jobs-title">
+        <div class="section-heading"><h2 id="jobs-title">Queue</h2><label class="check"><input id="show-all" type="checkbox" checked> Show finished</label></div>
+        <p id="list-message" class="message" role="status" aria-live="polite"></p>
+        <div id="jobs" class="job-list"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
