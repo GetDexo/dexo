@@ -37,13 +37,19 @@ function build(name, source, env, bin) {
 function nativeMessage(host, env, request) {
   return new Promise((resolve, reject) => {
     const child = spawn(host, [], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const timeout = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error("Native host timed out after 10 seconds"));
+    }, 10000);
+    const finish = (callback) => (value) => { clearTimeout(timeout); callback(value); };
     const input = Buffer.from(JSON.stringify(request));
     const header = Buffer.alloc(4); header.writeUInt32LE(input.length);
     let output = Buffer.alloc(0), diagnostics = "";
     child.stdout.on("data", (chunk) => { output = Buffer.concat([output, chunk]); });
     child.stderr.on("data", (chunk) => { diagnostics += chunk.toString(); });
-    child.on("error", reject);
+    child.on("error", finish(reject));
     child.on("close", (code) => {
+      clearTimeout(timeout);
       if (code !== 0) return reject(new Error(`Native host exited ${code}: ${diagnostics}`));
       if (output.length < 4) return reject(new Error("Native host returned no frame"));
       const size = output.readUInt32LE(0);
