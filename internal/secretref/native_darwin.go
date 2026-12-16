@@ -144,7 +144,7 @@ func SetMacKeychainLocked(path string, locked bool, password []byte) error {
 	if locked {
 		return keychainStatus("lock", a.secKeychainLock(ref))
 	}
-	status := a.secKeychainUnlock(ref, uint32(len(password)), &password[0], false)
+	status := a.secKeychainUnlock(ref, uint32(len(password)), &password[0], true)
 	runtime.KeepAlive(password)
 	return keychainStatus("unlock", status)
 }
