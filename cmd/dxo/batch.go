@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -78,7 +79,7 @@ func runBatch(ctx context.Context, stateDir string, args []string) error {
 
 func batchFilename(index int, raw string) string {
 	u, _ := url.Parse(raw) // batch.Parse validates every URL before this call.
-	base := filepath.Base(u.Path)
+	base := path.Base(u.Path)
 	if base == "." || base == "/" || base == "" {
 		base = "download"
 	}
