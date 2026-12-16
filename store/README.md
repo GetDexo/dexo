@@ -147,11 +147,14 @@ of an existing host. Do not use a personal browser profile for store capture.
 4. Register AMO developer account, upload `dexo-firefox.xpi`, complete source,
    license, support, privacy, and reviewer fields, then submit for signing and
    review. Preserve the stable `bridge@getdexo.net` add-on ID.
-5. For Safari, enroll in the Apple Developer Program, provision both app and
-   extension IDs and App Group, redesign the currently **unsandboxed** app
-   target for Mac App Store sandboxing, then archive, sign, test, and submit
-   through App Store Connect. The present Safari project is a development
-   scaffold and must not be represented as App Store ready.
+5. For Safari, enroll in the Apple Developer Program and provision both app
+   and extension IDs plus the App Group. The app and extension now declare
+   sandbox entitlements, and the app uses a user-selected token file to
+   connect to an independently installed Dexo service. Build and run this
+   signed flow in Safari on supported macOS releases, confirm App Group and
+   Downloads-path behavior, capture real screenshots, then archive and submit
+   through App Store Connect. The project is still a development scaffold,
+   not an App Store release.
 
 No publisher-account session, store API credential, or Apple signing identity
 was found in the local build environment on 2026-12-16. This does not prove

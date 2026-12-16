@@ -24,22 +24,19 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: Copyright 2026 Dexo
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     entitlements:
       path: App/DexoSafari.entitlements
       properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
         com.apple.security.application-groups:
           - group.net.getdexo.safari
     dependencies:
       - target: DexoSafariExtension
         embed: true
-    postBuildScripts:
-      - name: Build and bundle Dexo CLI
-        basedOnDependencyAnalysis: false
-        script: |
-          set -eu
-          cd "$SRCROOT/.."
-          mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          go build -o "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/dxo" ./cmd/dxo
   DexoSafariExtension:
     type: app-extension
     platform: macOS
@@ -53,6 +50,11 @@ targets:
         buildPhase: resources
       - path: Extension/Resources/popup.css
         buildPhase: resources
+      - path: Extension/Resources/theme.js
+        buildPhase: resources
+      - path: Extension/Resources/fonts
+        type: folder
+        buildPhase: resources
       - path: Extension/Resources/popup.js
         buildPhase: resources
       - path: Extension/Resources/icons
@@ -64,6 +66,8 @@ targets:
         CFBundleDisplayName: Dexo Safari Extension
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.Safari.web-extension
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SafariWebExtensionHandler"
