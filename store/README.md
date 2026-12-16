@@ -73,6 +73,12 @@ permission and handoff smoke](https://github.com/GetDexo/dexo/actions/runs/49908
 The run captured the browser prompt and confirmed that a browser download was
 canceled only after Dexo queued the job and completed the local test file.
 This is runtime evidence for the reviewer notes, not a marketplace submission.
+The corresponding [Chrome permission run](https://github.com/GetDexo/dexo/actions/runs/49910076934)
+and [Firefox permission run](https://github.com/GetDexo/dexo/actions/runs/49912097398)
+also passed with the exact public v0.2.13 packages. Each accepted the browser's
+real Downloads prompt and checked that Dexo completed the local fixture after
+queue confirmation and browser-copy cancellation. Store signing, review, and
+installation are still separate steps.
 
 Firefox's manifest declares required `browsingActivity` because a selected
 URL is sent to a native app. Firefox 140+ is the supported minimum for its
