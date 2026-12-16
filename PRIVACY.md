@@ -4,9 +4,9 @@ Dexo runs on your computer. The current build has no Dexo account, cloud sync, a
 
 ## Data on your computer
 
-The local service saves job URLs, destination paths, states, errors, and progress in `jobs.json` under your user config directory (`dexo`, or `DEXO_HOME` when set). It stores queue limits in `settings.json` and a private service token in the same directory. Temporary download parts and recovery data may remain until a job finishes or you remove them. Anyone with access to these files may be able to see your download history; keep the token private.
+The local service saves job URLs, destination paths, states, errors, and progress in `jobs.json` under your user config directory (`dexo`, or `DEXO_HOME` when set). A URL's query string may contain a temporary access token supplied by the site, so treat job history, CLI output, and screenshots of the UI as potentially sensitive. Dexo rejects usernames and passwords embedded in HTTP(S) URLs. It stores queue limits in `settings.json` and a private service token in the same directory. Temporary download parts and recovery data may remain until a job finishes or you remove them. Anyone with access to these files may be able to see your download history; keep the token private.
 
-The service listens on `127.0.0.1:39009` and requires that token for its API. The CLI, local UI, and browser native messaging host use the same service. The current UI is a local browser page served by Dexo. Do not expose the service port or token to other machines.
+The service listens on `127.0.0.1:39009` and requires that token for its API. The CLI, local UI, and browser native messaging host use the same service. The current UI is a local browser page served by Dexo. `dxo ui` and `dexo-desktop` launch it with a short-lived, single-use code in the browser URL fragment; the page exchanges that code for the service token and keeps the token in that tab's session storage. Closing the tab clears that tab's copy. Local processes with access to the browser profile or a launch code may still gain access to the queue. Do not expose the service port or token to other machines.
 
 ## Browser handoff
 
