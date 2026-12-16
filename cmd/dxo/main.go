@@ -81,6 +81,11 @@ func run(ctx context.Context, args []string) error {
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		limitBPS := f.Int64("limit-bps", 0, "maximum aggregate bytes per second (0 = unlimited)")
 		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL for file and Metalink jobs")
+		var mirrors []string
+		f.Func("mirror", "additional HTTP or HTTPS mirror URL for a file (repeatable)", func(value string) error {
+			mirrors = append(mirrors, value)
+			return nil
+		})
 		category := f.String("category", "", "optional category label")
 		notBefore := f.String("not-before", "", "start after this RFC3339 time")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest for a file")
@@ -120,7 +125,13 @@ func run(ctx context.Context, args []string) error {
 				return err
 			}
 			payload["output"], payload["parts"], payload["sha256"], payload["bandwidth_limit"], payload["proxy_url"] = absolute, *parts, *sha256, *limitBPS, *proxyURL
+			if len(mirrors) > 0 {
+				payload["mirrors"] = mirrors
+			}
 		case "site":
+			if len(mirrors) > 0 {
+				return errors.New("-mirror is available for HTTP file jobs only")
+			}
 			if *limitBPS != 0 || *proxyURL != "" {
 				return errors.New("bandwidth limit and proxy are available for HTTP file and Metalink jobs only")
 			}
@@ -137,6 +148,9 @@ func run(ctx context.Context, args []string) error {
 			payload["dir"], payload["playlist"] = absolute, *playlist
 			payload["format"] = *format
 		case "metalink":
+			if len(mirrors) > 0 {
+				return errors.New("-mirror is available for HTTP file jobs only")
+			}
 			if *output != "" || *playlist || *sha256 != "" || *format != "" {
 				return errors.New("metalink jobs use -dir and -parts; -o, -playlist, and -sha256 are not supported")
 			}
@@ -146,6 +160,9 @@ func run(ctx context.Context, args []string) error {
 			}
 			payload["dir"], payload["parts"], payload["bandwidth_limit"], payload["proxy_url"] = absolute, *parts, *limitBPS, *proxyURL
 		case "torrent":
+			if len(mirrors) > 0 {
+				return errors.New("-mirror is available for HTTP file jobs only")
+			}
 			if *output != "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || *proxyURL != "" || partsExplicit {
 				return errors.New("torrent jobs use -dir; -o, -playlist, -sha256, -format, -limit-bps, -proxy, and -parts are unsupported")
 			}
@@ -155,6 +172,9 @@ func run(ctx context.Context, args []string) error {
 			}
 			payload["dir"] = absolute
 		case "ftp", "sftp":
+			if len(mirrors) > 0 {
+				return errors.New("-mirror is available for HTTP file jobs only")
+			}
 			if *output == "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || *proxyURL != "" || (partsExplicit && *parts != 1) {
 				return errors.New("FTP and SFTP jobs require -o FILE and use one connection; -playlist, -sha256, -format, -limit-bps, and -proxy are unsupported")
 			}
@@ -519,4 +539,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"
