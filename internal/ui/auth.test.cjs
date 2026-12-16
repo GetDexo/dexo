@@ -12,12 +12,14 @@ test("authenticated file URLs require HTTPS without userinfo or fragments", () =
 
 test("authenticated FTPS URLs reject embedded credentials and URL extras", () => {
   validateFTPSURL("ftps://example.com/file");
-  for (const raw of ["ftp://example.com/file", "ftps://user:pass@example.com/file", "ftps://example.com/file?token=x", "ftps://example.com/file#part", "not a URL"]) {
+  validateFTPSURL("ftpes://example.com/file");
+  assert.throws(() => validateFTPSURL("ftps://example.com/file", "ftpes"));
+  for (const raw of ["ftp://example.com/file", "ftps://user:pass@example.com/file", "ftpes://user:pass@example.com/file", "ftps://example.com/file?token=x", "ftpes://example.com/file#part", "not a URL"]) {
     assert.throws(() => validateFTPSURL(raw));
   }
   const script = fs.readFileSync(require.resolve("./app.js"), "utf8");
-  assert.match(script, /DexoAuth\.validateFTPSURL\(body\.url\)/);
-  assert.match(script, /\["file", "ftps"\]\.includes\(form\.elements\.type\.value\)/);
+  assert.match(script, /DexoAuth\.validateFTPSURL\(body\.url, form\.elements\.type\.value\)/);
+  assert.match(script, /\["file", "ftps", "ftpes"\]\.includes\(form\.elements\.type\.value\)/);
 });
 
 test("capture clears both fields before network use and returns only an opaque reference", async () => {

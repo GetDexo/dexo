@@ -118,7 +118,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
-		jobType := f.String("type", "file", "file, site, metalink, torrent, ftp, ftps, or sftp")
+		jobType := f.String("type", "file", "file, site, metalink, torrent, ftp, ftps, ftpes, or sftp")
 		output := f.String("o", "", "destination file")
 		directory := f.String("dir", ".", "site, Metalink, or torrent output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
@@ -245,7 +245,7 @@ func run(ctx context.Context, args []string) error {
 				}
 				payload["url"] = source
 			}
-		case "ftp", "ftps", "sftp":
+		case "ftp", "ftps", "ftpes", "sftp":
 			if len(mirrors) > 0 {
 				return errors.New("-mirror is available for HTTP file jobs only")
 			}
@@ -258,7 +258,7 @@ func run(ctx context.Context, args []string) error {
 			}
 			payload["output"], payload["parts"] = absolute, 1
 		default:
-			return errors.New("type must be file, site, metalink, torrent, ftp, ftps, or sftp")
+			return errors.New("type must be file, site, metalink, torrent, ftp, ftps, ftpes, or sftp")
 		}
 		var authRef secretref.Ref
 		if *authBasic && *authFTPS {
@@ -279,12 +279,12 @@ func run(ctx context.Context, args []string) error {
 			payload["secret_ref"] = string(authRef)
 		}
 		if *authFTPS {
-			if *jobType != "ftps" {
+			if *jobType != "ftps" && *jobType != "ftpes" {
 				return errors.New("-auth-ftps is available for FTPS jobs only")
 			}
 			u, err := url.Parse(f.Arg(0))
-			if err != nil || u.Scheme != "ftps" || u.User != nil {
-				return errors.New("-auth-ftps requires an ftps:// URL without embedded credentials")
+			if err != nil || u.Scheme != *jobType || u.User != nil {
+				return errors.New("-auth-ftps requires a matching ftps:// or ftpes:// URL without embedded credentials")
 			}
 			authRef, err = captureFTPSCredential(ctx)
 			if err != nil {
@@ -709,4 +709,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"

@@ -205,11 +205,11 @@ async function refresh() {
 }
 
 function updateAuthFields() {
-  const authType = ["file", "ftps"].includes(form.elements.type.value);
+  const authType = ["file", "ftps", "ftpes"].includes(form.elements.type.value);
   const available = authType && Boolean(token);
   document.getElementById("auth-field").classList.toggle("hidden", !authType);
-  document.getElementById("auth-label").textContent = form.elements.type.value === "ftps" ? "This FTPS file needs a username and password" : "This HTTPS file needs a username and password";
-  document.getElementById("auth-help").textContent = form.elements.type.value === "ftps" ? "Credentials go to your device's native vault. Both FTP connections use TLS." : "Credentials go to your device's native vault. Mirrors receive no credentials.";
+  document.getElementById("auth-label").textContent = ["ftps", "ftpes"].includes(form.elements.type.value) ? "This FTPS file needs a username and password" : "This HTTPS file needs a username and password";
+  document.getElementById("auth-help").textContent = ["ftps", "ftpes"].includes(form.elements.type.value) ? "Credentials go to your device's native vault. Both FTP connections use TLS." : "Credentials go to your device's native vault. Mirrors receive no credentials.";
   form.elements.authBasic.disabled = !available;
   const active = available && form.elements.authBasic.checked;
   document.getElementById("auth-inputs").classList.toggle("hidden", !active);
@@ -227,10 +227,11 @@ function updateType() {
   const torrent = form.elements.type.value === "torrent";
   const ftp = form.elements.type.value === "ftp";
   const ftps = form.elements.type.value === "ftps";
+  const ftpes = form.elements.type.value === "ftpes";
   const sftp = form.elements.type.value === "sftp";
-  const remote = ftp || ftps || sftp;
+  const remote = ftp || ftps || ftpes || sftp;
   document.getElementById("output-label").textContent = site || metalink || torrent ? "Output folder" : "Save as";
-  document.getElementById("output-help").textContent = site ? "Enter an existing folder on this computer. yt-dlp must be installed." : metalink ? "Enter an existing folder. Dexo reads the manifest and verifies its listed files." : torrent ? "Enter an existing folder. Dexo creates a job-specific folder inside it." : ftp ? "Enter a full file path. Anonymous FTP only; embedded credentials are rejected." : ftps ? "Enter a full file path. Use ftps://host/file; credentials stay in your native vault." : sftp ? "Enter a full file path. Use sftp://user@host/path with a loaded SSH agent and trusted known_hosts entry." : "Enter a full file path on this computer. Existing files are protected.";
+  document.getElementById("output-help").textContent = site ? "Enter an existing folder on this computer. yt-dlp must be installed." : metalink ? "Enter an existing folder. Dexo reads the manifest and verifies its listed files." : torrent ? "Enter an existing folder. Dexo creates a job-specific folder inside it." : ftp ? "Enter a full file path. Anonymous FTP only; embedded credentials are rejected." : ftps ? "Enter a full file path. Use ftps://host/file; credentials stay in your native vault." : ftpes ? "Enter a full file path. Use ftpes://host/file for an AUTH TLS server; credentials stay in your native vault." : sftp ? "Enter a full file path. Use sftp://user@host/path with a loaded SSH agent and trusted known_hosts entry." : "Enter a full file path on this computer. Existing files are protected.";
   form.elements.output.placeholder = site || metalink || torrent ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
   document.getElementById("url-label").textContent = torrent ? "Magnet link or local .torrent file" : "Download URL";
   form.elements.url.type = torrent ? "text" : "url";
@@ -258,7 +259,7 @@ updateType();
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const authenticated = ["file", "ftps"].includes(form.elements.type.value) && form.elements.authBasic.checked;
+  const authenticated = ["file", "ftps", "ftpes"].includes(form.elements.type.value) && form.elements.authBasic.checked;
   const button = document.getElementById("add-button");
   button.disabled = true;
   setMessage(formMessage, "Adding…");
@@ -266,7 +267,7 @@ form.addEventListener("submit", async (event) => {
     const site = form.elements.type.value === "site";
     const metalink = form.elements.type.value === "metalink";
     const torrent = form.elements.type.value === "torrent";
-    const remote = ["ftp", "ftps", "sftp"].includes(form.elements.type.value);
+    const remote = ["ftp", "ftps", "ftpes", "sftp"].includes(form.elements.type.value);
     const limit = Number(form.elements.limitBps.value || 0);
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error("Speed limit must be a non-negative whole number.");
     const body = {type: form.elements.type.value, url: form.elements.url.value.trim(), category: form.elements.category.value.trim()};
@@ -287,7 +288,7 @@ form.addEventListener("submit", async (event) => {
     }
     DexoMirrors.apply(body, form.elements.type.value, form.elements.mirrors.value);
     if (authenticated) {
-      if (form.elements.type.value === "ftps") DexoAuth.validateFTPSURL(body.url);
+      if (["ftps", "ftpes"].includes(form.elements.type.value)) DexoAuth.validateFTPSURL(body.url, form.elements.type.value);
       else DexoAuth.validateURL(body.url);
       body.secret_ref = await DexoAuth.capture(api, form.elements.authUsername, form.elements.authPassword);
     }

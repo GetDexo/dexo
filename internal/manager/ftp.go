@@ -25,8 +25,8 @@ func (m *Manager) addFTPWithAuthAt(rawURL, output, category string, notBefore *t
 		return Job{}, err
 	}
 	if authRef != "" {
-		if u.Scheme != "ftps" {
-			return Job{}, errors.New("FTP credentials require ftps://")
+		if u.Scheme != "ftps" && u.Scheme != "ftpes" {
+			return Job{}, errors.New("FTP credentials require ftps:// or ftpes://")
 		}
 		if _, err := secretref.Parse(authRef); err != nil {
 			return Job{}, errors.New("invalid credential reference")

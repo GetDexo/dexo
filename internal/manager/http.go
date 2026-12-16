@@ -156,7 +156,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 				m.cleanupPendingCredential(input.SecretRef)
 			}
 		}()
-		if input.SecretRef != "" && input.Type != "" && input.Type != "file" && input.Type != "ftps" {
+		if input.SecretRef != "" && input.Type != "" && input.Type != "file" && input.Type != "ftps" && input.Type != "ftpes" {
 			http.Error(w, "credentials are available for HTTPS file and FTPS jobs only", http.StatusBadRequest)
 			return
 		}
@@ -177,7 +177,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if input.Parts == 0 && (input.Type == "ftp" || input.Type == "ftps" || input.Type == "sftp") {
+		if input.Parts == 0 && (input.Type == "ftp" || input.Type == "ftps" || input.Type == "ftpes" || input.Type == "sftp") {
 			input.Parts = 1
 		} else if input.Parts == 0 {
 			input.Parts = 4
@@ -186,7 +186,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 		switch input.Type {
 		case "", "file":
 			j, err = m.addFileWithAuthAt(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL, input.Category, notBefore, input.Mirrors, input.SecretRef)
-		case "ftp", "ftps":
+		case "ftp", "ftps", "ftpes":
 			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("FTP jobs require one part, an output file, and no file or site options")
 			} else if !strings.HasPrefix(input.URL, input.Type+"://") {
@@ -224,7 +224,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 				j, err = m.addTorrentAt(input.URL, input.Dir, input.Category, notBefore, input.SelectedFiles, input.InfoHash)
 			}
 		default:
-			http.Error(w, "type must be file, ftp, ftps, sftp, site, metalink, or torrent", http.StatusBadRequest)
+			http.Error(w, "type must be file, ftp, ftps, ftpes, sftp, site, metalink, or torrent", http.StatusBadRequest)
 			return
 		}
 		if err != nil {

@@ -66,9 +66,21 @@ func mustParseCertificate(t *testing.T, der []byte) *x509.Certificate {
 }
 
 func TestFTPSPrivateDataAndResume(t *testing.T) {
+	for _, scheme := range []string{"ftps", "ftpes"} {
+		t.Run(scheme, func(t *testing.T) { testFTPSPrivateDataAndResume(t, scheme) })
+	}
+}
+
+func testFTPSPrivateDataAndResume(t *testing.T, scheme string) {
 	cert, roots := ftpsTestCertificate(t)
 	serverTLS := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	listener, err := tls.Listen("tcp", "127.0.0.1:0", serverTLS)
+	var listener net.Listener
+	var err error
+	if scheme == "ftpes" {
+		listener, err = net.Listen("tcp", "127.0.0.1:0")
+	} else {
+		listener, err = tls.Listen("tcp", "127.0.0.1:0", serverTLS)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,10 +101,21 @@ func TestFTPSPrivateDataAndResume(t *testing.T) {
 			go func() {
 				defer workers.Done()
 				defer conn.Close()
+				if scheme == "ftpes" {
+					fmt.Fprint(conn, "220 ready\r\n")
+					line, err := bufio.NewReader(conn).ReadString('\n')
+					if err != nil || line != "AUTH TLS\r\n" {
+						return
+					}
+					fmt.Fprint(conn, "234 upgrading\r\n")
+					conn = tls.Server(conn, serverTLS)
+				}
 				if err := conn.(*tls.Conn).Handshake(); err != nil {
 					return
 				}
-				fmt.Fprint(conn, "220 ready\r\n")
+				if scheme == "ftps" {
+					fmt.Fprint(conn, "220 ready\r\n")
+				}
 				reader := bufio.NewReader(conn)
 				var dataListener net.Listener
 				defer func() {
@@ -192,7 +215,7 @@ func TestFTPSPrivateDataAndResume(t *testing.T) {
 	}()
 	defer func() { listener.Close(); workers.Wait() }()
 	dir := t.TempDir()
-	cfg := Config{URL: fmt.Sprintf("ftps://localhost:%d/file.bin", listener.Addr().(*net.TCPAddr).Port), Output: filepath.Join(dir, "file.bin"), ResumePath: filepath.Join(dir, ".partial"), Username: "alice", Password: "secret", TLSConfig: &tls.Config{RootCAs: roots}}
+	cfg := Config{URL: fmt.Sprintf("%s://localhost:%d/file.bin", scheme, listener.Addr().(*net.TCPAddr).Port), Output: filepath.Join(dir, "file.bin"), ResumePath: filepath.Join(dir, ".partial"), Username: "alice", Password: "secret", TLSConfig: &tls.Config{RootCAs: roots}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cfg.OnProgress = func(done, total int64) {
 		if done >= 64<<10 {
@@ -265,5 +288,105 @@ func TestFTPSUntrustedCertificateStopsBeforeLogin(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("server did not finish")
+	}
+}
+
+func TestFTPESRefusesDowngradeBeforeLogin(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	commands := make(chan []string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		fmt.Fprint(conn, "220 ready\r\n")
+		reader := bufio.NewReader(conn)
+		first, _ := reader.ReadString('\n')
+		fmt.Fprint(conn, "534 TLS unavailable\r\n")
+		_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		second, _ := reader.ReadString('\n')
+		commands <- []string{first, second}
+	}()
+	dir := t.TempDir()
+	cfg := Config{URL: fmt.Sprintf("ftpes://localhost:%d/file.bin", listener.Addr().(*net.TCPAddr).Port), Output: filepath.Join(dir, "file.bin"), ResumePath: filepath.Join(dir, ".partial"), Username: "alice", Password: "secret"}
+	if err := Download(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "AUTH TLS upgrade") {
+		t.Fatalf("downgrade: %v", err)
+	}
+	select {
+	case lines := <-commands:
+		if lines[0] != "AUTH TLS\r\n" || lines[1] != "" {
+			t.Fatalf("commands before TLS: %q", lines)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("server did not finish")
+	}
+}
+
+func TestFTPESRejectsClearDataFallback(t *testing.T) {
+	cert, roots := ftpsTestCertificate(t)
+	serverTLS := &tls.Config{Certificates: []tls.Certificate{cert}}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	commands := make(chan []string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		fmt.Fprint(conn, "220 ready\r\n")
+		reader := bufio.NewReader(conn)
+		first, _ := reader.ReadString('\n')
+		if first != "AUTH TLS\r\n" {
+			commands <- []string{first}
+			return
+		}
+		fmt.Fprint(conn, "234 upgrading\r\n")
+		secure := tls.Server(conn, serverTLS)
+		if secure.Handshake() != nil {
+			commands <- []string{first}
+			return
+		}
+		reader = bufio.NewReader(secure)
+		seen := []string{strings.TrimSpace(first)}
+		for _, reply := range []string{"331 password\r\n", "230 logged in\r\n", "200 ok\r\n", "534 private data unavailable\r\n"} {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				break
+			}
+			seen = append(seen, strings.TrimSpace(line))
+			fmt.Fprint(secure, reply)
+		}
+		_ = secure.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		line, _ := reader.ReadString('\n')
+		if line != "" {
+			seen = append(seen, strings.TrimSpace(line))
+		}
+		commands <- seen
+	}()
+	dir := t.TempDir()
+	cfg := Config{URL: fmt.Sprintf("ftpes://localhost:%d/file.bin", listener.Addr().(*net.TCPAddr).Port), Output: filepath.Join(dir, "file.bin"), ResumePath: filepath.Join(dir, ".partial"), Username: "alice", Password: "secret", TLSConfig: &tls.Config{RootCAs: roots}}
+	if err := Download(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "private data setup") {
+		t.Fatalf("clear data fallback: %v", err)
+	}
+	select {
+	case seen := <-commands:
+		want := []string{"AUTH TLS", "USER alice", "PASS secret", "PBSZ 0", "PROT P"}
+		if fmt.Sprint(seen) != fmt.Sprint(want) {
+			t.Fatalf("unexpected commands: %q", seen)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("server did not finish")
+	}
+	if _, err := os.Stat(cfg.Output); !os.IsNotExist(err) {
+		t.Fatalf("published without protected data: %v", err)
 	}
 }

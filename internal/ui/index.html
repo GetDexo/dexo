@@ -29,7 +29,7 @@
         <div><h2 id="add-title">New download</h2><p>Add an HTTP file, anonymous FTP file, SSH-agent SFTP file, Metalink manifest, torrent, or site URL handled by an installed yt-dlp.</p></div>
         <form id="add-form">
           <label for="type">Download type</label>
-          <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="ftps">FTPS file</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="torrent">Torrent</option><option value="site">Site media</option></select>
+          <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="ftps">FTPS (implicit TLS)</option><option value="ftpes">FTPS (AUTH TLS)</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="torrent">Torrent</option><option value="site">Site media</option></select>
           <label for="category">Category (optional)</label>
           <input id="category" name="category" type="text" maxlength="48" placeholder="For example, Work" autocomplete="off" aria-describedby="category-help"><small id="category-help">Up to 48 letters, numbers, spaces, periods, hyphens, or underscores.</small>
           <label for="not-before">Start after (optional)</label>

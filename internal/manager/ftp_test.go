@@ -153,6 +153,7 @@ func TestFTPSAPIRejectsTypeSchemeMismatchAndPlainFTPReference(t *testing.T) {
 	_, ref := testCredential(t)
 	for _, tc := range []struct{ typ, raw string }{
 		{"ftp", "ftp://localhost/file.bin"}, {"ftps", "ftp://localhost/file.bin"}, {"ftp", "ftps://localhost/file.bin"},
+		{"ftpes", "ftp://localhost/file.bin"}, {"ftp", "ftpes://localhost/file.bin"}, {"ftps", "ftpes://localhost/file.bin"},
 	} {
 		body, _ := json.Marshal(map[string]any{"type": tc.typ, "url": tc.raw, "output": filepath.Join(t.TempDir(), "file.bin"), "parts": 1, "secret_ref": string(ref)})
 		req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewReader(body))
@@ -167,16 +168,26 @@ func TestFTPSAPIRejectsTypeSchemeMismatchAndPlainFTPReference(t *testing.T) {
 
 func TestFTPSWorkerResolvesCredentialOnlyAtRunTime(t *testing.T) {
 	dir := t.TempDir()
-	m, err := Open(filepath.Join(dir, "state"))
+	state := filepath.Join(dir, "state")
+	m, err := Open(state)
 	if err != nil {
 		t.Fatal(err)
 	}
 	store, ref := testCredential(t)
 	m.secrets = store
-	job, err := m.addFTPWithAuthAt("ftps://localhost/file.bin", filepath.Join(dir, "file.bin"), "", nil, string(ref))
+	job, err := m.addFTPWithAuthAt("ftpes://localhost/file.bin", filepath.Join(dir, "file.bin"), "", nil, string(ref))
 	if err != nil {
 		t.Fatal(err)
 	}
+	stored, err := os.ReadFile(filepath.Join(state, "jobs.json"))
+	if err != nil || !strings.Contains(string(stored), string(ref)) || strings.Contains(string(stored), "private-password") {
+		t.Fatalf("explicit FTPS job persisted secret rather than reference: %v", err)
+	}
+	m, err = Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.secrets = store
 	configs := make(chan ftp.Config, 1)
 	m.ftpRun = func(_ context.Context, cfg ftp.Config) error { configs <- cfg; return nil }
 	ctx, cancel := context.WithCancel(context.Background())
@@ -192,4 +203,31 @@ func TestFTPSWorkerResolvesCredentialOnlyAtRunTime(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestFTPESAPIQueuesVaultReferenceWithoutExposure(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(filepath.Join(dir, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ref := testCredential(t)
+	body, _ := json.Marshal(map[string]any{"type": "ftpes", "url": "ftpes://example.com/file.bin", "output": filepath.Join(dir, "file.bin"), "parts": 1, "secret_ref": string(ref)})
+	req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer secret")
+	res := httptest.NewRecorder()
+	Handler(m, "secret").ServeHTTP(res, req)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("enqueue: %d %s", res.Code, res.Body)
+	}
+	if strings.Contains(res.Body.String(), string(ref)) {
+		t.Fatal("API exposed vault reference")
+	}
+	var job Job
+	if err := json.Unmarshal(res.Body.Bytes(), &job); err != nil {
+		t.Fatal(err)
+	}
+	if job.Type != "ftpes" {
+		t.Fatalf("type: %s", job.Type)
+	}
 }

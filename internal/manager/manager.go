@@ -124,7 +124,7 @@ func Open(dir string) (*Manager, error) {
 			dirty = true
 		}
 		if j.SecretRef != "" {
-			if j.Type != "file" && j.Type != "ftps" {
+			if j.Type != "file" && j.Type != "ftps" && j.Type != "ftpes" {
 				return nil, errors.New("read jobs: credentials only supported for file and FTPS jobs")
 			}
 			if _, err := secretref.Parse(j.SecretRef); err != nil {
@@ -485,7 +485,7 @@ func (m *Manager) removeJobPartials(j Job) {
 		for i := range j.Mirrors {
 			removeFileMirrorPartial(j, i+1)
 		}
-	} else if j.Type == "ftp" || j.Type == "ftps" {
+	} else if j.Type == "ftp" || j.Type == "ftps" || j.Type == "ftpes" {
 		ftp.Cleanup(partialPath(j))
 	} else if j.Type == "sftp" {
 		sftptransfer.Cleanup(partialPath(j))
@@ -534,7 +534,7 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 		}
 		defer closeClient()
 		err = m.runFile(jobCtx, job, client)
-	case "ftp", "ftps":
+	case "ftp", "ftps", "ftpes":
 		cfg := ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {

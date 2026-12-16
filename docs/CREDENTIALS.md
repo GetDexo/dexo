@@ -22,7 +22,8 @@ in the current user's native vault, and sends only its opaque `dexo-secret:v1:`
 reference to the local service. The reference is saved in `jobs.json`; API
 responses, `dxo ps`, and `dxo inspect` omit it. Plain HTTP authentication is
 rejected because it would send Basic credentials without transport encryption.
-For FTPS, use `dxo add -type ftps -o FILE -auth-ftps ftps://host/file`.
+For implicit FTPS, use `dxo add -type ftps -o FILE -auth-ftps ftps://host/file`.
+For explicit AUTH TLS, use `dxo add -type ftpes -o FILE -auth-ftps ftpes://host/file`.
 The same native-vault reference model applies. Dexo verifies control and
 data TLS before transfer and never sends credentials over `ftp://`.
 

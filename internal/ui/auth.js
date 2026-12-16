@@ -7,11 +7,11 @@ const DexoAuth = (() => {
     }
   }
 
-  function validateFTPSURL(raw) {
+  function validateFTPSURL(raw, expectedScheme) {
     let url;
     try { url = new URL(raw); } catch { throw new Error("Authenticated FTPS files require an ftps:// URL."); }
-    if (url.protocol !== "ftps:" || !url.hostname || url.username || url.password || url.hash || url.search) {
-      throw new Error("Authenticated FTPS files require an ftps:// URL without embedded credentials, query, or fragment.");
+    if (!["ftps:", "ftpes:"].includes(url.protocol) || (expectedScheme && url.protocol !== `${expectedScheme}:`) || !url.hostname || url.username || url.password || url.hash || url.search) {
+      throw new Error("Authenticated FTPS files require an ftps:// or ftpes:// URL without embedded credentials, query, or fragment.");
     }
   }
 

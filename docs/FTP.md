@@ -17,20 +17,30 @@ vault. The URL must contain no username or password.
 dxo add -type ftps -o ./archive.zip -auth-ftps ftps://example.com/pub/archive.zip
 ```
 
-The local UI offers an FTPS file type and the same vault-backed credential
-capture. The API accepts `POST /v1/jobs` with
+For a server that supports **explicit AUTH TLS**, use `ftpes://`. Its default
+control port is 21. This is distinct from anonymous plaintext `ftp://`, so
+credentials cannot accidentally be sent before encryption:
+
+```sh
+dxo add -type ftpes -o ./archive.zip -auth-ftps ftpes://example.com/pub/archive.zip
+```
+
+The local UI offers separate implicit and AUTH TLS FTPS choices with the same
+vault-backed credential capture. The API accepts `POST /v1/jobs` with
 `{"type":"ftps","url":"ftps://example.com/pub/archive.zip","output":"/path/archive.zip","parts":1,"secret_ref":"dexo-secret:v1:..."}`.
-The reference is opaque and optional for anonymous FTPS. The API never returns
+For explicit TLS, use `type:"ftpes"` and an `ftpes://` URL. The reference is
+opaque and optional for anonymous FTPS. The API never returns
 it. The vault item is resolved only when the job runs or resumes; a missing or
 locked vault fails the job before connecting. `ftp://` jobs reject references.
-Both schemes reject embedded URL credentials, queries, and fragments.
+All three schemes reject embedded URL credentials, queries, and fragments.
 
 FTPS verifies the server certificate against system trust roots and its URL
-hostname. Dexo completes the control TLS handshake before sending `USER`
-or `PASS`, then requires `PBSZ 0` and `PROT P` and a verified TLS handshake
-on the passive data connection. It never falls back to cleartext if TLS or
-private data negotiation fails. The adapter supports implicit TLS only;
-explicit `AUTH TLS` on `ftp://`, client certificates, active mode, and
+hostname. For `ftpes://`, Dexo reads the plaintext greeting and sends only
+`AUTH TLS` before upgrading the control connection. It refuses any reply
+other than `234`. Both secure schemes complete the verified TLS handshake
+before sending `USER` or `PASS`, then require `PBSZ 0`, `PROT P`, and a
+verified TLS handshake on the passive data connection. They never fall back
+to cleartext or accept `PROT C`. Client certificates, active mode, and
 proxying are not implemented.
 
 The adapter tries EPSV first and falls back to PASV on IPv4. It connects the

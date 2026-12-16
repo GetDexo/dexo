@@ -1,5 +1,5 @@
-// Package ftp downloads passive FTP files. ftps:// uses implicit TLS on both
-// control and data connections; credentials are never accepted in URLs.
+// Package ftp downloads passive FTP files. ftps:// uses implicit TLS and
+// ftpes:// upgrades with AUTH TLS before login. Both protect control and data.
 package ftp
 
 import (
@@ -39,11 +39,11 @@ type metadata struct {
 	Hash string `json:"sha256,omitempty"`
 }
 
-// ValidateURL accepts credential-free FTP or implicit-TLS FTPS file URLs.
+// ValidateURL accepts credential-free FTP, implicit FTPS, or explicit FTPS URLs.
 func ValidateURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "ftp" && u.Scheme != "ftps") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-		return nil, errors.New("FTP URL must be an absolute ftp:// or ftps:// file URL without credentials, query, or fragment")
+	if err != nil || (u.Scheme != "ftp" && u.Scheme != "ftps" && u.Scheme != "ftpes") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return nil, errors.New("FTP URL must be an absolute ftp://, ftps://, or ftpes:// file URL without credentials, query, or fragment")
 	}
 	if u.Port() != "" {
 		port, err := strconv.Atoi(u.Port())
@@ -65,8 +65,8 @@ func Download(ctx context.Context, cfg Config) error {
 	if cfg.Output == "" || cfg.ResumePath == "" {
 		return errors.New("output and resume path are required")
 	}
-	if cfg.Username != "" && (u.Scheme != "ftps" || cfg.Password == "" || !validLogin(cfg.Username) || !validLogin(cfg.Password)) {
-		return errors.New("FTP credentials require ftps:// and valid username and password")
+	if cfg.Username != "" && (u.Scheme == "ftp" || cfg.Password == "" || !validLogin(cfg.Username) || !validLogin(cfg.Password)) {
+		return errors.New("FTP credentials require ftps:// or ftpes:// and valid username and password")
 	}
 	if cfg.Password != "" && cfg.Username == "" {
 		return errors.New("FTP username is required for a password")
@@ -93,7 +93,7 @@ func Download(ctx context.Context, cfg Config) error {
 	stopControl := closeOnCancel(ctx, control)
 	defer close(stopControl)
 	var tlsConfig *tls.Config
-	if u.Scheme == "ftps" {
+	if u.Scheme == "ftps" || u.Scheme == "ftpes" {
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: u.Hostname()}
 		if cfg.TLSConfig != nil {
 			tlsConfig = cfg.TLSConfig.Clone()
@@ -102,15 +102,32 @@ func Download(ctx context.Context, cfg Config) error {
 				tlsConfig.MinVersion = tls.VersionTLS12
 			}
 		}
+	}
+	c := &session{conn: control, reader: bufio.NewReader(control)}
+	if u.Scheme == "ftps" {
 		secure := tls.Client(control, tlsConfig)
 		if err := secure.HandshakeContext(ctx); err != nil {
 			return fmt.Errorf("FTPS control TLS handshake: %w", err)
 		}
 		control = secure
+		c = &session{conn: control, reader: bufio.NewReader(control)}
 	}
-	c := &session{conn: control, reader: bufio.NewReader(control)}
 	if code, _, err := c.response(); err != nil || code != 220 {
 		return protocolError("greeting", code, err)
+	}
+	if u.Scheme == "ftpes" {
+		if code, _, err := c.command("AUTH TLS"); err != nil || code != 234 {
+			return protocolError("AUTH TLS upgrade", code, err)
+		}
+		if c.reader.Buffered() != 0 {
+			return errors.New("unexpected plaintext after AUTH TLS")
+		}
+		secure := tls.Client(control, tlsConfig)
+		if err := secure.HandshakeContext(ctx); err != nil {
+			return fmt.Errorf("FTPS control TLS handshake: %w", err)
+		}
+		control = secure
+		c = &session{conn: control, reader: bufio.NewReader(control)}
 	}
 	username, password := "anonymous", "anonymous@"
 	if cfg.Username != "" {
@@ -125,7 +142,7 @@ func Download(ctx context.Context, cfg Config) error {
 	} else if code != 230 {
 		return errors.New("FTP login failed")
 	}
-	if u.Scheme == "ftps" {
+	if tlsConfig != nil {
 		if code, _, err := c.command("PBSZ 0"); err != nil || code != 200 {
 			return protocolError("private data setup", code, err)
 		}

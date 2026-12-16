@@ -59,7 +59,7 @@ func (m *Manager) cleanupHistoryMetadata(j Job) {
 		for i, mirror := range j.Mirrors {
 			removeOwnedResume(fileMirrorPartialPath(j, i+1), []string{mirror})
 		}
-	case "ftp", "ftps", "sftp":
+	case "ftp", "ftps", "ftpes", "sftp":
 		removeOwnedResume(partialPath(j), []string{j.URL})
 	case "metalink":
 		for i, file := range j.Metalink {
