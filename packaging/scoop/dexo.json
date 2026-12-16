@@ -1,22 +1,32 @@
 {
-    "version": "0.2.12",
+    "version": "0.2.13",
     "description": "Open-source download manager with a CLI, local UI, and browser integration",
     "homepage": "https://getdexo.net/",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.12/dexo-v0.2.12-windows-amd64.zip",
-            "hash": "3f1b3fc1631a6400cb876c42772f2d31135a506065cbda4a3b7f60d3b7896470",
-            "extract_dir": "dexo-v0.2.12-windows-amd64"
+            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.13/dexo-v0.2.13-windows-amd64.zip",
+            "hash": "9cfc7c164ac6ea6a3b42f31c6989b6f2b8f0f8429bc9752a5c00a15a529f0bcb",
+            "extract_dir": "dexo-v0.2.13-windows-amd64"
         },
         "arm64": {
-            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.12/dexo-v0.2.12-windows-arm64.zip",
-            "hash": "3167038b9360a5565bfc1e3393230b0d21b3a09188f709d3261b3bf1566144ab",
-            "extract_dir": "dexo-v0.2.12-windows-arm64"
+            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.13/dexo-v0.2.13-windows-arm64.zip",
+            "hash": "8221de6eb6caa7c27e1f4c44bfcac5c622f6679fd230c35b9c2a97a0021b7259",
+            "extract_dir": "dexo-v0.2.13-windows-arm64"
         }
     },
-    "bin": ["dxo.exe", "dexo-host-install.exe"],
-    "shortcuts": [["dexo-desktop.exe", "Dexo", "", "assets\\Dexo.ico"]],
+    "bin": [
+        "dxo.exe",
+        "dexo-host-install.exe"
+    ],
+    "shortcuts": [
+        [
+            "dexo-desktop.exe",
+            "Dexo",
+            "",
+            "assets\\Dexo.ico"
+        ]
+    ],
     "notes": [
         "Run 'dxo doctor' to check the installation, then 'dxo ui' or open Dexo from the Start menu.",
         "After loading a browser extension, register its native host with dexo-host-install and the extension ID. See https://github.com/GetDexo/dexo/blob/main/packaging/scoop/README.md",

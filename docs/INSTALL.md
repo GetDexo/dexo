@@ -4,7 +4,7 @@ Run `dxo doctor` after installation to check the current CLI/service binary, adj
 
 Run `dexo-install status` to inspect the helper-managed installation at the default location, or `dexo-install status -to /absolute/path` for a custom location. Add `-json` for structured output. This command reads the installation receipt and file hashes, desktop launcher, autostart entry, and Chrome, Edge, and Firefox native-host registrations. It does not change files, registry values, or running processes. `not_installed` means the target directory is absent; `foreign` means an existing entry cannot be attributed to this installation; `modified` means a receipt-owned item differs; `missing` means a receipt-owned launcher or autostart entry is gone; and `incomplete` means a Windows browser manifest and registry pointer disagree. `absent` means an optional entry was not found, while `error` reports a read or environment failure. A status report can contain several of these states at once. The command reports local installation state, not whether the service is currently running or whether a browser extension is installed.
 
-Dexo currently ships as portable archives with a per-user installation helper. There is no signed system installer or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
+Dexo ships portable archives with a per-user installation helper and an unsigned Windows setup executable. There is no signed system installer or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Verify the Windows setup against `INSTALLER_SHA256SUMS`. Release drafts are for maintainer review and are not public downloads.
 
 Run `dxo update check` to compare your installed `dxo` version with the
 latest public GitHub release. Use `dxo update check -json` for machine-readable
@@ -73,7 +73,7 @@ On Linux, run `sha256sum -c SHA256SUMS`. On macOS, run `shasum -a 256 -c SHA256S
 
 ## macOS and Linux
 
-Homebrew users can install the pinned public v0.2.12 release through the
+Homebrew users can install the pinned public v0.2.13 release through the
 [repository tap and setup guide](../packaging/homebrew/README.md). Homebrew
 manages this installation independently of the helper below. The following
 portable helper instructions apply outside Homebrew.
@@ -105,7 +105,9 @@ For Firefox, run `./dexo-host-install -host "$PWD/dexo-native-host" -firefox` af
 
 ## Windows
 
-Windows users with Scoop can install the pinned v0.2.12 release through the [Scoop manifest and setup guide](../packaging/scoop/README.md). Scoop installs CLI shims and a Start Menu shortcut and verifies the archive hash. The following portable helper instructions apply outside Scoop.
+Windows users with Scoop can install the pinned v0.2.13 release through the [Scoop manifest and setup guide](../packaging/scoop/README.md). Scoop installs CLI shims and a Start Menu shortcut and verifies the archive hash. The following portable helper instructions apply outside Scoop.
+
+For a guided per-user installation on x64 Windows, download `dexo-v0.2.13-windows-amd64-setup-unsigned.exe` and `INSTALLER_SHA256SUMS` from the [v0.2.13 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.13). Verify the executable's SHA-256, then run it normally. It installs to `%LOCALAPPDATA%\Dexo\app`, adds a Start Menu shortcut and an Add/Remove Programs entry, and registers the Firefox native host. Stop a running Dexo service before upgrading or uninstalling. The executable is **unsigned**, and Windows may show an unrecognized-app warning. The exact public setup passed a [hosted Windows install and uninstall check](https://github.com/GetDexo/dexo/actions/runs/49900801877). For Windows ARM64, use the portable ZIP or Scoop manifest.
 
 Extract `dexo-VERSION-windows-ARCH.zip` to a temporary directory. Open PowerShell in the extracted archive folder and run `.\dexo-install.exe install`. The default destination is `%LOCALAPPDATA%\Dexo\app`; use `-to C:\path\to\folder` for another location. Run `.\dxo.exe version` and `.\dxo.exe ui` from the installed folder, or `.\dexo-desktop.exe` for a separate app-style window when Edge, Chrome, or Chromium is installed. Add that folder to your user `PATH` if you want to run `dxo` from any terminal. Keep the binaries together.
 
