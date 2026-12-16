@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Check the exact unsigned browser archives and listing art before store upload."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
+from html.parser import HTMLParser
 import json
 from pathlib import Path, PurePosixPath
+import re
 import struct
 import sys
 import zipfile
@@ -22,6 +26,53 @@ SCREENSHOTS = {
     "dexo-300-dark.png": (300, 300),
 }
 REQUIRED_PERMISSIONS = {"activeTab", "contextMenus", "nativeMessaging", "storage"}
+
+
+class PopupResources(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.resources: list[str] = []
+        self.inline_script = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "script":
+            source = attributes.get("src")
+            if source is None:
+                self.inline_script = True
+            else:
+                self.resources.append(source)
+        elif tag == "link" and attributes.get("rel") == "stylesheet":
+            self.resources.append(attributes.get("href") or "")
+        elif tag == "img":
+            self.resources.append(attributes.get("src") or "")
+
+
+def verify_local_resource(path: Path, name: str, names: set[str]) -> None:
+    parts = name.split("/")
+    if not name or name.startswith("/") or "\\" in name or any(part in ("", ".", "..") for part in parts) or ":" in parts[0] or "?" in name or "#" in name:
+        raise ValueError(f"{path}: popup uses a nonlocal or unsafe resource {name!r}")
+    if name not in names:
+        raise ValueError(f"{path}: popup resource missing from archive: {name!r}")
+
+
+def verify_popup(path: Path, archive: zipfile.ZipFile, names: set[str]) -> None:
+    parser = PopupResources()
+    parser.feed(archive.read("popup.html").decode("utf-8"))
+    parser.close()
+    if parser.inline_script:
+        raise ValueError(f"{path}: popup includes inline script; review store code policy")
+    for name in parser.resources:
+        verify_local_resource(path, name, names)
+        if name.endswith(".css"):
+            css = archive.read(name).decode("utf-8")
+            if re.search(r"@import\b", css, flags=re.IGNORECASE):
+                raise ValueError(f"{path}: popup CSS imports another stylesheet; review store code policy")
+            for match in re.finditer(r"url\(\s*['\"]?([^'\"\)]*)['\"]?\s*\)", css, flags=re.IGNORECASE):
+                verify_local_resource(path, match.group(1), names)
+    required = {"popup.css", "theme.js", "popup.js", "icons/dexo-32.png"}
+    if not required.issubset(parser.resources):
+        raise ValueError(f"{path}: popup omitted required UI resources: {sorted(required - set(parser.resources))}")
 
 
 def png_size(path: Path) -> tuple[int, int]:
@@ -113,6 +164,7 @@ def verify_archive(path: Path, version: str, target: str) -> bytes:
             raise ValueError(f"{path}: missing manifest-referenced file(s): {sorted(repr(x) for x in referenced - set(names))}")
         if manifest.get("icons", {}).get("128") is None:
             raise ValueError(f"{path}: missing 128px store icon")
+        verify_popup(path, archive, set(names))
         if target == "firefox" and not path.name.endswith(".xpi"):
             raise ValueError(f"{path}: Firefox upload must be an XPI")
     return blob

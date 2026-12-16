@@ -73,6 +73,44 @@ class StoreUploadPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "store description must be 1 to 132 characters"):
             verify(self.archives, "v0.2.12", self.assets)
 
+    def test_rejects_missing_popup_script_even_with_updated_checksum(self):
+        path = self.archives / "dexo-firefox.xpi"
+        with zipfile.ZipFile(path) as archive:
+            files = {name: archive.read(name) for name in archive.namelist() if name != "popup.js"}
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        write_checksums(self.archives)
+        with self.assertRaisesRegex(ValueError, "popup resource missing from archive: 'popup.js'"):
+            verify(self.archives, "v0.2.12", self.assets)
+
+    def test_rejects_remote_popup_script_even_with_updated_checksum(self):
+        path = self.archives / "dexo-firefox.xpi"
+        with zipfile.ZipFile(path) as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        files["popup.html"] = files["popup.html"].replace(
+            b'<script src="popup.js"></script>',
+            b'<script src="https://example.com/popup.js"></script>',
+        )
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        write_checksums(self.archives)
+        with self.assertRaisesRegex(ValueError, "popup uses a nonlocal or unsafe resource"):
+            verify(self.archives, "v0.2.12", self.assets)
+
+    def test_rejects_missing_popup_font_even_with_updated_checksum(self):
+        path = self.archives / "dexo-firefox.xpi"
+        missing = "fonts/manrope-latin.woff2"
+        with zipfile.ZipFile(path) as archive:
+            files = {name: archive.read(name) for name in archive.namelist() if name != missing}
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        write_checksums(self.archives)
+        with self.assertRaisesRegex(ValueError, "popup resource missing from archive"):
+            verify(self.archives, "v0.2.12", self.assets)
+
     def test_rejects_corrupt_listing_screenshot(self):
         screenshot = self.assets / "chrome-extension-popup-1280x800.png"
         screenshot.write_bytes(screenshot.read_bytes()[:-8])
