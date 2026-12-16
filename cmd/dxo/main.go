@@ -25,6 +25,7 @@ import (
 	"github.com/GetDexo/dexo/internal/proxyhttp"
 	"github.com/GetDexo/dexo/internal/secretref"
 	"github.com/GetDexo/dexo/internal/site"
+	"github.com/GetDexo/dexo/internal/torrentadapter"
 	"github.com/GetDexo/dexo/internal/transfer"
 	"github.com/GetDexo/dexo/internal/ui"
 	"github.com/GetDexo/dexo/internal/uibootstrap"
@@ -126,6 +127,11 @@ func run(ctx context.Context, args []string) error {
 		limitBPS := f.Int64("limit-bps", 0, "maximum aggregate bytes per second (0 = unlimited)")
 		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL for file and Metalink jobs")
 		var mirrors []string
+		var selectedFiles []string
+		f.Func("file", "select a path from local .torrent metadata (repeatable)", func(value string) error {
+			selectedFiles = append(selectedFiles, value)
+			return nil
+		})
 		f.Func("mirror", "additional HTTP or HTTPS mirror URL for a file (repeatable)", func(value string) error {
 			mirrors = append(mirrors, value)
 			return nil
@@ -143,6 +149,9 @@ func run(ctx context.Context, args []string) error {
 		}
 		if *limitBPS < 0 {
 			return errors.New("limit-bps must be non-negative")
+		}
+		if len(selectedFiles) > 0 && *jobType != "torrent" {
+			return errors.New("-file is available for torrent jobs only")
 		}
 		partsExplicit := false
 		f.Visit(func(item *flag.Flag) {
@@ -216,6 +225,25 @@ func run(ctx context.Context, args []string) error {
 				return err
 			}
 			payload["dir"] = absolute
+			if len(selectedFiles) > 0 {
+				source, err := filepath.Abs(f.Arg(0))
+				if err != nil {
+					return err
+				}
+				preview, err := torrentadapter.PreviewLocal(source)
+				if err != nil {
+					return err
+				}
+				payload["url"] = source
+				payload["selected_files"] = selectedFiles
+				payload["info_hash"] = preview.InfoHash
+			} else if !torrentadapter.IsMagnet(f.Arg(0)) {
+				source, err := filepath.Abs(f.Arg(0))
+				if err != nil {
+					return err
+				}
+				payload["url"] = source
+			}
 		case "ftp", "sftp":
 			if len(mirrors) > 0 {
 				return errors.New("-mirror is available for HTTP file jobs only")
@@ -386,6 +414,18 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Print(result.Text)
+	case "torrent":
+		if len(args) != 3 || args[1] != "files" {
+			return usage()
+		}
+		preview, err := torrentadapter.PreviewLocal(args[2])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Info hash: %s\n", preview.InfoHash)
+		for _, file := range preview.Files {
+			fmt.Printf("%d\t%s\n", file.Length, file.Path)
+		}
 	case "settings":
 		f := flag.NewFlagSet("settings", flag.ContinueOnError)
 		maxConcurrent := f.Int("max-concurrent", 0, "maximum simultaneous jobs (1 to 16)")
@@ -651,4 +691,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"

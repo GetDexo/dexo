@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-//go:embed index.html app.js batch.js mirrors.js auth.js bootstrap.js style.css
+//go:embed index.html app.js batch.js mirrors.js auth.js torrent.js bootstrap.js style.css
 var assets embed.FS
 
 // Handler serves only the UI shell and static assets. Mount it at /ui/ beside
@@ -32,6 +32,8 @@ func Handler() http.Handler {
 			name, contentType = "mirrors.js", "text/javascript; charset=utf-8"
 		case "/ui/auth.js":
 			name, contentType = "auth.js", "text/javascript; charset=utf-8"
+		case "/ui/torrent.js":
+			name, contentType = "torrent.js", "text/javascript; charset=utf-8"
 		case "/ui/bootstrap.js":
 			name, contentType = "bootstrap.js", "text/javascript; charset=utf-8"
 		case "/ui/style.css":

@@ -1,10 +1,13 @@
 package manager
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha1"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,9 +15,145 @@ import (
 	"time"
 
 	"github.com/GetDexo/dexo/internal/torrentadapter"
+	"github.com/zeebo/bencode"
 )
 
 const testMagnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+
+func selectionTorrentFile(t *testing.T) string {
+	t.Helper()
+	payload := bytes.Repeat([]byte("a"), 40<<10)
+	const pieceSize = 16 << 10
+	var hashes []byte
+	for off := 0; off < len(payload); off += pieceSize {
+		end := off + pieceSize
+		if end > len(payload) {
+			end = len(payload)
+		}
+		h := sha1.Sum(payload[off:end])
+		hashes = append(hashes, h[:]...)
+	}
+	info, err := bencode.EncodeBytes(map[string]any{"name": "bundle", "piece length": pieceSize, "pieces": hashes,
+		"files": []struct {
+			Length int64    `bencode:"length"`
+			Path   []string `bencode:"path"`
+		}{
+			{8 << 10, []string{"first.bin"}}, {16 << 10, []string{"middle.bin"}}, {16 << 10, []string{"last.bin"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := bencode.EncodeBytes(struct {
+		Info bencode.RawMessage `bencode:"info"`
+	}{Info: info})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "bundle.torrent")
+	if err := os.WriteFile(path, meta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestTorrentSelectedQueuePersistsAcrossManagerRestart(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	source := selectionTorrentFile(t)
+	preview, err := torrentadapter.PreviewLocal(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"bundle/middle.bin"}
+	j, err := m.AddTorrentSelected(source, output, want, preview.InfoHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.TotalBytes != 16<<10 || len(j.SelectedFiles) != 1 || j.SelectedFiles[0] != want[0] {
+		t.Fatalf("queued job: %+v", j)
+	}
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened.torrentRun = func(ctx context.Context, cfg torrentadapter.Config) ([]string, error) {
+		if len(cfg.SelectedFiles) != 1 || cfg.SelectedFiles[0] != want[0] {
+			t.Errorf("resume lost selection: %+v", cfg)
+		}
+		if _, err := os.Stat(torrentadapter.SnapshotPath(state, cfg.ID)); err != nil {
+			t.Errorf("snapshot missing: %v", err)
+		}
+		cfg.OnProgress(16<<10, 16<<10)
+		return []string{filepath.Join(output, cfg.ID, "bundle", "middle.bin")}, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go reopened.Run(ctx)
+	waitForState(t, reopened, j.ID, Completed)
+	got, err := reopened.Get(j.ID)
+	if err != nil || got.BytesDone != 16<<10 || got.TotalBytes != 16<<10 || len(got.SelectedFiles) != 1 {
+		t.Fatalf("completed selection: %+v, %v", got, err)
+	}
+	got.SelectedFiles[0] = "changed"
+	again, _ := reopened.Get(j.ID)
+	if again.SelectedFiles[0] != want[0] {
+		t.Fatal("job selection slice leaked through Get")
+	}
+}
+
+func TestTorrentSelectedAPIValidationAndPreview(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	source := selectionTorrentFile(t)
+	m, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(m, "secret")
+	previewRequest := httptest.NewRequest("GET", "/v1/torrent/files?source="+url.QueryEscape(source), nil)
+	previewRequest.Header.Set("Authorization", "Bearer secret")
+	previewResponse := httptest.NewRecorder()
+	h.ServeHTTP(previewResponse, previewRequest)
+	if previewResponse.Code != http.StatusOK {
+		t.Fatalf("preview: %d %s", previewResponse.Code, previewResponse.Body.String())
+	}
+	var preview torrentadapter.Preview
+	if err := json.Unmarshal(previewResponse.Body.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.Files) != 3 {
+		t.Fatalf("preview: %+v", preview)
+	}
+	for _, tc := range []struct {
+		name, source, hash string
+		files              []string
+		status             int
+	}{
+		{"valid", source, preview.InfoHash, []string{"bundle/middle.bin"}, http.StatusCreated},
+		{"stale hash", source, strings.Repeat("0", 40), []string{"bundle/middle.bin"}, http.StatusBadRequest},
+		{"missing hash", source, "", []string{"bundle/middle.bin"}, http.StatusBadRequest},
+		{"missing file", source, preview.InfoHash, []string{"bundle/absent.bin"}, http.StatusBadRequest},
+		{"empty selection", source, preview.InfoHash, []string{}, http.StatusBadRequest},
+		{"magnet", testMagnet, preview.InfoHash, []string{"bundle/middle.bin"}, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, _ := json.Marshal(map[string]any{"type": "torrent", "url": tc.source, "dir": output, "selected_files": tc.files, "info_hash": tc.hash})
+			req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewReader(body))
+			req.Header.Set("Authorization", "Bearer secret")
+			res := httptest.NewRecorder()
+			h.ServeHTTP(res, req)
+			if res.Code != tc.status {
+				t.Fatalf("status %d, body %s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
 
 func TestTorrentQueuePauseResumeAndProgress(t *testing.T) {
 	state, output := t.TempDir(), t.TempDir()

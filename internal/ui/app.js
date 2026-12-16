@@ -12,6 +12,16 @@ const settingsForm = document.getElementById("settings-form");
 const settingsMessage = document.getElementById("settings-message");
 let refreshSerial = 0;
 let renderedJobs = "";
+const torrentMessage = document.getElementById("torrent-files-message");
+const torrentList = document.getElementById("torrent-file-list");
+let torrentPreview = null;
+
+function clearTorrentPreview() {
+  torrentPreview = null;
+  torrentList.replaceChildren();
+  document.getElementById("torrent-selection").classList.add("hidden");
+  setMessage(torrentMessage, "All files download by default. Inspect a local .torrent file to choose a subset.");
+}
 
 function setMessage(node, text, error = false) {
   node.textContent = text;
@@ -224,6 +234,9 @@ function updateType() {
   document.getElementById("parts-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("playlist-field").classList.toggle("hidden", !site);
   document.getElementById("format-field").classList.toggle("hidden", !site);
+  document.getElementById("torrent-files-field").classList.toggle("hidden", !torrent);
+  document.getElementById("inspect-torrent").disabled = !torrent || !token;
+  if (!torrent) clearTorrentPreview();
   form.elements.format.disabled = !site || !token;
   document.getElementById("list-formats").disabled = !site || !token;
   document.getElementById("sha256-field").classList.toggle("hidden", site || metalink || torrent || remote);
@@ -257,7 +270,13 @@ form.addEventListener("submit", async (event) => {
     if (notBefore) body.not_before = notBefore;
     if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); }
     else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
-    else if (torrent) { body.dir = form.elements.output.value.trim(); }
+    else if (torrent) {
+      body.dir = form.elements.output.value.trim();
+      if (torrentPreview) {
+        const checked = [...torrentList.querySelectorAll("input[type=checkbox]:checked")].map((input) => input.value);
+        Object.assign(body, DexoTorrent.selection(torrentPreview, body.url, checked));
+      }
+    }
     else if (remote) { body.output = form.elements.output.value.trim(); body.parts = 1; }
     else {
       body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim();
@@ -275,6 +294,7 @@ form.addEventListener("submit", async (event) => {
     form.elements.mirrors.value = "";
     form.elements.authBasic.checked = false;
     updateAuthFields();
+    if (torrent) clearTorrentPreview();
     if (site) {
       form.elements.format.value = "";
       document.getElementById("format-list").classList.add("hidden");
@@ -303,6 +323,34 @@ document.getElementById("list-formats").addEventListener("click", async () => {
 form.elements.url.addEventListener("input", () => {
   document.getElementById("format-list").classList.add("hidden");
   setMessage(document.getElementById("format-message"), "");
+  if (torrentPreview) clearTorrentPreview();
+});
+document.getElementById("inspect-torrent").addEventListener("click", async () => {
+  const button = document.getElementById("inspect-torrent");
+  const source = form.elements.url.value.trim();
+  if (!source || source.startsWith("magnet:")) { setMessage(torrentMessage, "Choose a local .torrent file. Magnet links download all files.", true); return; }
+  button.disabled = true;
+  clearTorrentPreview();
+  setMessage(torrentMessage, "Inspecting local torrent metadata…");
+  try {
+    const preview = await api(`/v1/torrent/files?source=${encodeURIComponent(source)}`);
+    if (form.elements.type.value !== "torrent" || form.elements.url.value.trim() !== source) throw new Error("Torrent source changed. Inspect its files again.");
+    if (!Array.isArray(preview.files) || preview.files.length === 0 || preview.files.length > 4096) throw new Error("Torrent has no selectable files or too many files.");
+    torrentPreview = { ...preview, source };
+    for (const file of preview.files) {
+      const label = document.createElement("label");
+      label.className = "check";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = file.path;
+      checkbox.checked = true;
+      label.append(checkbox, document.createTextNode(` ${file.path} (${file.length.toLocaleString()} bytes)`));
+      torrentList.append(label);
+    }
+    document.getElementById("torrent-selection").classList.remove("hidden");
+    setMessage(torrentMessage, `${preview.files.length} files. All are selected by default; uncheck files you do not want.`);
+  } catch (error) { clearTorrentPreview(); setMessage(torrentMessage, error.message, true); }
+  finally { button.disabled = !token || form.elements.type.value !== "torrent"; }
 });
 batchForm.addEventListener("submit", async (event) => {
   event.preventDefault();

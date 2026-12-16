@@ -57,6 +57,7 @@ type Job struct {
 	Playlist       bool            `json:"playlist,omitempty"`
 	Format         string          `json:"format,omitempty"`
 	Files          []string        `json:"files,omitempty"`
+	SelectedFiles  []string        `json:"selected_files,omitempty"`
 	NotBefore      *time.Time      `json:"not_before,omitempty"`
 	State          State           `json:"state"`
 	Error          string          `json:"error,omitempty"`
@@ -375,6 +376,7 @@ func newJobID() (string, error) {
 
 func cloneJob(j Job) Job {
 	j.Files = append([]string(nil), j.Files...)
+	j.SelectedFiles = append([]string(nil), j.SelectedFiles...)
 	j.Mirrors = append([]string(nil), j.Mirrors...)
 	if j.NotBefore != nil {
 		at := *j.NotBefore
@@ -515,7 +517,7 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 			m.mu.Unlock()
 		}})
 	case "torrent":
-		files, err = m.torrentRun(jobCtx, torrentadapter.Config{ID: id, Source: job.URL, Dir: job.Output, StateDir: filepath.Dir(m.path), OnProgress: func(done, total int64) {
+		files, err = m.torrentRun(jobCtx, torrentadapter.Config{ID: id, Source: job.URL, Dir: job.Output, StateDir: filepath.Dir(m.path), SelectedFiles: job.SelectedFiles, OnProgress: func(done, total int64) {
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
 				current.BytesDone, current.TotalBytes = done, total

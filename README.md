@@ -15,6 +15,8 @@ go build -o dxo ./cmd/dxo
 ./dxo add -type sftp -o ./archive.zip sftp://user@example.com/var/pub/archive.zip
 ./dxo add -type torrent -dir ./downloads 'magnet:?xt=urn:btih:…'
 ./dxo add -type torrent -dir ./downloads ./release.torrent
+./dxo torrent files ./release.torrent
+./dxo add -type torrent -dir ./downloads -file 'bundle/part-2.bin' ./release.torrent
 ./dxo add -type file -o ./archive.zip -proxy http://proxy.example:8080 https://example.com/archive.zip
 ./dxo add -type file -o ./private.zip -auth-basic https://example.com/private.zip
 ./dxo add -type file -o ./archive.zip -sha256 HEX_DIGEST -mirror https://mirror.example.com/archive.zip https://example.com/archive.zip
