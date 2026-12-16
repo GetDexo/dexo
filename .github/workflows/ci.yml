@@ -45,6 +45,9 @@ jobs:
       - name: Exercise Windows per-user Run entry ownership
         if: matrix.os == 'windows-latest'
         run: go test ./cmd/dexo-install -run '^TestWindowsAutostartRegistryOwnership$' -count=1 -v
+      - name: Exercise native Windows installer status reads
+        if: matrix.os == 'windows-latest'
+        run: go test ./cmd/dexo-install -run '^TestStatus(ReadOnlyWindows|ReadsWindowsRegistryWithoutChangingIt)$' -count=1 -v
       - name: Validate installed macOS LaunchAgent
         if: matrix.os == 'macos-latest'
         run: |

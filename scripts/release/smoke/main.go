@@ -1,11 +1,13 @@
 // Command smoke extracts the current platform's portable archive, installs it
-// into a temporary user-owned directory, checks the CLI, and uninstalls it.
+// into an isolated temporary home, checks status and CLI across an upgrade,
+// and uninstalls it.
 package main
 
 import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -57,31 +59,124 @@ func smoke(version, dir string) error {
 	}
 	installer := filepath.Join(temp, root, "dexo-install"+programExtension)
 	target := filepath.Join(temp, "installed")
-	if err := command(installer, "install", "-to", target); err != nil {
+	home := filepath.Join(temp, "home")
+	if err := os.MkdirAll(home, 0700); err != nil {
 		return err
 	}
+	env := isolatedHomeEnv(home)
+	autostart := runtime.GOOS != "windows"
+	if err := checkStatus(installer, env, target, "not_installed", "absent", expectedAutostartState(false)); err != nil {
+		return fmt.Errorf("before install: %w", err)
+	}
+	installArgs := []string{"install", "-to", target, "-desktop"}
+	if autostart {
+		installArgs = append(installArgs, "-autostart")
+	}
+	if err := command(env, installer, installArgs...); err != nil {
+		return err
+	}
+	if err := checkStatus(installer, env, target, "ok", "ok", expectedAutostartState(autostart)); err != nil {
+		return fmt.Errorf("after install: %w", err)
+	}
+	// A second install is an upgrade and must retain receipt-owned launchers.
+	if err := command(env, installer, "install", "-to", target); err != nil {
+		return err
+	}
+	if err := checkStatus(installer, env, target, "ok", "ok", expectedAutostartState(autostart)); err != nil {
+		return fmt.Errorf("after upgrade: %w", err)
+	}
 	cli := filepath.Join(target, "dxo"+programExtension)
-	output, err := exec.Command(cli, "version").CombinedOutput()
+	output, err := run(env, cli, "version")
 	if err != nil {
 		return fmt.Errorf("installed CLI version: %s: %w", strings.TrimSpace(string(output)), err)
 	}
 	if strings.TrimSpace(string(output)) != "dxo "+version {
 		return fmt.Errorf("installed CLI version: %q, want %q", strings.TrimSpace(string(output)), "dxo "+version)
 	}
-	if err := command(installer, "uninstall", "-to", target); err != nil {
+	if err := command(env, installer, "uninstall", "-to", target); err != nil {
 		return err
+	}
+	if err := checkStatus(installer, env, target, "not_installed", "absent", expectedAutostartState(false)); err != nil {
+		return fmt.Errorf("after uninstall: %w", err)
 	}
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("installation remains after uninstall: %v", err)
 	}
-	fmt.Printf("verified install and uninstall for %s/%s\n", runtime.GOOS, runtime.GOARCH)
+	fmt.Printf("verified install, upgrade, status, and uninstall for %s/%s\n", runtime.GOOS, runtime.GOARCH)
 	return nil
 }
 
-func command(program string, args ...string) error {
-	output, err := exec.Command(program, args...).CombinedOutput()
+func expectedAutostartState(enabled bool) string {
+	if runtime.GOOS == "windows" {
+		return "" // Windows HKCU Run entries are outside the temporary HOME.
+	}
+	if enabled {
+		return "ok"
+	}
+	return "absent"
+}
+
+func isolatedHomeEnv(home string) []string {
+	set := map[string]string{
+		"HOME": home, "USERPROFILE": home,
+		"LOCALAPPDATA":    filepath.Join(home, "AppData", "Local"),
+		"APPDATA":         filepath.Join(home, "AppData", "Roaming"),
+		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
+		"XDG_DATA_HOME":   filepath.Join(home, ".local", "share"),
+		"XDG_CACHE_HOME":  filepath.Join(home, ".cache"),
+		"DEXO_HOME":       filepath.Join(home, ".dexo"),
+	}
+	env := make([]string, 0, len(os.Environ())+len(set))
+	for _, item := range os.Environ() {
+		name, _, ok := strings.Cut(item, "=")
+		if _, replaced := set[strings.ToUpper(name)]; !ok || !replaced {
+			env = append(env, item)
+		}
+	}
+	for name, value := range set {
+		env = append(env, name+"="+value)
+	}
+	return env
+}
+
+func run(env []string, program string, args ...string) ([]byte, error) {
+	cmd := exec.Command(program, args...)
+	cmd.Env = env
+	return cmd.CombinedOutput()
+}
+
+func command(env []string, program string, args ...string) error {
+	output, err := run(env, program, args...)
 	if err != nil {
 		return fmt.Errorf("%s %s: %s: %w", filepath.Base(program), strings.Join(args, " "), strings.TrimSpace(string(output)), err)
+	}
+	return nil
+}
+
+type smokeStatus struct {
+	Target string `json:"target"`
+	Files  struct {
+		State string `json:"state"`
+	} `json:"files"`
+	Desktop struct {
+		State string `json:"state"`
+	} `json:"desktop"`
+	Autostart struct {
+		State string `json:"state"`
+	} `json:"autostart"`
+}
+
+func checkStatus(installer string, env []string, target, files, desktop, autostart string) error {
+	output, err := run(env, installer, "status", "-to", target, "-json")
+	if err != nil {
+		return fmt.Errorf("status -json: %s: %w", strings.TrimSpace(string(output)), err)
+	}
+	var status smokeStatus
+	if err := json.Unmarshal(output, &status); err != nil {
+		return fmt.Errorf("invalid status JSON: %w", err)
+	}
+	if status.Target != target || status.Files.State != files || status.Desktop.State != desktop || (autostart != "" && status.Autostart.State != autostart) {
+		return fmt.Errorf("unexpected status: target=%q files=%q desktop=%q autostart=%q; want %q %q %q %q", status.Target, status.Files.State, status.Desktop.State, status.Autostart.State, target, files, desktop, autostart)
 	}
 	return nil
 }
