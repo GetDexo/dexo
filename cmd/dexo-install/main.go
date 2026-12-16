@@ -271,13 +271,13 @@ func installFrom(source, target string, browsers browserOptions) error {
 	backup := ""
 	if oldExists {
 		backup = upgradeBackupPath(target)
-		if err := os.Rename(target, backup); err != nil {
+		if err := renameInstallPath(target, backup); err != nil {
 			return err
 		}
 	}
-	if err := os.Rename(stage, target); err != nil {
+	if err := renameInstallPath(stage, target); err != nil {
 		if backup != "" {
-			if restoreErr := os.Rename(backup, target); restoreErr != nil {
+			if restoreErr := renameInstallPath(backup, target); restoreErr != nil {
 				return fmt.Errorf("promote staged update: %w; old files remain at %s; restore failed: %v", err, backup, restoreErr)
 			}
 		}
@@ -331,7 +331,7 @@ func recoverPendingUpgrade(target string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := os.Rename(backup, target); err != nil {
+	if err := renameInstallPath(backup, target); err != nil {
 		return fmt.Errorf("restore previous installation from %s: %w", backup, err)
 	}
 	return nil
@@ -348,11 +348,11 @@ func restoreOldInstall(target, backup string) error {
 	if err := os.Remove(discard); err != nil {
 		return err
 	}
-	if err := os.Rename(target, discard); err != nil {
+	if err := renameInstallPath(target, discard); err != nil {
 		return err
 	}
-	if err := os.Rename(backup, target); err != nil {
-		if restoreErr := os.Rename(discard, target); restoreErr != nil {
+	if err := renameInstallPath(backup, target); err != nil {
+		if restoreErr := renameInstallPath(discard, target); restoreErr != nil {
 			return fmt.Errorf("old copy remains at %s; new copy remains at %s; restore new target failed: %v; original error: %w", backup, discard, restoreErr, err)
 		}
 		return err
@@ -374,7 +374,7 @@ func discardOldBackup(backup string) error {
 	if err := os.Remove(discard); err != nil {
 		return err
 	}
-	if err := os.Rename(backup, discard); err != nil {
+	if err := renameInstallPath(backup, discard); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(discard); err != nil {
