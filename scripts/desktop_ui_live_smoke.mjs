@@ -149,6 +149,32 @@ try {
   page = await DevTools.connect(target.webSocketDebuggerUrl);
   await until("authenticated Dexo UI", async () => page.evaluate(`document.querySelector("#auth-message")?.classList.contains("hidden") && sessionStorage.getItem("dexoToken") === ${JSON.stringify(token)} && !location.hash`));
 
+  // Exercise the rendered update control without depending on GitHub's live
+  // availability. The service endpoint has its own authenticated Go tests.
+  await page.evaluate(`(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.__dexoUpdateRequests = 0;
+    window.fetch = (input, options) => {
+      if (new URL(input, location.href).pathname === "/v1/update/check") {
+        window.__dexoUpdateRequests++;
+        return Promise.resolve(new Response(JSON.stringify({
+          status: "update_available", current_version: "v0.2.13",
+          latest_version: "v0.2.14",
+          release_url: "https://github.com/GetDexo/dexo/releases/tag/v0.2.14"
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      return originalFetch(input, options);
+    };
+  })()`);
+  assert.equal(await page.evaluate("window.__dexoUpdateRequests"), 0, "UI checked for updates before the user asked");
+  await page.evaluate(`(() => { const button = document.querySelector("#check-update"); button.focus(); button.click(); })()`);
+  await until("update result in rendered UI", async () => page.evaluate(`
+    window.__dexoUpdateRequests === 1 &&
+    document.querySelector("#update-message").textContent.includes("v0.2.14 is available") &&
+    document.querySelector("#update-release").href === "https://github.com/GetDexo/dexo/releases/tag/v0.2.14" &&
+    !document.querySelector("#update-release").classList.contains("hidden") &&
+    document.activeElement?.id === "check-update"`));
+
   await page.evaluate(`(() => {
     const form = document.querySelector("#add-form");
     form.elements.url.value = ${JSON.stringify(fixtureURL)};
