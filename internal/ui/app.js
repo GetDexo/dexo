@@ -10,6 +10,9 @@ const batchMessage = document.getElementById("batch-message");
 const batchResults = document.getElementById("batch-results");
 const settingsForm = document.getElementById("settings-form");
 const settingsMessage = document.getElementById("settings-message");
+const checkUpdateButton = document.getElementById("check-update");
+const updateMessage = document.getElementById("update-message");
+const updateRelease = document.getElementById("update-release");
 let refreshSerial = 0;
 let renderedJobs = "";
 const torrentMessage = document.getElementById("torrent-files-message");
@@ -53,6 +56,7 @@ function setConnected(connected) {
   form.elements.metadataOnly.disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("list-formats").disabled = !mediaSite;
   document.getElementById("refresh").disabled = !connected;
+  checkUpdateButton.disabled = !connected;
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
   document.getElementById("category-filter").disabled = !connected;
   document.getElementById("show-all").disabled = !connected;
@@ -490,6 +494,28 @@ settingsForm.addEventListener("submit", async (event) => {
     setMessage(settingsMessage, "Queue limits saved.");
   } catch (error) { setMessage(settingsMessage, error.message, true); }
   finally { button.disabled = false; restoreButtonFocus(button, restoreFocus); }
+});
+checkUpdateButton.addEventListener("click", async () => {
+  const restoreFocus = document.activeElement === checkUpdateButton;
+  checkUpdateButton.disabled = true;
+  updateRelease.classList.add("hidden");
+  setMessage(updateMessage, "Checking the latest public release…");
+  try {
+    const result = await api("/v1/update/check");
+    switch (result.status) {
+      case "update_available": setMessage(updateMessage, `Dexo ${result.latest_version} is available. Installed: ${result.current_version}.`); break;
+      case "up_to_date": setMessage(updateMessage, `Dexo ${result.current_version} is up to date.`); break;
+      case "ahead": setMessage(updateMessage, `Installed Dexo ${result.current_version} is newer than the latest public release ${result.latest_version}.`); break;
+      case "unknown": setMessage(updateMessage, `Installed build ${result.current_version} cannot be compared with the latest public release ${result.latest_version}.`); break;
+      default: throw new Error("The service returned an invalid update status.");
+    }
+    const release = new URL(result.release_url);
+    if (release.origin === "https://github.com" && release.pathname.startsWith("/GetDexo/dexo/releases/tag/")) {
+      updateRelease.href = release.href;
+      updateRelease.classList.remove("hidden");
+    }
+  } catch (error) { setMessage(updateMessage, error.message, true); }
+  finally { checkUpdateButton.disabled = !token; restoreButtonFocus(checkUpdateButton, restoreFocus); }
 });
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("show-all").addEventListener("change", refresh);

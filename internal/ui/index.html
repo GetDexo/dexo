@@ -102,6 +102,14 @@
           <div class="form-actions"><button type="submit">Save limits</button><p id="settings-message" class="message" role="status" aria-live="polite"></p></div>
         </form>
       </section>
+      <section class="card update-card" aria-labelledby="update-title">
+        <div><h2 id="update-title">Dexo updates</h2><p>Check the latest public release when you choose. Dexo does not check automatically.</p></div>
+        <div class="update-controls">
+          <button type="button" id="check-update" class="secondary">Check for updates</button>
+          <p id="update-message" class="message" role="status" aria-live="polite"></p>
+          <a id="update-release" class="hidden" href="https://github.com/GetDexo/dexo/releases" target="_blank" rel="noopener noreferrer">View release on GitHub</a>
+        </div>
+      </section>
       <section class="downloads" aria-labelledby="jobs-title">
         <div class="section-heading"><h2 id="jobs-title">Queue</h2><div class="queue-controls"><label for="category-filter">Category</label><select id="category-filter" aria-label="Filter by category"><option value="">All categories</option></select><label class="check"><input id="show-all" type="checkbox" checked> Show finished</label></div></div>
         <p id="list-message" class="message" role="status" aria-live="polite"></p>

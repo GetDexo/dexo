@@ -590,6 +590,7 @@ func serveOnListener(ctx context.Context, dir string, listener net.Listener) err
 	go func() { m.Run(serviceCtx); close(runnerDone) }()
 	mux := http.NewServeMux()
 	mux.Handle("/v1/ui/", uibootstrap.New(token, "http://"+address).Handler())
+	mux.Handle("GET /v1/update/check", updateCheckHandler(token, version, updatecheck.Check))
 	mux.Handle("/v1/", manager.Handler(m, token, func() {
 		stopService()
 		<-runnerDone
