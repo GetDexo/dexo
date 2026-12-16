@@ -165,15 +165,19 @@ func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Tim
 			return Job{}, err
 		}
 		copied, copyErr := io.Copy(out, io.LimitReader(f, torrentadapter.MaxTorrentFile+1))
+		inputCloseErr := f.Close()
 		closeErr := out.Close()
 		if copied > torrentadapter.MaxTorrentFile {
 			_ = os.Remove(dest)
 			return Job{}, fmt.Errorf(".torrent file exceeds %d bytes while snapshotting", torrentadapter.MaxTorrentFile)
 		}
-		if copyErr != nil || closeErr != nil {
+		if copyErr != nil || inputCloseErr != nil || closeErr != nil {
 			_ = os.Remove(dest)
 			if copyErr != nil {
 				return Job{}, copyErr
+			}
+			if inputCloseErr != nil {
+				return Job{}, inputCloseErr
 			}
 			return Job{}, closeErr
 		}
