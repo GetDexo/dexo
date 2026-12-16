@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GetDexo/dexo/internal/ftp"
 	"github.com/GetDexo/dexo/internal/metalink"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
@@ -310,6 +311,8 @@ func removePartial(j Job) {
 func removeJobPartials(j Job) {
 	if j.Type == "file" {
 		removePartial(j)
+	} else if j.Type == "ftp" {
+		ftp.Cleanup(partialPath(j))
 	} else if j.Type == "metalink" {
 		for i := range j.Metalink {
 			path := metalinkPartialPath(j, i)
@@ -364,6 +367,14 @@ func (m *Manager) Run(ctx context.Context) {
 				m.mu.Lock()
 				if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
 					current.BytesDone, current.TotalBytes = p.Done, p.Total
+				}
+				m.mu.Unlock()
+			}})
+		case "ftp":
+			err = ftp.Download(jobCtx, ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
+				m.mu.Lock()
+				if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
+					current.BytesDone, current.TotalBytes = done, total
 				}
 				m.mu.Unlock()
 			}})
