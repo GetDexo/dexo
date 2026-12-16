@@ -3,11 +3,53 @@ package main
 import (
 	"encoding/xml"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 )
+
+// This validates the entry produced by an actual helper-managed install with
+// the platform parser. It does not log in or launch the background process.
+func TestNativeAutostartEntrySmoke(t *testing.T) {
+	var validator string
+	switch runtime.GOOS {
+	case "darwin":
+		validator = "plutil"
+	case "linux":
+		validator = "desktop-file-validate"
+	default:
+		t.Skip("native file autostart exists only on macOS and Linux")
+	}
+	if _, err := exec.LookPath(validator); err != nil {
+		t.Skipf("%s is unavailable: %v", validator, err)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	target := filepath.Join(home, "installed", "Dexo")
+	if err := installFrom(fixture(t), target, browserOptions{autostart: true}); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := autostartFor(target, runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{spec.path}
+	if runtime.GOOS == "darwin" {
+		args = append([]string{"-lint"}, args...)
+	}
+	if output, err := exec.Command(validator, args...).CombinedOutput(); err != nil {
+		t.Fatalf("%s rejected installed autostart entry: %s: %v", validator, output, err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "dxo")); err != nil {
+		t.Fatalf("autostart executable missing: %v", err)
+	}
+	if err := uninstallFrom(target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestAutostartSpecs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
