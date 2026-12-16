@@ -16,4 +16,6 @@ jobs:
         with:
           go-version: '1.27.5'
       - name: Verify public update and recovery
+        env:
+          DEXO_GITHUB_TOKEN: ${{ github.token }}
         run: go run ./scripts/release/windows_update_smoke
