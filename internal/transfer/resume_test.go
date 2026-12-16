@@ -38,9 +38,10 @@ func TestResumeReusesVerifiedPart(t *testing.T) {
 	partial := filepath.Join(dir, ".partial")
 	cfg := Config{URL: "https://example.com/file", Output: output, Parts: 2, Client: client, ResumePath: partial}
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	result := make(chan error, 1)
 	go func() { result <- Download(ctx, cfg) }()
-	waitForSavedPart(t, partial+".json", 0)
+	waitForSavedPart(t, partial+".json", 0, result)
 	cancel()
 	if err := <-result; err == nil {
 		t.Fatal("interrupted transfer succeeded")
@@ -90,9 +91,10 @@ func TestChangedValidatorRestartsPartial(t *testing.T) {
 	dir := t.TempDir()
 	cfg := Config{URL: "https://example.com/file", Output: filepath.Join(dir, "out.bin"), Parts: 2, Client: client, ResumePath: filepath.Join(dir, ".partial")}
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	result := make(chan error, 1)
 	go func() { result <- Download(ctx, cfg) }()
-	waitForSavedPart(t, cfg.ResumePath+".json", 0)
+	waitForSavedPart(t, cfg.ResumePath+".json", 0, result)
 	cancel()
 	<-result
 	phase.Store(1)
@@ -199,19 +201,27 @@ func requestedBounds(t *testing.T, value string) (int, int) {
 	return start, end
 }
 
-func waitForSavedPart(t *testing.T, path string, index int) {
+func waitForSavedPart(t *testing.T, path string, index int, result <-chan error) {
 	t.Helper()
-	// Windows CI can spend several seconds flushing the partial file while other
-	// packages compile and run. A saved part is still required before cancel.
-	deadline := time.Now().Add(15 * time.Second)
+	// Windows CI can spend time flushing the partial file while other packages
+	// compile and run. Require the saved part, but allow a loaded runner time to
+	// finish the sync; fail promptly if the transfer itself already stopped.
+	deadline := time.Now().Add(60 * time.Second)
 	var lastErr error
+	var lastManifest resumeManifest
 	for time.Now().Before(deadline) {
 		manifest, err := readManifest(path)
 		if err == nil && len(manifest.Parts) > index && manifest.Parts[index].Done {
 			return
 		}
 		lastErr = err
+		lastManifest = manifest
+		select {
+		case err := <-result:
+			t.Fatalf("transfer stopped before saving part %d: %v", index, err)
+		default:
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("part %d was not saved in %s: last manifest read: %v", index, path, lastErr)
+	t.Fatalf("part %d was not saved in %s: last manifest read: %v; last parts: %+v", index, path, lastErr, lastManifest.Parts)
 }
