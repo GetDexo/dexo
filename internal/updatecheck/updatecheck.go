@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -127,9 +128,11 @@ type Result struct {
 	ReleaseURL      string `json:"release_url"`
 }
 
-// Check uses a fixed HTTPS GitHub API endpoint, with no redirects or credentials.
+// Check uses a fixed HTTPS GitHub API endpoint and does not follow redirects.
+// DEXO_GITHUB_TOKEN is optional for environments sharing a rate-limited IP,
+// such as hosted CI runners. It is sent only to that fixed API endpoint.
 func Check(ctx context.Context, current string) (Result, error) {
-	return check(ctx, current, releaseClient(nil))
+	return checkWithToken(ctx, current, releaseClient(nil), os.Getenv("DEXO_GITHUB_TOKEN"))
 }
 
 func releaseClient(transport http.RoundTripper) *http.Client {
@@ -141,6 +144,10 @@ func releaseClient(transport http.RoundTripper) *http.Client {
 }
 
 func check(ctx context.Context, current string, client *http.Client) (Result, error) {
+	return checkWithToken(ctx, current, client, "")
+}
+
+func checkWithToken(ctx context.Context, current string, client *http.Client, token string) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestAPI, nil)
@@ -150,6 +157,9 @@ func check(ctx context.Context, current string, client *http.Client) (Result, er
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	req.Header.Set("User-Agent", "Dexo-update-check")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return Result{}, fmt.Errorf("check GitHub releases: %w", err)

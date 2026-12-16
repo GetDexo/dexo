@@ -128,3 +128,20 @@ func TestCheckDoesNotFollowRedirect(t *testing.T) {
 		t.Fatalf("redirect accepted or followed: calls=%d err=%v", calls, err)
 	}
 }
+
+func TestCheckOptionalTokenUsesOnlyFixedEndpoint(t *testing.T) {
+	const token = "private-ci-token"
+	calls := 0
+	client := releaseClient(roundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.String() != latestAPI || r.Header.Get("Authorization") != "Bearer "+token {
+			return nil, errors.New("unexpected authenticated request")
+		}
+		res := response(http.StatusFound, "")
+		res.Header.Set("Location", "https://example.invalid/steal")
+		return res, nil
+	}))
+	if _, err := checkWithToken(context.Background(), "v1.0.0", client, token); err == nil || strings.Contains(err.Error(), token) || calls != 1 {
+		t.Fatalf("unsafe token handling: calls=%d err=%v", calls, err)
+	}
+}

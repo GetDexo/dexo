@@ -14,7 +14,10 @@ It ignores drafts and prereleases, verifies the release
 tag as semantic version data, and never downloads or installs a binary.
 Development builds (`dev`) report an unknown comparison rather than claiming
 an update is available. If GitHub has no public release or cannot be reached,
-the command reports an error.
+the command reports an error. If GitHub's unauthenticated API rate limit is
+exhausted, you can set `DEXO_GITHUB_TOKEN` to a GitHub token with public
+repository read access for the check and update commands. Dexo sends it only
+to the fixed GitHub Releases API endpoint and does not write it to disk.
 
 ### Install a public update
 
