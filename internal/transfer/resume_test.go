@@ -201,13 +201,17 @@ func requestedBounds(t *testing.T, value string) (int, int) {
 
 func waitForSavedPart(t *testing.T, path string, index int) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// Windows CI can spend several seconds flushing the partial file while other
+	// packages compile and run. A saved part is still required before cancel.
+	deadline := time.Now().Add(15 * time.Second)
+	var lastErr error
 	for time.Now().Before(deadline) {
 		manifest, err := readManifest(path)
 		if err == nil && len(manifest.Parts) > index && manifest.Parts[index].Done {
 			return
 		}
+		lastErr = err
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("part was not saved")
+	t.Fatalf("part %d was not saved in %s: last manifest read: %v", index, path, lastErr)
 }
