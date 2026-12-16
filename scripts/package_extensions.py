@@ -4,7 +4,9 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import struct
+from typing import Optional
 import zipfile
 
 
@@ -17,8 +19,17 @@ TARGETS = (
 )
 
 
-def package(source: Path, destination: Path) -> None:
+def extension_version(tag: str) -> str:
+    match = re.fullmatch(r"v?((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?)", tag)
+    if not match or any(int(part) > 65535 for part in match.group(1).split(".")):
+        raise ValueError(f"invalid browser extension version: {tag}")
+    return match.group(1)
+
+
+def package(source: Path, destination: Path, version: Optional[str] = None) -> None:
     manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    if version is not None:
+        manifest["version"] = extension_version(version)
     if manifest.get("manifest_version") != 3 or manifest.get("action", {}).get("default_popup") != "popup.html":
         raise ValueError(f"{source}: expected a Manifest V3 extension with popup.html")
     if set(manifest.get("icons", {})) != {"16", "32", "48", "128"}:
@@ -49,16 +60,20 @@ def package(source: Path, destination: Path) -> None:
             item = zipfile.ZipInfo(name, TIMESTAMP)
             item.compress_type = zipfile.ZIP_DEFLATED
             item.external_attr = 0o644 << 16
-            archive.writestr(item, path.read_bytes())
+            data = (json.dumps(manifest, indent=2) + "\n").encode("utf-8") if name == "manifest.json" and version is not None else path.read_bytes()
+            archive.writestr(item, data)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "extensions")
+    parser.add_argument("--version", help="release tag (for example v0.2.0); sets the packaged manifest version")
     args = parser.parse_args()
+    if args.version is not None:
+        extension_version(args.version)
     for directory, name in TARGETS:
         output = args.output / name
-        package(ROOT / "extensions" / directory, output)
+        package(ROOT / "extensions" / directory, output, args.version)
         print(output)
 
 

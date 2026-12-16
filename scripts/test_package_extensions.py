@@ -6,11 +6,26 @@ import unittest
 import zipfile
 import shutil
 
-from package_extensions import ROOT, TARGETS, package
+from package_extensions import ROOT, TARGETS, extension_version, package
 from generate_extension_icons import png
 
 
 class PackageTests(unittest.TestCase):
+    def test_release_tag_sets_packaged_manifest_version_only(self):
+        source = ROOT / "extensions/firefox"
+        original = (source / "manifest.json").read_bytes()
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "dexo-firefox.xpi"
+            package(source, archive_path, "v0.2.0")
+            with zipfile.ZipFile(archive_path) as archive:
+                manifest = json.loads(archive.read("manifest.json"))
+            self.assertEqual(manifest["version"], "0.2.0")
+        self.assertEqual((source / "manifest.json").read_bytes(), original)
+        self.assertEqual(extension_version("v1.2.3.4"), "1.2.3.4")
+        for invalid in ("v1.2", "v1.2.3-beta", "v01.2.3", "v65536.0.0"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "invalid browser extension version"):
+                extension_version(invalid)
+
     def test_committed_artwork_matches_generator(self):
         for directory in ("extensions/chromium", "extensions/firefox", "safari/Extension/Resources"):
             for size in (16, 32, 48, 128):
@@ -45,6 +60,7 @@ class PackageTests(unittest.TestCase):
                     self.assertNotIn("<all_urls>", manifest.get("host_permissions", []))
                     for size, icon in manifest["icons"].items():
                         self.assertIn(icon, archive.namelist())
+                        self.assertIn(f"icons/dexo-{size}-dark.png", archive.namelist())
                     if directory == "firefox":
                         gecko = manifest["browser_specific_settings"]["gecko"]
                         self.assertEqual(gecko["data_collection_permissions"]["required"], ["browsingActivity"])

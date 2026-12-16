@@ -78,7 +78,8 @@ changes.
   extension archives include 16/32/48/128 PNG icons. Safari's app target has
   a macOS AppIcon asset catalog generated from the same mark.
 - `assets/chrome-extension-popup-1280x800.png` is a real Chrome for Testing
-  capture of the current editorial popup in the system dark theme.
+  capture of the current editorial popup in the system dark theme, refreshed
+  after the light/dark Dexo icon update.
   `assets/chrome-dexo-queue-1280x800.png` is a real capture of the
   authenticated Dexo queue after three local HTTP fixture jobs completed. The
   queue image is cropped from a full-page screenshot. Neither image contains
@@ -105,6 +106,13 @@ two names; each store applies its own signing. The script rejects missing or
 malformed icon assets and symlinks. Re-run
 `python3 scripts/generate_extension_icons.py` only when changing the mark,
 then review and commit the resulting assets.
+
+On a Git tag release, the release workflow packages the same unsigned archives
+with `--version "$GITHUB_REF_NAME"` and attaches them to the draft alongside the
+portable app archives. This changes only the manifest inside each package; the
+source manifests remain at their development version. The artifacts make manual
+store uploads and development testing easier, but are not signed or published
+by GitHub. The store publisher must upload and submit each package separately.
 
 ### Reproduce the Chrome/Edge screenshots
 
