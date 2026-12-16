@@ -426,6 +426,11 @@ try {
     // Click the Allow control at the position captured above instead.
     const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "mousemove", "--sync", "827", "290", "click", "1"], { encoding: "utf8", timeout: 5000 });
     if (accept.status !== 0) throw new Error(`Could not accept Edge's permission prompt: ${accept.stderr || accept.error}`);
+    // The first pointer event only activates Edge's browser-owned permission
+    // modal under Xvfb; a second click presses the now-hovered Allow button.
+    await delay(200);
+    const confirm = spawnSync("xdotool", ["click", "1"], { encoding: "utf8", timeout: 5000 });
+    if (confirm.status !== 0) throw new Error(`Could not confirm Edge's permission prompt: ${confirm.stderr || confirm.error}`);
     console.log(`Edge prompt click: active window ${spawnSync("xdotool", ["getactivewindow"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}, ${spawnSync("xdotool", ["getmouselocation"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}`);
     await delay(300);
     if (screenshot) {
