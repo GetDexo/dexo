@@ -4,6 +4,8 @@ The Chrome and Edge extension is in `extensions/chromium`; the Firefox extension
 
 The popup shows the last 10 jobs submitted from that browser. **Refresh** asks the local Dexo service for each job's current state. This is a recent-submissions view, not the entire queue; use `dxo ps -a` or the desktop UI for the full queue. The extension stores those job IDs and URLs in browser-local extension storage. Its required permissions are `activeTab`, `contextMenus`, `nativeMessaging`, and `storage`; it does not request host-wide browsing access.
 
+The popup follows the browser's light or dark appearance by default. Its **System / Light / Dark** appearance button cycles through those modes and stores an explicit choice in extension-local storage. The fonts are bundled with the extension, so the popup does not request font files from a third-party service. The action icons and sharp editorial styling use the same visual tokens as the Dexo website.
+
 ## Optional new-download handoff
 
 The popup switch **Send new browser downloads to Dexo** is off by default. Enabling it requests the optional `downloads` permission from the browser. Once enabled, the extension observes new download events and sends eligible HTTP(S) URLs to the native host. It does not send cookies, request headers, file contents, or download history. Private-window downloads, downloads started by another extension, and URLs with embedded credentials are skipped. Browser danger flags other than `safe` are skipped.

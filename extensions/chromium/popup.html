@@ -8,28 +8,46 @@
 </head>
 <body>
   <main>
-    <header><strong>Dexo</strong><span>Download manager</span></header>
-    <section>
-      <button id="page" type="button">Find media on this page</button>
-      <p class="hint">Uses yt-dlp for supported sites.</p>
+    <header class="masthead">
+      <div class="brand"><img src="icons/dexo-32.png" width="32" height="32" alt=""><strong>Dexo</strong></div>
+      <button id="theme-toggle" class="theme-toggle" type="button" disabled><span aria-hidden="true">◐</span><span id="theme-label">System</span></button>
+    </header>
+    <section class="intro" aria-labelledby="popup-title">
+      <p class="eyebrow">BROWSER HANDOFF / 01</p>
+      <h1 id="popup-title">Download with Dexo.</h1>
+      <p>Send a page or file to your local queue. Nothing is captured until you choose to send it.</p>
+    </section>
+    <section class="task" aria-labelledby="page-title">
+      <p class="eyebrow">PAGE</p>
+      <h2 id="page-title">Find media</h2>
+      <p class="hint">Queue this page as a site job. Requires yt-dlp and a supported site.</p>
+      <button id="page" class="primary" type="button">Find media on this page <span aria-hidden="true">↗</span></button>
+    </section>
+    <section class="task" aria-labelledby="file-title">
+      <p class="eyebrow">FILE</p>
+      <h2 id="file-title">Add a link</h2>
       <form id="link-form">
-        <label for="url">Download a file from a link</label>
-        <input id="url" type="url" placeholder="https://example.com/file.zip" required>
-        <button type="submit">Add file download</button>
+        <label for="url">HTTP or HTTPS URL</label>
+        <input id="url" type="url" placeholder="https://example.com/file.zip" required autocomplete="url">
+        <button class="primary" type="submit">Add file download <span aria-hidden="true">↗</span></button>
       </form>
-      <p id="message" role="status" aria-live="polite"></p>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
     </section>
-    <section>
-      <label class="toggle" for="auto-handoff"><input id="auto-handoff" type="checkbox"> Send new browser downloads to Dexo</label>
-      <p class="hint">Optional. Dexo receives the download URL only. The browser continues unless Dexo confirms it queued the file.</p>
-      <p id="handoff-message" role="status" aria-live="polite"></p>
+    <section class="task" aria-labelledby="handoff-title">
+      <p class="eyebrow">OPTIONAL</p>
+      <h2 id="handoff-title">Browser downloads</h2>
+      <label class="toggle" for="auto-handoff"><input id="auto-handoff" type="checkbox"><span>Send new browser downloads to Dexo</span></label>
+      <p class="hint">Dexo receives the URL only. The browser continues unless Dexo confirms the job was queued.</p>
+      <p id="handoff-message" class="message" role="status" aria-live="polite"></p>
     </section>
-    <section>
-      <div class="row"><h2>Recent submissions</h2><button id="refresh" class="quiet" type="button">Refresh</button></div>
+    <section class="task history" aria-labelledby="recent-title">
+      <div class="row"><div><p class="eyebrow">YOUR ACTIVITY</p><h2 id="recent-title">Recent submissions</h2></div><button id="refresh" class="quiet" type="button">Refresh</button></div>
       <p class="hint">Last 10 jobs sent from this browser.</p>
       <ul id="jobs"></ul>
     </section>
+    <footer>LOCAL FIRST <span aria-hidden="true">·</span> FREE AND OPEN SOURCE</footer>
   </main>
+  <script src="theme.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

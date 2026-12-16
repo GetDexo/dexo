@@ -28,7 +28,10 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(first.read_bytes()).digest(), hashlib.sha256(second.read_bytes()).digest())
                 with zipfile.ZipFile(first) as archive:
                     self.assertEqual(archive.namelist(), sorted(archive.namelist()))
-                    self.assertTrue({"manifest.json", "background.js", "popup.html", "popup.css", "popup.js"}.issubset(archive.namelist()))
+                    self.assertTrue({"manifest.json", "background.js", "popup.html", "popup.css", "theme.js", "popup.js"}.issubset(archive.namelist()))
+                    for font in ("manrope", "newsreader", "jetbrains-mono"):
+                        self.assertIn(f"fonts/{font}-latin.woff2", archive.namelist())
+                        self.assertIn(f"fonts/OFL-{font}.txt", archive.namelist())
                     manifest = json.loads(archive.read("manifest.json"))
                     self.assertIn("nativeMessaging", manifest["permissions"])
                     self.assertNotIn("downloads", manifest["permissions"])
