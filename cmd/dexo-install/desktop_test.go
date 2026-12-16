@@ -59,6 +59,9 @@ func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
 				if !strings.Contains(wrapper, `Dexo'\''s $ Apps`) || !strings.Contains(wrapper, `"$@"`) {
 					t.Fatalf("unsafe app wrapper: %s", wrapper)
 				}
+				if !strings.Contains(string(spec.files["Contents/Info.plist"]), "<key>CFBundleIconFile</key><string>Dexo.icns</string>") || len(spec.files["Contents/Resources/Dexo.icns"]) == 0 {
+					t.Fatal("macOS launcher is missing its bundled Dexo icon")
+				}
 			} else if goos == "linux" {
 				if spec.path != filepath.Join(home, ".local", "share", "applications", "dexo.desktop") {
 					t.Fatalf("desktop path = %s", spec.path)
@@ -100,6 +103,12 @@ func TestDesktopInstallUpgradeAndUninstall(t *testing.T) {
 	}
 	if _, err := os.Stat(spec.path); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "darwin" {
+		icon := filepath.Join(spec.path, "Contents", "Resources", "Dexo.icns")
+		if data, err := os.ReadFile(icon); err != nil || string(data) != string(desktopAppIcon) {
+			t.Fatalf("installed macOS launcher icon mismatch: %v", err)
+		}
 	}
 	if runtime.GOOS == "linux" {
 		icon := filepath.Join(target, "extensions", "chromium", "icons", "dexo-128.png")
@@ -165,6 +174,35 @@ func TestDesktopRefusesForeignAndModifiedLauncher(t *testing.T) {
 	}
 	if err := uninstallFrom(target, browserOptions{}); err == nil || !strings.Contains(err.Error(), "modified") {
 		t.Fatalf("removed modified launcher: %v", err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("installation lost after refusal: %v", err)
+	}
+}
+
+func TestMacDesktopRefusesModifiedIcon(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS app icon only")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(fixture(t), target, browserOptions{desktop: true}); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := desktopSpec(target, "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icon := filepath.Join(spec.path, "Contents", "Resources", "Dexo.icns")
+	if err := os.WriteFile(icon, []byte("foreign icon"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstallFrom(target, browserOptions{}); err == nil || !strings.Contains(err.Error(), "modified desktop launcher file") {
+		t.Fatalf("removed app with modified icon: %v", err)
+	}
+	if err := installFrom(fixture(t), target, browserOptions{}); err == nil || !strings.Contains(err.Error(), "modified desktop launcher file") {
+		t.Fatalf("replaced app with modified icon: %v", err)
 	}
 	if _, err := os.Stat(target); err != nil {
 		t.Fatalf("installation lost after refusal: %v", err)

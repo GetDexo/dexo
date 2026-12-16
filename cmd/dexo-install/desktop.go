@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 )
+
+// Dexo.icns is generated from the light-theme Safari app icon set with iconutil.
+// Embedding it lets preflight verify the app wrapper before the install exists.
+//go:embed assets/Dexo.icns
+var desktopAppIcon []byte
 
 type desktopLauncher struct {
 	path  string
@@ -30,11 +36,13 @@ func launcherFor(target, home, goos string) (desktopLauncher, error) {
 <key>CFBundleDisplayName</key><string>Dexo</string>
 <key>CFBundleExecutable</key><string>Dexo</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>Dexo.icns</string>
 </dict></plist>
 `
 		return desktopLauncher{path: filepath.Join(home, "Applications", "Dexo.app"), files: map[string][]byte{
-			"Contents/Info.plist": []byte(plist),
-			"Contents/MacOS/Dexo": []byte(wrapper),
+			"Contents/Info.plist":          []byte(plist),
+			"Contents/MacOS/Dexo":          []byte(wrapper),
+			"Contents/Resources/Dexo.icns": desktopAppIcon,
 		}}, nil
 	case "linux":
 		base := os.Getenv("XDG_DATA_HOME")
