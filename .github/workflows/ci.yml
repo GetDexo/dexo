@@ -22,6 +22,13 @@ jobs:
       - run: go test ./...
       - run: go vet ./...
       - run: go build ./cmd/dxo
+      - name: Smoke installed archive
+        shell: bash
+        run: |
+          target="$(go env GOOS)/$(go env GOARCH)"
+          go run ./scripts/release -version v0.0.0-ci -targets "$target" -out "$RUNNER_TEMP/dexo-installed-archive"
+          go run ./scripts/release/verify -version v0.0.0-ci -targets "$target" -dir "$RUNNER_TEMP/dexo-installed-archive"
+          go run ./scripts/release/smoke -version v0.0.0-ci -dir "$RUNNER_TEMP/dexo-installed-archive"
       - name: Check browser and UI scripts
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -41,6 +48,8 @@ jobs:
         run: |
           go run ./scripts/release -version v0.0.0-ci -targets linux/amd64 -out "$RUNNER_TEMP/dexo-ci-release"
           go run ./scripts/release/verify -version v0.0.0-ci -targets linux/amd64 -dir "$RUNNER_TEMP/dexo-ci-release"
+          go run ./scripts/release -version v0.0.0-ci -targets linux/amd64 -out "$RUNNER_TEMP/dexo-ci-release-repeat"
+          cmp "$RUNNER_TEMP/dexo-ci-release/SHA256SUMS" "$RUNNER_TEMP/dexo-ci-release-repeat/SHA256SUMS"
 
   cross-build:
     runs-on: ubuntu-latest
