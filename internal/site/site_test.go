@@ -232,6 +232,43 @@ func TestRunWithResultCapturesCompletedFiles(t *testing.T) {
 	}
 }
 
+func TestAudioRunReportsMissingFFmpegBeforeExtractorStarts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin := t.TempDir()
+	marker := filepath.Join(t.TempDir(), "started")
+	script := "#!/bin/sh\nprintf started > \"$DEXO_STARTED\"\nprintf '%s\\n' 'DEXO_FILE\t/tmp/audio.mp3'\n"
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DEXO_STARTED", marker)
+	config := Config{URL: "https://example.com/watch", Dir: t.TempDir(), AudioFormat: "mp3"}
+	if _, err := RunWithResult(context.Background(), config); err == nil || !strings.Contains(err.Error(), "ffmpeg and ffprobe") || !strings.Contains(err.Error(), "dxo doctor") {
+		t.Fatalf("missing dependency error = %v", err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("extractor started before dependency check: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunWithResult(context.Background(), config); err == nil || !strings.Contains(err.Error(), "requires ffprobe") {
+		t.Fatalf("missing ffprobe error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	files, err := RunWithResult(context.Background(), config)
+	if err != nil || !reflect.DeepEqual(files, []string{"/tmp/audio.mp3"}) {
+		t.Fatalf("audio run = %q, %v", files, err)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("extractor did not start: %v", err)
+	}
+}
+
 func TestParseProgressBounds(t *testing.T) {
 	for _, tc := range []struct {
 		input string

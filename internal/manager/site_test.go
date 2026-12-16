@@ -112,6 +112,34 @@ func TestSiteJobReportsMissingYtDlp(t *testing.T) {
 	}
 }
 
+func TestAudioSiteJobReportsMissingFFmpegInQueue(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte("#!/bin/sh\necho unexpected-extractor-run >&2\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := m.addSiteWithOptionsAt("https://example.com/watch", dir, false, "", "mp3", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, j.ID, Failed)
+	got, err := m.Get(j.ID)
+	if err != nil || !strings.Contains(got.Error, "ffmpeg and ffprobe") || strings.Contains(got.Error, "unexpected-extractor-run") {
+		t.Fatalf("failed audio job = %+v, %v", got, err)
+	}
+}
+
 func TestSiteJobFailsWhenExtractorProducesNoFile(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell test fixture")

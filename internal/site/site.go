@@ -228,7 +228,21 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 	}
 	path, err := exec.LookPath("yt-dlp")
 	if err != nil {
-		return nil, errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp")
+		return nil, errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp and run dxo doctor")
+	}
+	// yt-dlp may need FFmpeg for ordinary site formats, depending on the
+	// selected stream. Audio extraction always requests its postprocessor, so
+	// report the known missing dependency before starting the extractor.
+	if c.AudioFormat != "" {
+		var missing []string
+		for _, tool := range []string{"ffmpeg", "ffprobe"} {
+			if _, err := exec.LookPath(tool); err != nil {
+				missing = append(missing, tool)
+			}
+		}
+		if len(missing) != 0 {
+			return nil, fmt.Errorf("audio extraction requires %s on PATH; install FFmpeg from https://ffmpeg.org/download.html and run dxo doctor", strings.Join(missing, " and "))
+		}
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.WaitDelay = 2 * time.Second
