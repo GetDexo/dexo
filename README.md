@@ -1,6 +1,6 @@
 # Dexo
 
-Dexo is an early cross-platform download manager built in Go. The `dxo` CLI and future desktop UI will control the same local job service. Browser extensions will submit jobs to that service.
+Dexo is a free, open-source cross-platform download manager built in Go and licensed under [Apache-2.0](LICENSE). The `dxo` CLI and desktop UI control the same local job service. Browser extensions submit jobs to that service. Development is supported by optional donations; no download features are paywalled.
 
 ## Build and run
 
@@ -45,4 +45,4 @@ go test ./...
 go vet ./...
 ```
 
-See the [product and engineering plan](docs/PLAN.md) for the UI, browser integrations, protocol roadmap, and pricing hypothesis.
+See the [product and engineering plan](docs/PLAN.md) for browser integrations and the protocol roadmap.

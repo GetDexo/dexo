@@ -2,7 +2,7 @@
 
 ## Product direction
 
-Build one private, dependable download manager for Windows, macOS, and Linux on common x64 and ARM64 systems. Its CLI and desktop UI are two controls for the same installed product, engine, job database, settings, and license. A download added in either interface appears in both. Browser extensions, OS share actions, and an optional local automation API are additional ways to submit jobs. Mobile operating systems, every CPU architecture, and every browser are later compatibility targets, not a launch promise.
+Build one privacy-conscious, dependable download manager for Windows, macOS, and Linux on common x64 and ARM64 systems. Its CLI and desktop UI are two controls for the same installed product, engine, job database, and settings. A download added in either interface appears in both. Browser extensions, OS share actions, and an optional local automation API are additional ways to submit jobs. Mobile operating systems, every CPU architecture, and every browser are later compatibility targets, not a launch promise. Dexo is free and open source under Apache-2.0, with optional donations and no paywalled features.
 
 IDM is a useful usability reference: it advertises segmented transfers, resume, scheduling, categories, and browser integration. aria2 is a useful engine reference: it supports HTTP(S), FTP, SFTP, BitTorrent, Metalink, multiple sources for one file, checksums, session recovery, and RPC control. The product should combine approachable controls with a capable, scriptable engine. Do not promise a fixed speed multiplier: acceleration depends on the server and network. [IDM features](https://www.internetdownloadmanager.com/features2.html), [aria2 features](https://aria2.github.io/manual/en/html/README.html)
 
@@ -70,7 +70,7 @@ Use yt-dlp as the first optional site extractor adapter. It maintains extractors
 
 Site support should be described as best effort: yt-dlp's supported-site list warns that listed sites can break when sites change. Provide `list-formats`, format selection, single item versus playlist, audio-only, subtitles, and metadata only after the basic adapter is stable. Never silently download a whole playlist from a single URL. Make authentication optional and explicit; store credentials or cookies only with user consent and protect them with the OS credential store. Avoid built-in DRM circumvention. [yt-dlp supported sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
 
-The yt-dlp source is under the Unlicense, but some distributed executables carry other licenses, including GPLv3+ for certain bundled builds. Review the exact artifact and its dependencies before shipping it with a paid installer. The initial adapter requires the user to install yt-dlp separately. [yt-dlp licensing notes](https://github.com/yt-dlp/yt-dlp#licensing)
+The yt-dlp source is under the Unlicense, but some distributed executables carry other licenses, including GPLv3+ for certain bundled builds. Review the exact artifact and its dependencies before bundling it. The initial adapter requires the user to install yt-dlp separately. [yt-dlp licensing notes](https://github.com/yt-dlp/yt-dlp#licensing)
 
 ## Browser delivery
 
@@ -90,13 +90,13 @@ Start with “Download with Dexo” on a link and a toolbar action for the curre
 3. **Expanded inputs and protocols:** batch URLs, mirrors, Metalink with hashes, then FTP/SFTP. Move the optional yt-dlp site adapter into the shared queue. Each must use the same job controls. Add BitTorrent/magnet support as its own adapter after the engine and desktop app are stable.
 4. **Browser handoff:** Chrome and Edge first, then Firefox, then Safari/macOS. Installer registers native hosts. Confirm a user-selected URL arrives in the shared queue, downloads, and reports success or failure. Test fresh installation and uninstall.
 5. **Polish and beta:** scheduling, categories, per-host limits, proxy support, accessible UI, crash recovery, signed packages, auto-update, and privacy policy. Test slow, changing, misbehaving, authenticated, and range-free servers on each OS.
-6. **Paid features:** enable only after free core and support costs are understood. Add account/license recovery, payment flow, offline grace period, and clear feature disclosure.
+6. **Open-source release:** ship source and reproducible build instructions under Apache-2.0. Add a contribution guide, issue templates, security disclosure path, and an optional donation link when an account is configured.
 
 Site media support is now an explicit adapter track. Its source maintenance stays with yt-dlp while the product owns job control and user experience. FTP and other protocols can follow user demand.
 
-## Free and paid proposal
+## Free and donation-supported
 
-Keep core downloading genuinely useful: unlimited download count and size, resume, basic queue, CLI/UI parity, browser handoff, supported protocols, and up to four connections per HTTP job free. Offer a **Pro** tier with advanced schedules and rules, bandwidth profiles, batch organization, and up to sixteen HTTP connections where useful. A starting pricing experiment is **US$15/year for up to three devices**, with local pricing considered after beta feedback. This is a hypothesis, not a published price. Do not claim more connections always means faster downloads; cap concurrency per host and honor server limits. Avoid ads, telemetry by default, paywalling recovery, or making the CLI less capable than the UI at the same tier.
+All download features are free: unlimited download count and size, resume, queue, CLI/UI parity, browser handoff, supported protocols, and connection controls. Optional donations support maintenance without feature gates. Do not claim more connections always means faster downloads; cap concurrency per host and honor server limits. Avoid ads and telemetry by default.
 
 ## Immediate next build slice
 

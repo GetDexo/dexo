@@ -1,6 +1,6 @@
 # Dexo build status
 
-This tracks the first sellable desktop release. A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
+This tracks the first public desktop release. A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
 
 | Area | Current state | Release gate |
 | --- | --- | --- |
@@ -11,6 +11,6 @@ This tracks the first sellable desktop release. A feature is done only when its 
 | Browser extensions | In development | Chrome, Edge, Firefox explicit handoff; Safari macOS container and packaging |
 | Other inputs | Planned | Batch URLs, mirrors, FTP/SFTP, Metalink; BitTorrent and magnets after core stability |
 | Installation | Cross-platform CI builds | Signed installers, service registration, extension native host registration, clean uninstall |
-| Commercial tier | Pricing hypothesis in plan | License and recovery flow, clear free/pro rules, purchase support and privacy policy |
+| Open-source project | Apache-2.0 selected; public repository | Contribution guide, security process, optional donation link, release notes and privacy policy |
 
-The first public beta should ship before the commercial tier. No paid feature should gate basic recovery or a usable download queue.
+All features remain free. Donations are optional and do not affect the download queue or recovery.
