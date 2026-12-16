@@ -1,0 +1,95 @@
+package bridge
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func frame(data []byte) []byte {
+	buf := make([]byte, 4+len(data))
+	binary.LittleEndian.PutUint32(buf[:4], uint32(len(data)))
+	copy(buf[4:], data)
+	return buf
+}
+
+func TestNativeFrameAndPing(t *testing.T) {
+	var output bytes.Buffer
+	if err := Run(context.Background(), bytes.NewReader(frame([]byte(`{"type":"ping"}`))), &output, Config{}); err != nil {
+		t.Fatal(err)
+	}
+	message, err := readFrame(&output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply Reply
+	if err := json.Unmarshal(message, &reply); err != nil || !reply.OK {
+		t.Fatalf("reply = %+v, error = %v", reply, err)
+	}
+	oversized := make([]byte, 4)
+	binary.LittleEndian.PutUint32(oversized, MaxMessageSize+1)
+	if _, err := readFrame(bytes.NewReader(oversized)); err == nil {
+		t.Fatal("oversized frame accepted")
+	}
+}
+
+func TestEnqueueUsesLocalServiceAndSafeOutput(t *testing.T) {
+	state := t.TempDir()
+	downloads := filepath.Join(t.TempDir(), "Downloads")
+	var gotOutput string
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "POST" || r.URL.Host != "127.0.0.1:39009" || r.URL.Path != "/v1/jobs" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		}
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			t.Error("missing token")
+		}
+		var body struct {
+			URL    string `json:"url"`
+			Output string `json:"output"`
+			Parts  int    `json:"parts"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if body.URL != "https://example.com/a%3Cb%3E.zip" || body.Parts != 4 {
+			t.Errorf("body = %+v", body)
+		}
+		gotOutput = body.Output
+		response, _ := json.Marshal(map[string]string{"id": "abcdef123456", "state": "queued", "output": body.Output})
+		return &http.Response{StatusCode: 201, Body: io.NopCloser(bytes.NewReader(response)), Header: make(http.Header)}, nil
+	})}
+	reply := Handle(context.Background(), Config{StateDir: state, DownloadDir: downloads, Client: client}, Message{Type: "enqueue", URL: "https://example.com/a%3Cb%3E.zip"})
+	if !reply.OK || reply.JobID != "abcdef123456" {
+		t.Fatalf("reply = %+v", reply)
+	}
+	if filepath.Dir(gotOutput) != downloads || strings.ContainsAny(filepath.Base(gotOutput), "<>") || !strings.HasSuffix(gotOutput, ".zip") {
+		t.Fatalf("unsafe output: %s", gotOutput)
+	}
+	if _, err := os.Stat(filepath.Join(state, "token")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRejectsUnsafeMessage(t *testing.T) {
+	for _, url := range []string{"file:///etc/passwd", "https://user:pass@example.com/x", "javascript:alert(1)", "https://"} {
+		reply := Handle(context.Background(), Config{}, Message{Type: "enqueue", URL: url})
+		if reply.OK {
+			t.Fatalf("accepted %q", url)
+		}
+	}
+	if reply := Handle(context.Background(), Config{}, Message{Type: "status", ID: "../../secret"}); reply.OK {
+		t.Fatal("accepted unsafe ID")
+	}
+}

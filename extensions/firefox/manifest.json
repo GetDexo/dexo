@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Dexo Download Manager",
+  "version": "0.1.0",
+  "description": "Send a selected link or page URL to Dexo.",
+  "permissions": ["activeTab", "contextMenus", "nativeMessaging"],
+  "background": { "scripts": ["background.js"] },
+  "action": { "default_title": "Download current page URL with Dexo" },
+  "browser_specific_settings": {
+    "gecko": { "id": "bridge@getdexo.net" }
+  }
+}
