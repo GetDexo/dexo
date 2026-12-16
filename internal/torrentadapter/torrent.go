@@ -22,6 +22,10 @@ const MaxTorrentFile = 10 << 20
 type Config struct {
 	ID, Source, Dir, StateDir string
 	OnProgress                func(done, total int64)
+	// DisableDHT confines deterministic local tests to explicitly supplied peers.
+	DisableDHT bool
+	// DownloadKBps is a per-session download cap. Zero uses Rain's default.
+	DownloadKBps int64
 }
 
 func ValidateMagnet(source string) error {
@@ -78,7 +82,12 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	c.ResumeOnStartup = false
 	c.RPCEnabled = false
 	c.DHTPort = 0 // A separate Rain session per job must not contend for the default port.
+	if cfg.DisableDHT {
+		c.DHTEnabled = false
+		c.Host = "127.0.0.1"
+	}
 	c.MaxOpenFiles = 0
+	c.SpeedLimitDownload = cfg.DownloadKBps
 	s, err := torrent.NewSession(c)
 	if err != nil {
 		return nil, fmt.Errorf("start torrent session: %w", err)
@@ -125,18 +134,24 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 		}
 	}
 	completedFiles := func() ([]string, error) {
-		progress()
 		fs, err := t.Files()
 		if err != nil {
 			return nil, err
 		}
 		out := make([]string, 0, len(fs))
+		var total int64
 		for _, f := range fs {
+			total += f.Length()
 			path := filepath.Join(t.Dir(), f.Path())
 			if rel, err := filepath.Rel(t.Dir(), path); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 				return nil, errors.New("torrent contains an unsafe file path")
 			}
 			out = append(out, path)
+		}
+		// Rain clears its live completed-byte counter after StopAfterDownload.
+		// A closed completion channel means every piece was hash verified.
+		if cfg.OnProgress != nil {
+			cfg.OnProgress(total, total)
 		}
 		return out, nil
 	}
@@ -149,6 +164,11 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 		case <-complete:
 			return completedFiles()
 		case err := <-stopped:
+			select {
+			case <-complete:
+				return completedFiles()
+			default:
+			}
 			st := t.Stats()
 			if err == nil && st.Bytes.Total > 0 && st.Bytes.Completed == st.Bytes.Total {
 				return completedFiles()
