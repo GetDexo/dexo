@@ -140,7 +140,8 @@ function jobCard(job) {
       bar.className = "progress-bar";
       bar.max = total;
       bar.value = Math.min(done, total);
-      bar.setAttribute("aria-label", job.type === "site" ? "Current media download progress" : "Download progress");
+      bar.setAttribute("aria-label", `${job.type === "site" ? "Current media progress" : "Download progress"} for ${filename}, job ${job.id}`);
+      bar.setAttribute("aria-valuetext", label);
       content.append(bar);
     }
   }
