@@ -112,6 +112,34 @@ func TestSiteJobReportsMissingYtDlp(t *testing.T) {
 	}
 }
 
+func TestSiteJobFailsWhenExtractorProducesNoFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := m.AddSite("https://example.com/empty-playlist", dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, job.ID, Failed)
+	got, err := m.Get(job.ID)
+	if err != nil || !strings.Contains(got.Error, "no downloaded files") || len(got.Files) != 0 {
+		t.Fatalf("empty site result = %+v, %v", got, err)
+	}
+}
+
 func TestPostSiteJobThroughAPI(t *testing.T) {
 	dir := t.TempDir()
 	m, err := Open(dir)

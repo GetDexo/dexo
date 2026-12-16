@@ -201,6 +201,9 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 		}
 		return nil, fmt.Errorf("yt-dlp: %w", err)
 	}
+	if len(files) == 0 {
+		return nil, errors.New("yt-dlp completed with no downloaded files")
+	}
 	return files, nil
 }
 
