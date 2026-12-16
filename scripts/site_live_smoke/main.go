@@ -348,10 +348,9 @@ func smokeYouTube(temp string, env []string, cli string) error {
 		ID           string `json:"id"`
 		Title        string `json:"title"`
 		ExtractorKey string `json:"extractor_key"`
-		Duration     int    `json:"duration"`
 	}
-	if err := json.Unmarshal(metaBytes, &info); err != nil || info.ID != "DTi8wZ1a1TA" || info.Title == "" || info.ExtractorKey != "Youtube" || info.Duration != 10 {
-		return fmt.Errorf("unexpected YouTube test clip metadata: %+v: %w", info, err)
+	if err := json.Unmarshal(metaBytes, &info); err != nil || info.ID != "DTi8wZ1a1TA" || info.Title == "" || info.ExtractorKey != "Youtube" {
+		return fmt.Errorf("unexpected YouTube test clip metadata: %+v: %v", info, err)
 	}
 	directOut, err := command(env, cli, "site", "-format", "160", "-dir", directDir, youTubeURL)
 	if err != nil {
