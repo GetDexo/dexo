@@ -22,6 +22,8 @@ The helper installs to `~/Applications/Dexo` on macOS or `~/.local/share/dexo` o
 
 Add `-desktop` to create a per-user launcher: `~/Applications/Dexo.app` on macOS or `dexo.desktop` in your XDG user applications directory on Linux. The launcher starts the installed `dexo-desktop` binary. Dexo checks the launcher before an upgrade or removal and refuses to overwrite foreign or modified files. An upgrade keeps an existing launcher even if you omit `-desktop` later.
 
+Add `-autostart` to start `dxo serve` automatically at your next login. On macOS the helper writes `~/Library/LaunchAgents/net.getdexo.service.plist`. On Linux it writes `net.getdexo.service.desktop` in the XDG user autostart directory (`$XDG_CONFIG_HOME/autostart`, or `~/.config/autostart`). Linux desktop environments must support XDG autostart; this does not start the service at a headless login. Installation does not start a process immediately, and `dxo shutdown` stops the current service until the next login. The helper checks exact entry contents before upgrades and removal, preserves the option in its receipt, and refuses a foreign or modified entry.
+
 If you already know the installed Chrome or Edge extension ID, use `./dexo-install install -chrome-id ID` or `-edge-id ID`; add `-firefox` to register Firefox. These options run the included native host registration tool with the installed host path. It refuses foreign browser manifests, and on Windows it also refuses foreign registry values. You can register the hosts later with `dexo-host-install` as shown below.
 
 Run `./dxo version` from the installed folder, then `./dxo ui` to open the local control panel. Run `./dexo-desktop` for a separate app-style window when Chrome, Edge, or Chromium is installed; see [DESKTOP.md](DESKTOP.md). To use `dxo` from any directory, add the installed folder to your shell's `PATH` or create a symlink to its `dxo` binary from a directory already on `PATH`.
@@ -43,6 +45,8 @@ The same `-chrome-id ID`, `-edge-id ID`, and `-firefox` install options register
 
 Add `-desktop` to install a per-user **Dexo** shortcut in the Windows Start Menu. The helper creates it through the Windows Shell Link API and records its exact file hash in the installation receipt. It refuses to replace or remove a shortcut whose bytes have changed. You can also launch `dexo-desktop.exe` directly.
 
+Add `-autostart` to start `dxo.exe serve` at your next Windows sign-in. The helper writes only `DexoService` under your own `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` registry key. It checks that an existing value exactly matches this installation before replacing or removing it. It does not run the service immediately or require administrator access.
+
 After loading the included Chrome or Edge unpacked extension and finding its ID, register the native host:
 
 ```powershell
@@ -60,6 +64,8 @@ For an upgrade, run `dxo shutdown` and wait for it to report that the service st
 To remove a helper-managed installation, run `dexo-install uninstall` with the same `-to` path you used for installation (or omit `-to` for the default path). Pass `-chrome`, `-edge`, and/or `-firefox` to remove host registrations that point to this installation. It refuses to remove browser registrations pointing elsewhere. Run the uninstaller from an extracted release folder or a copy outside the installation folder on Windows, because Windows cannot remove a running executable. Stop any running Dexo process first.
 
 If the installer created a desktop launcher, uninstall removes it automatically after verifying its contents. A modified or foreign launcher is left in place and reported as an error.
+
+An installation made with `-autostart` retains that setting across upgrades and removes its startup entry automatically on uninstall. You may also pass `-autostart` to uninstall to remove a matching entry from an older installation. An entry that points elsewhere or has changed is left in place and reported as an error. Stop the service with `dxo shutdown` before uninstalling; removing startup registration does not stop an already running process.
 
 For a manual installation, stop `dxo serve`, then unregister the browser hosts **before** removing the installation folder:
 

@@ -25,20 +25,22 @@ type receipt struct {
 	Files         map[string]string `json:"files"`
 	Desktop       bool              `json:"desktop,omitempty"`
 	DesktopSHA256 string            `json:"desktop_sha256,omitempty"`
+	Autostart     bool              `json:"autostart,omitempty"`
 }
 
 type browserOptions struct {
-	chromeID string
-	edgeID   string
-	firefox  bool
-	chrome   bool
-	edge     bool
-	desktop  bool
+	chromeID  string
+	edgeID    string
+	firefox   bool
+	chrome    bool
+	edge      bool
+	desktop   bool
+	autostart bool
 }
 
 func main() {
 	if len(os.Args) < 2 || (os.Args[1] != "install" && os.Args[1] != "uninstall") {
-		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-desktop] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-desktop] [-chrome] [-edge] [-firefox]"))
+		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-desktop] [-autostart] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-desktop] [-autostart] [-chrome] [-edge] [-firefox]"))
 	}
 	action := os.Args[1]
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
@@ -50,6 +52,7 @@ func main() {
 	edge := flags.Bool("edge", false, "unregister Edge on uninstall")
 	firefox := flags.Bool("firefox", false, "register or unregister Firefox native host")
 	desktop := flags.Bool("desktop", false, "install or remove a per-user desktop launcher")
+	autostart := flags.Bool("autostart", false, "start the per-user service at login")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		fail(err)
 	}
@@ -64,7 +67,7 @@ func main() {
 			fail(err)
 		}
 	}
-	options := browserOptions{chromeID: *chromeID, edgeID: *edgeID, firefox: *firefox, chrome: *chrome, edge: *edge, desktop: *desktop}
+	options := browserOptions{chromeID: *chromeID, edgeID: *edgeID, firefox: *firefox, chrome: *chrome, edge: *edge, desktop: *desktop, autostart: *autostart}
 	if action == "install" {
 		if *chrome || *edge {
 			fail(errors.New("use -chrome and -edge only with uninstall"))
@@ -161,11 +164,17 @@ func installFrom(source, target string, browsers browserOptions) error {
 			return err
 		}
 		browsers.desktop = browsers.desktop || oldReceipt.Desktop
+		browsers.autostart = browsers.autostart || oldReceipt.Autostart
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if browsers.desktop {
 		if err := verifyDesktopLauncher(target, runtime.GOOS); err != nil {
+			return err
+		}
+	}
+	if browsers.autostart {
+		if err := verifyAutostart(target, runtime.GOOS); err != nil {
 			return err
 		}
 	}
@@ -178,7 +187,7 @@ func installFrom(source, target string, browsers browserOptions) error {
 	if err != nil {
 		return err
 	}
-	receipt := receipt{Format: 1, Files: make(map[string]string, len(files)), Desktop: browsers.desktop, DesktopSHA256: oldReceipt.DesktopSHA256}
+	receipt := receipt{Format: 1, Files: make(map[string]string, len(files)), Desktop: browsers.desktop, DesktopSHA256: oldReceipt.DesktopSHA256, Autostart: browsers.autostart}
 	for _, rel := range files {
 		from := filepath.Join(source, filepath.FromSlash(rel))
 		to := filepath.Join(stage, filepath.FromSlash(rel))
@@ -227,6 +236,11 @@ func installFrom(source, target string, browsers browserOptions) error {
 			if err := recordWindowsShortcutHash(target); err != nil {
 				return fmt.Errorf("files installed, shortcut receipt failed: %w", err)
 			}
+		}
+	}
+	if browsers.autostart {
+		if err := installAutostart(target, runtime.GOOS); err != nil {
+			return fmt.Errorf("files installed, service autostart failed: %w", err)
 		}
 	}
 	if browsers.chromeID != "" || browsers.edgeID != "" || browsers.firefox {
@@ -426,8 +440,14 @@ func uninstallFrom(target string, browsers browserOptions) error {
 		return err
 	}
 	browsers.desktop = browsers.desktop || installedReceipt.Desktop
+	browsers.autostart = browsers.autostart || installedReceipt.Autostart
 	if browsers.desktop {
 		if err := verifyDesktopLauncher(target, runtime.GOOS); err != nil {
+			return err
+		}
+	}
+	if browsers.autostart {
+		if err := verifyAutostart(target, runtime.GOOS); err != nil {
 			return err
 		}
 	}
@@ -455,6 +475,11 @@ func uninstallFrom(target string, browsers browserOptions) error {
 	}
 	if browsers.desktop {
 		if err := removeDesktopLauncher(target, runtime.GOOS); err != nil {
+			return err
+		}
+	}
+	if browsers.autostart {
+		if err := removeAutostart(target, runtime.GOOS); err != nil {
 			return err
 		}
 	}
