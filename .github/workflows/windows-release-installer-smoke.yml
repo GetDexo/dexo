@@ -1,0 +1,67 @@
+name: Windows release installer smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Dexo draft or public release tag
+        required: true
+        default: v0.2.13
+
+permissions:
+  contents: read
+
+jobs:
+  install-and-uninstall:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download exact release installer and checksum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEXO_TAG: ${{ inputs.tag }}
+        run: |
+          if ($env:DEXO_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid release tag.' }
+          $name = "dexo-$env:DEXO_TAG-windows-amd64-setup-unsigned.exe"
+          gh release download $env:DEXO_TAG -R GetDexo/dexo -D $env:RUNNER_TEMP -p $name -p INSTALLER_SHA256SUMS
+          if ($LASTEXITCODE -ne 0) { throw 'Release asset download failed.' }
+          $installer = Join-Path $env:RUNNER_TEMP $name
+          $lines = @(Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'INSTALLER_SHA256SUMS'))
+          if ($lines.Count -ne 1 -or $lines[0] -cnotmatch ('^([0-9a-f]{64})  ' + [regex]::Escape($name) + '$')) {
+            throw 'Installer checksum file is malformed.'
+          }
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -cne $Matches[1]) { throw 'Installer SHA-256 mismatch.' }
+          "DEXO_INSTALLER=$installer" >> $env:GITHUB_ENV
+      - name: Install, verify, and uninstall exact release setup
+        shell: pwsh
+        env:
+          DEXO_TAG: ${{ inputs.tag }}
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Dexo\app'
+          $uninstaller = Join-Path $env:LOCALAPPDATA 'Dexo\Uninstall.exe'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dexo'
+          if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $uninstaller) -or (Test-Path $key)) {
+            throw 'Runner already has a Dexo installation.'
+          }
+          $result = Start-Process -FilePath $env:DEXO_INSTALLER -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer exited $($result.ExitCode)." }
+          $version = & (Join-Path $app 'dxo.exe') version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch [regex]::Escape($env:DEXO_TAG)) {
+            throw "Installed CLI version mismatch: $version"
+          }
+          & (Join-Path $app 'dexo-install.exe') status -json
+          if ($LASTEXITCODE -ne 0) { throw 'Installed status check failed.' }
+          if (-not (Test-Path -LiteralPath $uninstaller) -or -not (Test-Path $key)) {
+            throw 'Uninstaller or Add/Remove Programs registration is missing.'
+          }
+          $result = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Uninstaller exited $($result.ExitCode)." }
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Test-Path -LiteralPath $app) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 250
+          }
+          if ((Test-Path -LiteralPath $app) -or (Test-Path $key)) {
+            throw 'Dexo application or Add/Remove Programs registration remains after uninstall.'
+          }
