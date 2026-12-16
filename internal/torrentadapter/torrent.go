@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -127,7 +128,7 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 			}
 		} else {
 			st, err := os.Lstat(jobRoot)
-			if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+			if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || (runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0) {
 				return nil, errors.New("selected torrent resume requires its private real output directory")
 			}
 		}
