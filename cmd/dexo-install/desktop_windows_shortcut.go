@@ -23,7 +23,7 @@ $link.WorkingDirectory = [System.IO.Path]::GetDirectoryName($env:DEXO_SHORTCUT_T
 $link.Description = 'Dexo download manager'
 $link.Save()
 $check = $shell.CreateShortcut($env:DEXO_SHORTCUT_PATH)
-if ($check.TargetPath -ine $env:DEXO_SHORTCUT_TARGET -or $check.Arguments -ne '' -or $check.Description -ne 'Dexo download manager') { throw 'created shortcut target does not match' }
+if ($check.TargetPath -ine $env:DEXO_SHORTCUT_TARGET -or $check.Arguments -ne '' -or $check.Description -ne 'Dexo download manager') { throw ('created shortcut mismatch: target=' + $check.TargetPath + '; expected=' + $env:DEXO_SHORTCUT_TARGET + '; args=' + $check.Arguments + '; description=' + $check.Description) }
 `
 
 func shortcutCommand(path, target string) *exec.Cmd {
