@@ -16,6 +16,7 @@ go build -o dxo ./cmd/dxo
 ./dxo add -type torrent -dir ./downloads 'magnet:?xt=urn:btih:…'
 ./dxo add -type torrent -dir ./downloads ./release.torrent
 ./dxo add -type file -o ./archive.zip -proxy http://proxy.example:8080 https://example.com/archive.zip
+./dxo add -type file -o ./private.zip -auth-basic https://example.com/private.zip
 ./dxo add -type file -o ./archive.zip -sha256 HEX_DIGEST -mirror https://mirror.example.com/archive.zip https://example.com/archive.zip
 ./dxo add -type file -o ./archive.zip -category Work -not-before 2026-12-17T09:00:00+05:30 https://example.com/archive.zip
 ./dxo batch -dir ./downloads urls.txt
@@ -47,6 +48,8 @@ For a one-shot download without the service:
 ```
 
 The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It retries bounded transient HTTP failures and never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination. A queued file job can have up to eight additional HTTP(S) mirrors via repeatable `-mirror URL` flags or the UI. Dexo tries the primary URL first, then mirrors in order, keeping separate resumable partials for each source. Supply `-sha256` when source integrity matters: without it, Dexo trusts the first source that completes. Set `-limit-bps N` to cap the aggregate bytes per second of an HTTP or Metalink job. Set `-proxy URL` for an HTTP or HTTPS proxy on a file or Metalink job (or `get`); see [PROXY.md](docs/PROXY.md).
+
+Use `-auth-basic` or the UI's Basic authentication fields for protected HTTPS files. Dexo prompts in the terminal or captures the fields in its local UI, stores credentials in the operating system vault, and saves only an opaque reference with the job. See [CREDENTIALS.md](docs/CREDENTIALS.md).
 
 Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls, with live progress for the current media item. For a one-shot site download without the queue:
 
