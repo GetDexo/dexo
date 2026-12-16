@@ -2,6 +2,7 @@
 // only a disposable profile, HOME, native-host registration, and Dexo state.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { connect } from "node:net";
 import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -11,7 +12,11 @@ import { fileURLToPath } from "node:url";
 
 const firefox = process.env.FIREFOX_BINARY;
 const geckodriver = process.env.GECKODRIVER;
+const extensionArchive = process.env.DEXO_EXTENSION_ARCHIVE;
 if (!firefox || !geckodriver) throw new Error("Set FIREFOX_BINARY and GECKODRIVER to executable paths.");
+if (extensionArchive && (!path.isAbsolute(extensionArchive) || path.extname(extensionArchive).toLowerCase() !== ".xpi")) {
+  throw new Error("DEXO_EXTENSION_ARCHIVE must be an absolute path to a Firefox XPI.");
+}
 const captureStoreAsset = process.argv.includes("--capture-store-asset");
 if (process.argv.some((argument) => argument.startsWith("--") && argument !== "--capture-store-asset")) {
   throw new Error("Only --capture-store-asset is supported.");
@@ -49,7 +54,7 @@ function run(binary, args, env, timeout = 120000) {
 }
 
 await assertDexoPortFree();
-await Promise.all([access(firefox), access(geckodriver)]);
+await Promise.all([access(firefox), access(geckodriver), ...(extensionArchive ? [access(extensionArchive)] : [])]);
 const temp = await mkdtemp(path.join(os.tmpdir(), "dexo-firefox-live-"));
 const home = path.join(temp, "home");
 const state = path.join(temp, "state");
@@ -68,8 +73,9 @@ try {
     run("go", ["build", "-o", executable(name), packagePath], env);
   }
   run(executable("dexo-host-install"), ["-host", executable("dexo-native-host"), "-firefox"], env);
-  run("python3", ["scripts/package_extensions.py", "--output", temp], env);
-  const xpi = path.join(temp, "dexo-firefox.xpi");
+  if (!extensionArchive) run("python3", ["scripts/package_extensions.py", "--output", temp], env);
+  const xpi = extensionArchive || path.join(temp, "dexo-firefox.xpi");
+  const xpiSHA256 = createHash("sha256").update(await readFile(xpi)).digest("hex");
   const body = Buffer.from("Dexo real Firefox native handoff\n");
   fixture = createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": body.length });
@@ -160,7 +166,7 @@ try {
     await writeFile(destination, png);
     console.log(`Captured real Firefox popup at ${destination}`);
   }
-  console.log(`Real Firefox ${session.capabilities.browserVersion}: popup → registered native host → shared Dexo queue → verified file (${id})`);
+  console.log(`Real Firefox ${session.capabilities.browserVersion}: popup → registered native host → shared Dexo queue → verified file (${id}); XPI SHA-256 ${xpiSHA256}`);
 } catch (error) {
   error.message += driverLog ? `\nGeckodriver: ${driverLog.slice(-10000)}` : "";
   throw error;
