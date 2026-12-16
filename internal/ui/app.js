@@ -8,6 +8,9 @@ const jobsNode = document.getElementById("jobs");
 const listMessage = document.getElementById("list-message");
 const formMessage = document.getElementById("form-message");
 const form = document.getElementById("add-form");
+const batchForm = document.getElementById("batch-form");
+const batchMessage = document.getElementById("batch-message");
+const batchResults = document.getElementById("batch-results");
 
 function setMessage(node, text, error = false) {
   node.textContent = text;
@@ -16,7 +19,7 @@ function setMessage(node, text, error = false) {
 
 function setConnected(connected) {
   document.getElementById("auth-message").classList.toggle("hidden", connected);
-  form.querySelectorAll("input, button, select").forEach((element) => { element.disabled = !connected; });
+  for (const current of [form, batchForm]) current.querySelectorAll("input, button, select, textarea").forEach((element) => { element.disabled = !connected; });
   document.getElementById("refresh").disabled = !connected;
 }
 
@@ -155,6 +158,41 @@ form.addEventListener("submit", async (event) => {
     await refresh();
   } catch (error) { setMessage(formMessage, error.message, true); }
   finally { button.disabled = false; }
+});
+batchForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = document.getElementById("batch-button");
+  button.disabled = true;
+  batchResults.replaceChildren();
+  let urls;
+  let queued = 0;
+  try {
+    urls = DexoBatch.parse(batchForm.elements.urls.value);
+    const directory = batchForm.elements.dir.value;
+    const parts = Number(batchForm.elements.parts.value);
+    const start = Number(batchForm.elements.start.value);
+    if (!Number.isInteger(parts) || parts < 1 || parts > 32) throw new Error("Connections must be between 1 and 32.");
+    if (!Number.isInteger(start) || start < 1 || start > 999999 || start + urls.length - 1 > 999999) throw new Error("Start number must keep all files within 1 to 999999.");
+    const outputs = urls.map((url, index) => DexoBatch.output(directory, start + index, url));
+    setMessage(batchMessage, `Queueing 0 of ${urls.length} files…`);
+    for (const [index, url] of urls.entries()) {
+      const job = await api("/v1/jobs", { method: "POST", body: { type: "file", url, output: outputs[index], parts } });
+      queued++;
+      batchResults.append(textElement("li", "", `${job.id}: ${url}`));
+      setMessage(batchMessage, `Queueing ${queued} of ${urls.length} files…`);
+    }
+    batchForm.elements.urls.value = "";
+    batchForm.elements.start.value = "1";
+    setMessage(batchMessage, `Queued all ${queued} file${queued === 1 ? "" : "s"}.`);
+    await refresh();
+  } catch (error) {
+    if (urls && queued) {
+      batchForm.elements.urls.value = urls.slice(queued).join("\n");
+      batchForm.elements.start.value = String(Number(batchForm.elements.start.value) + queued);
+      setMessage(batchMessage, `Queued ${queued} of ${urls.length}. Item ${queued + 1} failed: ${error.message} The remaining ${urls.length - queued} URL(s) are left above for retry.`, true);
+      await refresh();
+    } else setMessage(batchMessage, error.message, true);
+  } finally { button.disabled = false; }
 });
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("show-all").addEventListener("change", refresh);

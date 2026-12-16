@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-//go:embed index.html app.js style.css
+//go:embed index.html app.js batch.js style.css
 var assets embed.FS
 
 // Handler serves only the UI shell and static assets. Mount it at /ui/ beside
@@ -26,6 +26,8 @@ func Handler() http.Handler {
 			name, contentType = "index.html", "text/html; charset=utf-8"
 		case "/ui/app.js":
 			name, contentType = "app.js", "text/javascript; charset=utf-8"
+		case "/ui/batch.js":
+			name, contentType = "batch.js", "text/javascript; charset=utf-8"
 		case "/ui/style.css":
 			name, contentType = "style.css", "text/css; charset=utf-8"
 		default:

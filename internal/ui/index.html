@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Dexo — Downloads</title>
   <link rel="stylesheet" href="/ui/style.css">
+  <script src="/ui/batch.js" defer></script>
   <script src="/ui/app.js" defer></script>
 </head>
 <body>
@@ -34,6 +35,21 @@
           <div id="sha256-field"><label for="sha256">Expected SHA-256 (optional)</label><input id="sha256" name="sha256" type="text" pattern="[A-Fa-f0-9]{64}" placeholder="64-character hex digest" autocomplete="off"><small>Dexo verifies the complete file before publishing it.</small></div>
           <label class="check hidden" id="playlist-field"><input id="playlist" name="playlist" type="checkbox"> Download playlist</label>
           <div class="form-actions"><button type="submit" id="add-button">Add download</button><p id="form-message" class="message" role="status" aria-live="polite"></p></div>
+        </form>
+      </section>
+      <section class="card batch-card" aria-labelledby="batch-title">
+        <div><h2 id="batch-title">Add multiple files</h2><p>Paste one HTTP or HTTPS URL per line. Blank lines and lines starting with # are ignored.</p></div>
+        <form id="batch-form">
+          <label for="batch-urls">File URLs</label>
+          <textarea id="batch-urls" name="urls" rows="6" required aria-describedby="batch-help" placeholder="https://example.com/first.zip&#10;https://example.com/second.zip"></textarea>
+          <small id="batch-help">Up to 1,000 URLs and 1 MiB of text. Each line can be up to 4,096 bytes.</small>
+          <div class="form-row">
+            <div class="grow"><label for="batch-dir">Output folder</label><input id="batch-dir" name="dir" type="text" required placeholder="/path/to/Downloads" autocomplete="off"><small>Use an existing folder on this computer. Dexo gives files numbered names.</small></div>
+            <div class="parts"><label for="batch-parts">Connections</label><input id="batch-parts" name="parts" type="number" min="1" max="32" value="4" required></div>
+            <div class="parts"><label for="batch-start">Start number</label><input id="batch-start" name="start" type="number" min="1" max="999999" value="1" required><small>Advances after a partial failure.</small></div>
+          </div>
+          <div class="form-actions"><button type="submit" id="batch-button">Add files</button><p id="batch-message" class="message" role="status" aria-live="polite"></p></div>
+          <ul id="batch-results" class="batch-results" aria-label="Queued batch jobs"></ul>
         </form>
       </section>
       <section class="downloads" aria-labelledby="jobs-title">

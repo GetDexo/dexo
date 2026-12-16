@@ -2,3 +2,4 @@
 .progress-label{font-size:12px;color:#52637d;margin:10px 0 4px}.progress-bar{display:block;width:100%;height:8px;accent-color:#2463eb}#sha256-field{margin-top:18px}
 
 select{width:100%;border:1px solid #cbd4e1;border-radius:10px;background:#fff;color:#192436;font:inherit;padding:12px 13px;margin-bottom:16px}#playlist-field{margin-top:16px}
+.batch-card{display:grid;grid-template-columns:250px 1fr;gap:34px;padding:30px;margin-top:18px}.batch-card p{line-height:1.5;margin:8px 0 0}textarea{width:100%;min-height:130px;resize:vertical;border:1px solid #cbd4e1;border-radius:10px;background:#fff;color:#192436;font:inherit;padding:12px 13px;outline:none}textarea:focus-visible{outline:3px solid #8db0ff;outline-offset:2px}.batch-results{margin:12px 0 0;padding-left:20px;color:#566278;font-size:12px;overflow-wrap:anywhere}.batch-results li+li{margin-top:4px}@media(max-width:760px){.batch-card{grid-template-columns:1fr;padding:22px;gap:20px}}
