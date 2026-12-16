@@ -31,6 +31,7 @@ go build -o dxo ./cmd/dxo
 ./dxo batch -dir ./downloads urls.txt
 ./dxo formats 'https://example.com/watch?v=123'
 ./dxo add -type site -format 18 -dir ./downloads 'https://example.com/watch?v=123'
+./dxo add -type site -audio-format mp3 -dir ./downloads 'https://example.com/watch?v=123'
 ./dxo ps
 ./dxo inspect JOB_ID
 ./dxo watch JOB_ID
@@ -66,7 +67,7 @@ Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-d
 ./dxo site -dir ./downloads 'https://example.com/watch?v=123'
 ```
 
-Some site formats require FFmpeg. yt-dlp can change as websites change, and supported sites can temporarily break.
+Use `-audio-format best` for the original audio or `-audio-format mp3` (also `m4a`, `opus`, `flac`, and other supported formats) to extract audio. Audio extraction requires FFmpeg and ffprobe. Some site formats require FFmpeg. yt-dlp can change as websites change, and supported sites can temporarily break.
 
 Anonymous FTP and SSH-agent SFTP downloads also use the shared queue. FTP is unencrypted and lacks a strong content hash, so Dexo rejects embedded credentials and resumes only after checking server metadata and saved partial data. SFTP requires a loaded SSH agent and a trusted `known_hosts` entry; Dexo does not store keys or passwords. See [FTP.md](docs/FTP.md) and [SFTP.md](docs/SFTP.md). Site format discovery and selection are described in [SITE_FORMATS.md](docs/SITE_FORMATS.md).
 

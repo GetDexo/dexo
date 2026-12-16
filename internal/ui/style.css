@@ -50,7 +50,7 @@ button.secondary{background:transparent;color:var(--accent)}
 button.secondary:hover:not(:disabled){background:var(--accent-soft);filter:none}
 .message{min-height:20px;font-size:12px;color:var(--muted)}.message.error{color:var(--danger)}
 .check{display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:500;margin:0}
-#sha256-field,#bandwidth-field,#proxy-field,#mirrors-field,#format-field,#auth-field,#torrent-files-field{margin-top:18px}
+#sha256-field,#bandwidth-field,#proxy-field,#mirrors-field,#format-field,#audio-format-field,#auth-field,#torrent-files-field{margin-top:18px}
 #playlist-field{margin-top:16px}
 #list-formats{margin-top:10px}
 #auth-field .check{margin-bottom:0}#auth-inputs .form-row{margin-top:12px}

@@ -44,6 +44,30 @@ func TestFormatArgsAndValidation(t *testing.T) {
 	}
 }
 
+func TestAudioOnlyArgsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	args, err := (Config{URL: "https://example.com/watch", Dir: dir, AudioFormat: "mp3"}).Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSuffix := []string{"--no-playlist", "--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--", "https://example.com/watch"}
+	if !reflect.DeepEqual(args[len(args)-len(wantSuffix):], wantSuffix) {
+		t.Fatalf("audio arguments = %q", args)
+	}
+	for _, value := range []string{"-mp3", "MP3", "mp3/best", "mp3 --exec", "mp3\n--exec"} {
+		if err := ValidateAudioFormat(value); err == nil {
+			t.Fatalf("accepted audio format %q", value)
+		}
+	}
+	args, err = (Config{URL: "https://example.com/watch", Dir: dir, Format: "18", AudioFormat: "m4a"}).Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(args[len(args)-8:], []string{"--no-playlist", "--format", "18", "--extract-audio", "--audio-format", "m4a", "--", "https://example.com/watch"}) {
+		t.Fatalf("explicit format audio arguments = %q", args)
+	}
+}
+
 func TestListFormatsUsesSafeArguments(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell test fixture")

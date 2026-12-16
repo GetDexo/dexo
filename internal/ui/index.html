@@ -57,6 +57,7 @@
             <fieldset id="torrent-selection" class="hidden"><legend>Files to download</legend><div id="torrent-file-list"></div></fieldset>
           </div>
           <label class="check hidden" id="playlist-field"><input id="playlist" name="playlist" type="checkbox"> Download playlist</label>
+          <div id="audio-format-field" class="hidden"><label for="audio-format">Audio only (optional)</label><select id="audio-format" name="audioFormat" aria-describedby="audio-format-help"><option value="">Keep video or site default</option><option value="best">Best original audio</option><option value="mp3">MP3</option><option value="m4a">M4A</option><option value="opus">Opus</option><option value="flac">FLAC</option><option value="wav">WAV</option></select><small id="audio-format-help">Audio extraction requires FFmpeg and ffprobe. Converted formats may take longer.</small></div>
           <div id="format-field" class="hidden">
             <label for="format">Format ID (optional)</label>
             <input id="format" name="format" type="text" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="For example, 18 or bestaudio" autocomplete="off" aria-describedby="format-help">

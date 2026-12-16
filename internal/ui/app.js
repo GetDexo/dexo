@@ -41,6 +41,7 @@ function setConnected(connected) {
   document.getElementById("auth-message").classList.toggle("hidden", connected);
   for (const current of [form, batchForm, settingsForm]) current.querySelectorAll("input, button, select, textarea").forEach((element) => { element.disabled = !connected; });
   form.elements.format.disabled = !connected || form.elements.type.value !== "site";
+  form.elements.audioFormat.disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("list-formats").disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("refresh").disabled = !connected;
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
@@ -147,6 +148,7 @@ function jobCard(job) {
     ...(job.not_before ? [["Start after", new Date(job.not_before).toLocaleString()]] : []),
     ...(job.sha256 ? [["Expected SHA-256", job.sha256]] : []),
     ...(job.format ? [["Site format", job.format]] : []),
+    ...(job.audio_format ? [["Audio format", job.audio_format]] : []),
     ...(job.proxy_url ? [["HTTP proxy", job.proxy_url]] : []),
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
   for (const mirror of job.mirrors || []) lines.append(textElement("p", "", `Mirror: ${mirror}`));
@@ -238,11 +240,13 @@ function updateType() {
   form.elements.url.placeholder = torrent ? "magnet:?xt=urn:btih:… or /path/to/file.torrent" : "https://example.com/archive.zip";
   document.getElementById("parts-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("playlist-field").classList.toggle("hidden", !site);
+  document.getElementById("audio-format-field").classList.toggle("hidden", !site);
   document.getElementById("format-field").classList.toggle("hidden", !site);
   document.getElementById("torrent-files-field").classList.toggle("hidden", !torrent);
   document.getElementById("inspect-torrent").disabled = !torrent || !token;
   if (!torrent) clearTorrentPreview();
   form.elements.format.disabled = !site || !token;
+  form.elements.audioFormat.disabled = !site || !token;
   document.getElementById("list-formats").disabled = !site || !token;
   document.getElementById("sha256-field").classList.toggle("hidden", site || metalink || torrent || remote);
   document.getElementById("bandwidth-field").classList.toggle("hidden", site || torrent || remote);
@@ -273,7 +277,7 @@ form.addEventListener("submit", async (event) => {
     const body = {type: form.elements.type.value, url: form.elements.url.value.trim(), category: form.elements.category.value.trim()};
     const notBefore = scheduledTime(form.elements.notBefore.value);
     if (notBefore) body.not_before = notBefore;
-    if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); }
+    if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); body.audio_format = form.elements.audioFormat.value; }
     else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
     else if (torrent) {
       body.dir = form.elements.output.value.trim();

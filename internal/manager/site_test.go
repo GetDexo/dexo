@@ -27,7 +27,7 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 	lateProgress := make(chan struct{})
 	var attempts atomic.Int32
 	m.siteRun = func(ctx context.Context, c site.Config) ([]string, error) {
-		if c.URL != "https://example.com/watch" || c.Dir != dir || !c.Playlist || c.Format != "18" {
+		if c.URL != "https://example.com/watch" || c.Dir != dir || !c.Playlist || c.Format != "18" || c.AudioFormat != "mp3" {
 			t.Errorf("unexpected site config: %+v", c)
 		}
 		if attempts.Add(1) == 1 {
@@ -41,11 +41,11 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 		c.OnProgress(site.Progress{Done: 100, Total: 100})
 		return []string{filepath.Join(dir, "one.mp4"), filepath.Join(dir, "two.mp4")}, nil
 	}
-	j, err := m.AddSiteWithFormat("https://example.com/watch", dir, true, "18")
+	j, err := m.addSiteWithOptionsAt("https://example.com/watch", dir, true, "18", "mp3", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if j.Type != "site" || j.Output != dir || !j.Playlist || j.Format != "18" {
+	if j.Type != "site" || j.Output != dir || !j.Playlist || j.Format != "18" || j.AudioFormat != "mp3" {
 		t.Fatalf("new site job = %+v", j)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -86,7 +86,7 @@ func TestSiteJobPauseResumeAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := reopened.Get(j.ID)
-	if err != nil || stored.Type != "site" || stored.Format != "18" || len(stored.Files) != 2 {
+	if err != nil || stored.Type != "site" || stored.Format != "18" || stored.AudioFormat != "mp3" || len(stored.Files) != 2 {
 		t.Fatalf("stored site job = %+v, %v", stored, err)
 	}
 }
@@ -146,7 +146,7 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/watch", "dir": dir, "playlist": true, "format": "18"})
+	input, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/watch", "dir": dir, "playlist": true, "format": "18", "audio_format": "mp3"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &j); err != nil {
 		t.Fatal(err)
 	}
-	if j.Type != "site" || !j.Playlist || j.Format != "18" {
+	if j.Type != "site" || !j.Playlist || j.Format != "18" || j.AudioFormat != "mp3" {
 		t.Fatalf("API job = %+v", j)
 	}
 	reopened, err := Open(dir)
@@ -169,8 +169,23 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := reopened.Get(j.ID)
-	if err != nil || stored.Format != "18" {
+	if err != nil || stored.Format != "18" || stored.AudioFormat != "mp3" {
 		t.Fatalf("stored site format = %+v, %v", stored, err)
+	}
+}
+
+func TestAudioFormatRejectsUnsupportedJobs(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/v1/jobs", strings.NewReader(`{"type":"file","url":"https://example.com/archive.zip","output":"/tmp/archive.zip","audio_format":"mp3"}`))
+	req.Header.Set("Authorization", "Bearer secret")
+	res := httptest.NewRecorder()
+	Handler(m, "secret").ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "site jobs only") {
+		t.Fatalf("status = %d: %s", res.Code, res.Body.String())
 	}
 }
 

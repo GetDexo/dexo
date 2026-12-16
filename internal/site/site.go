@@ -22,11 +22,12 @@ const progressTemplate = "download:DEXO_PROGRESS\t%(progress.downloaded_bytes)j\
 type Progress struct{ Done, Total int64 }
 
 type Config struct {
-	URL        string
-	Dir        string
-	Playlist   bool
-	Format     string
-	OnProgress func(Progress)
+	URL         string
+	Dir         string
+	Playlist    bool
+	Format      string
+	AudioFormat string
+	OnProgress  func(Progress)
 }
 
 func (c Config) Args() ([]string, error) {
@@ -34,6 +35,9 @@ func (c Config) Args() ([]string, error) {
 		return nil, err
 	}
 	if err := ValidateFormat(c.Format); err != nil {
+		return nil, err
+	}
+	if err := ValidateAudioFormat(c.AudioFormat); err != nil {
 		return nil, err
 	}
 	if c.Dir == "" {
@@ -52,8 +56,23 @@ func (c Config) Args() ([]string, error) {
 	}
 	if c.Format != "" {
 		args = append(args, "--format", c.Format)
+	} else if c.AudioFormat != "" {
+		args = append(args, "--format", "bestaudio/best")
+	}
+	if c.AudioFormat != "" {
+		args = append(args, "--extract-audio", "--audio-format", c.AudioFormat)
 	}
 	return append(args, "--", c.URL), nil
+}
+
+// ValidateAudioFormat permits only yt-dlp's single audio format names.
+func ValidateAudioFormat(value string) error {
+	switch value {
+	case "", "best", "aac", "alac", "flac", "m4a", "mp3", "opus", "vorbis", "wav":
+		return nil
+	default:
+		return errors.New("audio format must be best, aac, alac, flac, m4a, mp3, opus, vorbis, or wav")
+	}
 }
 
 // ValidateFormat accepts a single yt-dlp format ID, not an option or expression.

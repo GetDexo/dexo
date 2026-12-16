@@ -16,7 +16,7 @@ The page follows Dexo's website design tokens. Its theme defaults to the browser
 
 The UI supports adding direct HTTP(S) files, bounded batches of HTTP(S) files, Metalink manifests, and yt-dlp site jobs. It shows active and finished jobs, details, and pause, resume, and cancel controls. HTTP jobs show received bytes and a progress bar when the server provides a total size. An optional expected SHA-256 digest verifies a complete HTTP file before it is published.
 
-For a site job, **List available formats** asks yt-dlp for the current page's format table through the authenticated local service. Enter one format ID to request that format, or leave the field blank for yt-dlp's default. Format lists depend on the site and may change. Dexo does not load yt-dlp configuration files or browser credentials for this operation. Playlists remain off unless explicitly selected.
+For a site job, **List available formats** asks yt-dlp for the current page's format table through the authenticated local service. Enter one format ID to request that format, or leave the field blank for yt-dlp's default. **Audio only** requests the best audio source and optionally converts it to MP3, M4A, Opus, FLAC, or WAV using FFmpeg and ffprobe. An explicit format ID overrides the audio source choice. Format lists depend on the site and may change. Dexo does not load yt-dlp configuration files or browser credentials for this operation. Playlists remain off unless explicitly selected.
 
 Running site jobs report the current media item's received and total bytes when yt-dlp provides them. The queue refreshes this progress every few seconds. In a playlist, the bar resets for each item; it is not the percentage of the whole playlist.
 

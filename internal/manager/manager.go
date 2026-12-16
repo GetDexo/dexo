@@ -56,6 +56,7 @@ type Job struct {
 	TotalBytes     int64           `json:"total_bytes,omitempty"`
 	Playlist       bool            `json:"playlist,omitempty"`
 	Format         string          `json:"format,omitempty"`
+	AudioFormat    string          `json:"audio_format,omitempty"`
 	Files          []string        `json:"files,omitempty"`
 	SelectedFiles  []string        `json:"selected_files,omitempty"`
 	NotBefore      *time.Time      `json:"not_before,omitempty"`
@@ -286,6 +287,10 @@ func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format st
 }
 
 func (m *Manager) addSiteWithFormatAt(rawURL, dir string, playlist bool, format, category string, notBefore *time.Time) (Job, error) {
+	return m.addSiteWithOptionsAt(rawURL, dir, playlist, format, "", category, notBefore)
+}
+
+func (m *Manager) addSiteWithOptionsAt(rawURL, dir string, playlist bool, format, audioFormat, category string, notBefore *time.Time) (Job, error) {
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
 	}
@@ -293,10 +298,10 @@ func (m *Manager) addSiteWithFormatAt(rawURL, dir string, playlist bool, format,
 	if err != nil {
 		return Job{}, err
 	}
-	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist, Format: format}).Args(); err != nil {
+	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist, Format: format, AudioFormat: audioFormat}).Args(); err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Category: category, Playlist: playlist, Format: format, NotBefore: notBefore})
+	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Category: category, Playlist: playlist, Format: format, AudioFormat: audioFormat, NotBefore: notBefore})
 }
 
 func firstCategory(values []string) string {
@@ -514,7 +519,7 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 	var files []string
 	switch job.Type {
 	case "site":
-		files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format, OnProgress: func(p site.Progress) {
+		files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format, AudioFormat: job.AudioFormat, OnProgress: func(p site.Progress) {
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && current.State == Running {
 				current.BytesDone, current.TotalBytes = p.Done, p.Total
