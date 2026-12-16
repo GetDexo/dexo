@@ -33,8 +33,13 @@ jobs:
           node --check extensions/firefox/popup.js
           node --check safari/Extension/Resources/background.js
           node --check safari/Extension/Resources/popup.js
-          node --test internal/ui/batch.test.cjs extensions/test_handoff.cjs safari/tests/popup.test.cjs
+          node --test internal/ui/batch.test.cjs extensions/test_handoff.cjs safari/tests/*.test.cjs
           python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
+      - name: Verify portable release archive
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          go run ./scripts/release -version v0.0.0-ci -targets linux/amd64 -out "$RUNNER_TEMP/dexo-ci-release"
+          go run ./scripts/release/verify -version v0.0.0-ci -targets linux/amd64 -dir "$RUNNER_TEMP/dexo-ci-release"
 
   cross-build:
     runs-on: ubuntu-latest
@@ -78,3 +83,7 @@ jobs:
           go-version-file: go.mod
       - name: Build unsigned Safari container
         run: xcodebuild -project safari/DexoSafari.xcodeproj -target DexoSafari -configuration Debug -sdk macosx CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Check Safari bridge protocol
+        run: |
+          swiftc -parse-as-library safari/Extension/SafariWebExtensionHandler.swift safari/tests/BridgeProtocolTests.swift -o "$RUNNER_TEMP/dexo-safari-bridge-tests"
+          "$RUNNER_TEMP/dexo-safari-bridge-tests"
