@@ -3,10 +3,11 @@
 Dexo does not yet accept saved HTTP, FTP, or FTPS credentials. The existing
 anonymous FTP and unauthenticated HTTP paths remain the supported behavior.
 `internal/secretref` supplies an opaque, random reference and a fail-closed
-vault boundary for future support. `NativeStore()` uses macOS Keychain on
-macOS and Windows Credential Manager on Windows. It returns `ErrUnavailable`
-on Linux until a compatible direct backend is verified. No job field stores a
-credential reference yet, and no user-facing path calls the vault.
+vault boundary for future support. `NativeStore()` uses macOS Keychain,
+Windows Credential Manager, or Linux Secret Service according to the host OS.
+On Linux it requires an existing user D-Bus session and an unlocked default
+collection; otherwise operations return `ErrUnavailable`. No job field stores
+a credential reference yet, and no user-facing path calls the vault.
 
 The job record must contain only a `dexo-secret:v1:` reference, never a
 password, authentication header, cookie, or credential-bearing URL. The vault
@@ -32,7 +33,7 @@ remain anonymous because it sends credentials without transport protection.
 | --- | --- | --- | --- |
 | macOS | [Keychain Services](https://developer.apple.com/documentation/Security/adding-a-password-to-the-keychain) | Direct `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, and `SecItemDelete` calls through [`purego` v0.9.0](https://github.com/ebitengine/purego), without cgo or subprocesses | Locked or denied keychain item |
 | Windows | [Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew) | Implemented with [`danieljoos/wincred` v1.2.3](https://github.com/danieljoos/wincred), native API calls, no shell; 2,560-byte secret limit | Credential Manager unavailable or access denied |
-| Linux | [Secret Service](https://specifications.freedesktop.org/secret-service/latest/description.html) | User session D-Bus through a reviewed Go implementation | No user session bus, daemon, or unlocked collection |
+| Linux | [Secret Service](https://specifications.freedesktop.org/secret-service/latest/description.html) | Direct user-session D-Bus calls through [`godbus/dbus/v5` v5.2.2](https://github.com/godbus/dbus), no shell, prompts, or file fallback | No user session bus, daemon, or unlocked default collection |
 
 [go-keyring/keyring](https://github.com/go-keyring/keyring) claims pure-Go
 support for all three stores, but even its first release requires Go 1.26.4;
@@ -50,9 +51,14 @@ The Windows adapter has OS-independent tests for target naming, failure
 propagation, and absence of secrets from references. Windows builds compile
 with `CGO_ENABLED=0`. CI runs a live Windows Credential Manager round trip
 with `DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref`; it passed on the
-Windows GitHub runner for commit `c73098f`. Linux fail-closed behavior is
-tested by platform-specific unit tests and cross-builds; no live Linux run
-has been done.
+Windows GitHub runner for commit `c73098f`. The Linux adapter passed an opt-in
+create/read/replace/delete/missing round trip against GNOME Keyring in a local
+Debian container with `dbus-run-session`. CI repeats that test on Ubuntu with
+an ephemeral, unlocked Keyring. The Linux code uses the Secret Service
+protocol's `plain` session over the current user's Unix-socket D-Bus
+connection. It rejects remote bus addresses and does not add a plaintext
+storage fallback. It refuses to launch a bus or unlock a collection itself,
+and D-Bus operations have a 10-second deadline.
 
 ## Current URL guard
 

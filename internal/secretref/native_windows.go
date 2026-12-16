@@ -10,7 +10,7 @@ import (
 
 type windowsDriver struct{}
 
-func systemDriver() credentialDriver { return windowsDriver{} }
+func nativeVault() Vault { return credentialVault{driver: windowsDriver{}} }
 
 func (windowsDriver) write(target string, secret []byte) error {
 	// Windows Credential Manager permits at most 2,560 bytes per credential.

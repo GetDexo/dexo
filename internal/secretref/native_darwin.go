@@ -49,12 +49,12 @@ var keychainLoader struct {
 	err error
 }
 
-func systemDriver() credentialDriver {
+func nativeVault() Vault {
 	keychainLoader.Do(func() { keychainLoader.api, keychainLoader.err = loadKeychainAPI() })
 	if keychainLoader.err != nil {
 		return nil
 	}
-	return macKeychainDriver{keychainLoader.api}
+	return credentialVault{driver: macKeychainDriver{keychainLoader.api}}
 }
 
 type macKeychainDriver struct{ api *keychainAPI }

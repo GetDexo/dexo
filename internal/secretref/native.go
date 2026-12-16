@@ -15,13 +15,6 @@ type credentialDriver interface {
 
 type credentialVault struct{ driver credentialDriver }
 
-func nativeVault() Vault {
-	if driver := systemDriver(); driver != nil {
-		return credentialVault{driver: driver}
-	}
-	return nil
-}
-
 func credentialTarget(ref Ref) (string, error) {
 	if _, err := Parse(string(ref)); err != nil {
 		return "", err

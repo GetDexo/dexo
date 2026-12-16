@@ -6,6 +6,7 @@ require (
 	github.com/cenkalti/rain/v2 v2.2.1
 	github.com/danieljoos/wincred v1.2.3
 	github.com/ebitengine/purego v0.9.0
+	github.com/godbus/dbus/v5 v5.2.2
 	github.com/pkg/sftp v1.13.10
 	github.com/zeebo/bencode v1.0.0
 	golang.org/x/crypto v0.41.0
