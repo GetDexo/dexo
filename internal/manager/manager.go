@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
 )
 
@@ -31,9 +32,12 @@ const (
 
 type Job struct {
 	ID        string    `json:"id"`
+	Type      string    `json:"type"`
 	URL       string    `json:"url"`
 	Output    string    `json:"output"`
 	Parts     int       `json:"parts"`
+	Playlist  bool      `json:"playlist,omitempty"`
+	Files     []string  `json:"files,omitempty"`
 	State     State     `json:"state"`
 	Error     string    `json:"error,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
@@ -41,19 +45,20 @@ type Job struct {
 }
 
 type Manager struct {
-	mu     sync.Mutex
-	path   string
-	jobs   map[string]*Job
-	cancel map[string]context.CancelFunc
-	wake   chan struct{}
-	client *http.Client
+	mu      sync.Mutex
+	path    string
+	jobs    map[string]*Job
+	cancel  map[string]context.CancelFunc
+	wake    chan struct{}
+	client  *http.Client
+	siteRun func(context.Context, site.Config) ([]string, error)
 }
 
 func Open(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{path: filepath.Join(dir, "jobs.json"), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1)}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult}
 	data, err := os.ReadFile(m.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
@@ -66,6 +71,9 @@ func Open(dir string) (*Manager, error) {
 		return nil, fmt.Errorf("read jobs: %w", err)
 	}
 	for _, j := range jobs {
+		if j.Type == "" {
+			j.Type = "file"
+		}
 		if j.State == Running {
 			j.State = Queued
 			j.Error = ""
@@ -137,12 +145,30 @@ func (m *Manager) Add(rawURL, output string, parts int) (Job, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Job{}, err
 	}
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts})
+}
+
+func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
+	if dir == "" {
+		return Job{}, errors.New("output directory is required")
+	}
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return Job{}, err
+	}
+	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist}).Args(); err != nil {
+		return Job{}, err
+	}
+	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Playlist: playlist})
+}
+
+func (m *Manager) enqueue(j Job) (Job, error) {
 	var b [6]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return Job{}, err
 	}
 	now := time.Now().UTC()
-	j := Job{ID: hex.EncodeToString(b[:]), URL: rawURL, Output: output, Parts: parts, State: Queued, CreatedAt: now, UpdatedAt: now}
+	j.ID, j.State, j.CreatedAt, j.UpdatedAt = hex.EncodeToString(b[:]), Queued, now, now
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.jobs[j.ID] = &j
@@ -216,7 +242,7 @@ func (m *Manager) Action(id, action string) (Job, error) {
 	if action == "resume" {
 		m.signal()
 	}
-	if action == "cancel" && m.cancel[id] == nil {
+	if action == "cancel" && m.cancel[id] == nil && j.Type == "file" {
 		removePartial(*j)
 	}
 	return *j, nil
@@ -267,17 +293,27 @@ func (m *Manager) Run(ctx context.Context) {
 		m.cancel[id] = stop
 		m.mu.Unlock()
 
-		err := transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job)})
+		var err error
+		var files []string
+		switch job.Type {
+		case "site":
+			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist})
+		case "file":
+			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job)})
+		default:
+			err = fmt.Errorf("unknown job type %q", job.Type)
+		}
 		stop()
 		m.mu.Lock()
 		delete(m.cancel, id)
 		current := m.jobs[id]
-		if current.State == Canceled {
+		if current.State == Canceled && current.Type == "file" {
 			removePartial(*current)
 		}
 		if err == nil && (current.State == Paused || current.State == Canceled) {
 			// The transfer published just before the control action arrived.
 			current.State = Completed
+			current.Files = files
 			current.UpdatedAt = time.Now().UTC()
 			_ = m.saveLocked()
 		} else if current.State == Running {
@@ -285,6 +321,7 @@ func (m *Manager) Run(ctx context.Context) {
 				current.State = Queued
 			} else if err == nil {
 				current.State = Completed
+				current.Files = files
 			} else {
 				current.State = Failed
 				current.Error = err.Error()

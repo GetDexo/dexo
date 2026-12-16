@@ -71,7 +71,10 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
+		jobType := f.String("type", "file", "file or site")
 		output := f.String("o", "", "destination file")
+		directory := f.String("dir", ".", "site output directory")
+		playlist := f.Bool("playlist", false, "download a site playlist")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
@@ -80,8 +83,31 @@ func run(ctx context.Context, args []string) error {
 		if f.NArg() != 1 {
 			return usage()
 		}
+		payload := map[string]any{"type": *jobType, "url": f.Arg(0)}
+		switch *jobType {
+		case "file":
+			if *output == "" {
+				return errors.New("add --type file requires -o FILE")
+			}
+			absolute, err := filepath.Abs(*output)
+			if err != nil {
+				return err
+			}
+			payload["output"], payload["parts"] = absolute, *parts
+		case "site":
+			if *output != "" {
+				return errors.New("site jobs use -dir DIRECTORY, not -o")
+			}
+			absolute, err := filepath.Abs(*directory)
+			if err != nil {
+				return err
+			}
+			payload["dir"], payload["playlist"] = absolute, *playlist
+		default:
+			return errors.New("type must be file or site")
+		}
 		var j manager.Job
-		if err := request(ctx, dir, "POST", "/v1/jobs", map[string]any{"url": f.Arg(0), "output": *output, "parts": *parts}, &j); err != nil {
+		if err := request(ctx, dir, "POST", "/v1/jobs", payload, &j); err != nil {
 			return err
 		}
 		if *jsonOutput {
@@ -319,4 +345,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add -o FILE [-parts N] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE URL | site URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] | -type site [-dir DIR] [-playlist]] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE URL | site URL | serve | version"

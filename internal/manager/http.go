@@ -69,9 +69,12 @@ func Handler(m *Manager, token string) http.Handler {
 	})
 	mux.HandleFunc("POST /v1/jobs", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
-			URL    string `json:"url"`
-			Output string `json:"output"`
-			Parts  int    `json:"parts"`
+			Type     string `json:"type"`
+			URL      string `json:"url"`
+			Output   string `json:"output"`
+			Dir      string `json:"dir"`
+			Parts    int    `json:"parts"`
+			Playlist bool   `json:"playlist"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -80,7 +83,20 @@ func Handler(m *Manager, token string) http.Handler {
 		if input.Parts == 0 {
 			input.Parts = 4
 		}
-		j, err := m.Add(input.URL, input.Output, input.Parts)
+		var j Job
+		var err error
+		switch input.Type {
+		case "", "file":
+			j, err = m.Add(input.URL, input.Output, input.Parts)
+		case "site":
+			if input.Dir == "" {
+				input.Dir = input.Output
+			}
+			j, err = m.AddSite(input.URL, input.Dir, input.Playlist)
+		default:
+			http.Error(w, "type must be file or site", http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
