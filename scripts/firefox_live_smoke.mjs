@@ -173,11 +173,11 @@ try {
     await command("POST", prefix + `/element/${toggle["element-6066-11e4-a52e-4f735466cecf"]}/click`, {});
     await delay(1000);
     await command("POST", prefix + "/moz/context", { context: "chrome" });
-    const permissionPanel = await command("POST", prefix + "/execute/sync", {
-      script: "const win = Services.wm.getMostRecentWindow('navigator:browser'); const panel = win?.PopupNotifications?.panel; return {state:panel?.state, buttons:[...(panel?.querySelectorAll('button')||[])].map(button=>({text:button.textContent,classes:button.className,hidden:button.hidden})), html:panel?.outerHTML.slice(0,4000)};",
+    const permissionPrompt = await command("POST", prefix + "/execute/sync", {
+      script: "const win = Services.wm.getMostRecentWindow('navigator:browser'); const panel = win?.PopupNotifications?.panel; const prompt = panel?.querySelector('#addon-webext-permissions-notification'); const primary = prompt?.querySelector('.popup-notification-primary-button') || prompt?.button; const info = {state:panel?.state, name:prompt?.getAttribute('name'), permission:prompt?.querySelector('#addon-webext-perm-list-required')?.textContent, primary:primary?.localName, candidates:[...(prompt?.querySelectorAll('*')||[])].filter(node=>node.localName.includes('button')).map(node=>({name:node.localName,classes:node.className}))}; if (panel?.state === 'open' && info.name === 'Dexo Download Manager' && info.permission?.includes('Download files') && primary) { primary.click(); info.accepted = true; } return info;",
       args: [],
     });
-    console.log(`Firefox permission panel: ${JSON.stringify(permissionPanel)}`);
+    assert.equal(permissionPrompt.accepted, true, `Firefox Downloads prompt missing Allow control: ${JSON.stringify(permissionPrompt)}`);
     await command("POST", prefix + "/moz/context", { context: "content" });
     await until("Firefox Downloads permission opt-in", async () => (await command("POST", prefix + "/execute/async", {
       script: "const done = arguments[arguments.length - 1]; browser.permissions.contains({permissions:['downloads']}).then(permission => browser.storage.local.get({autoHandoff:false}).then(state => done(permission && state.autoHandoff)));",
