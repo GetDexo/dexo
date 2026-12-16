@@ -14,9 +14,11 @@ if (typeof WebSocket !== "function") throw new Error("Node 24+ with built-in Web
 
 const sourceExtension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../extensions/chromium");
 const repository = path.resolve(sourceExtension, "../..");
-const captureStoreAssets = process.argv.includes("--capture-store-assets");
-if (process.argv.some((argument) => argument.startsWith("--") && argument !== "--capture-store-assets")) {
-  throw new Error("Only --capture-store-assets is supported.");
+const captureQueue = process.argv.includes("--capture-store-assets");
+const capturePopupOnly = process.argv.includes("--capture-popup-only");
+const captureStoreAssets = captureQueue || capturePopupOnly;
+if ((captureQueue && capturePopupOnly) || process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-assets", "--capture-popup-only"].includes(argument))) {
+  throw new Error("Choose --capture-store-assets or --capture-popup-only.");
 }
 // The smoke checks the missing-host path before installing an isolated host.
 // Avoid sending either request to a user's host if Chrome resolves manifests outside HOME.
@@ -306,40 +308,44 @@ try {
     await popup.evaluate('document.querySelector("#refresh").click()');
     await until("three completed popup jobs", async () => popup.evaluate('(async () => (await chrome.storage.local.get({recentJobs:[]})).recentJobs.filter(job => job.state === "completed").length >= 3)()'));
     await captureScreenshot(popup, path.join(assets, "chrome-extension-popup-1280x800.png"));
-    popup.close(); popup = null;
-    root.close(); root = null;
-    const chromeGroup = chrome.pid;
-    process.kill(-chromeGroup, "SIGTERM");
-    await new Promise((resolve) => chrome.once("exit", resolve));
-    try { process.kill(-chromeGroup, "SIGKILL"); } catch { /* Group already exited. */ }
-    await delay(500);
-    chrome = null;
+    if (captureQueue) {
+      popup.close(); popup = null;
+      root.close(); root = null;
+      const chromeGroup = chrome.pid;
+      process.kill(-chromeGroup, "SIGTERM");
+      await new Promise((resolve) => chrome.once("exit", resolve));
+      try { process.kill(-chromeGroup, "SIGKILL"); } catch { /* Group already exited. */ }
+      await delay(500);
+      chrome = null;
 
-    // macOS Chrome for Testing delegates a second invocation to a running
-    // instance, so close the extension browser before launching the UI capture.
-    const bootstrap = await fetch("http://127.0.0.1:39009/v1/ui/bootstrap", {
-      method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000),
-    });
-    assert.equal(bootstrap.status, 200);
-    const { code } = await bootstrap.json();
-    assert.match(code, /^[a-f0-9]{64}$/);
-    const uiURL = `http://127.0.0.1:39009/ui/#code=${code}`;
-    const fullQueue = path.join(temporary, "chrome-dexo-queue-full.png");
-    const screenshot = spawnSync(browserBinary, [
-      "--headless=new", "--disable-gpu", "--disable-background-networking", "--no-proxy-server", "--use-mock-keychain",
-      "--no-first-run", "--no-default-browser-check", `--user-data-dir=${path.join(temporary, "ui-profile")}`,
-      "--window-size=1280,3100", "--virtual-time-budget=5000", `--screenshot=${fullQueue}`, "--dump-dom", uiURL,
-    ], { env: isolatedEnv, encoding: "utf8", timeout: 30000 });
-    if (screenshot.status !== 0) throw new Error(`Chrome UI screenshot failed: ${screenshot.stderr || screenshot.error}`);
-    assert.match(screenshot.stdout, /fixture-dexo-/);
-    assert.ok([...screenshot.stdout.matchAll(/badge completed/g)].length >= 3, "real UI should show all three completed jobs");
-    const queueScreenshot = path.join(assets, "chrome-dexo-queue-1280x800.png");
-    const crop = spawnSync("magick", [fullQueue, "-crop", "1280x800+0+2270", "+repage", queueScreenshot], { encoding: "utf8", timeout: 15000 });
-    if (crop.status !== 0) throw new Error(`Cropping real queue screenshot failed; install ImageMagick: ${crop.stderr || crop.error}`);
-    const cropped = await readFile(queueScreenshot);
-    assert.equal(cropped.readUInt32BE(16), 1280);
-    assert.equal(cropped.readUInt32BE(20), 800);
-    console.log(`Captured actual Chrome popup and Dexo queue screenshots in ${assets}.`);
+      // macOS Chrome for Testing delegates a second invocation to a running
+      // instance, so close the extension browser before launching the UI capture.
+      const bootstrap = await fetch("http://127.0.0.1:39009/v1/ui/bootstrap", {
+        method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(bootstrap.status, 200);
+      const { code } = await bootstrap.json();
+      assert.match(code, /^[a-f0-9]{64}$/);
+      const uiURL = `http://127.0.0.1:39009/ui/#code=${code}`;
+      const fullQueue = path.join(temporary, "chrome-dexo-queue-full.png");
+      const screenshot = spawnSync(browserBinary, [
+        "--headless=new", "--disable-gpu", "--disable-background-networking", "--no-proxy-server", "--use-mock-keychain",
+        "--no-first-run", "--no-default-browser-check", `--user-data-dir=${path.join(temporary, "ui-profile")}`,
+        "--window-size=1280,3100", "--virtual-time-budget=5000", `--screenshot=${fullQueue}`, "--dump-dom", uiURL,
+      ], { env: isolatedEnv, encoding: "utf8", timeout: 30000 });
+      if (screenshot.status !== 0) throw new Error(`Chrome UI screenshot failed: ${screenshot.stderr || screenshot.error}`);
+      assert.match(screenshot.stdout, /fixture-dexo-/);
+      assert.ok([...screenshot.stdout.matchAll(/badge completed/g)].length >= 3, "real UI should show all three completed jobs");
+      const queueScreenshot = path.join(assets, "chrome-dexo-queue-1280x800.png");
+      const crop = spawnSync("magick", [fullQueue, "-crop", "1280x800+0+2270", "+repage", queueScreenshot], { encoding: "utf8", timeout: 15000 });
+      if (crop.status !== 0) throw new Error(`Cropping real queue screenshot failed; install ImageMagick: ${crop.stderr || crop.error}`);
+      const cropped = await readFile(queueScreenshot);
+      assert.equal(cropped.readUInt32BE(16), 1280);
+      assert.equal(cropped.readUInt32BE(20), 800);
+      console.log(`Captured actual Chrome popup and Dexo queue screenshots in ${assets}.`);
+    } else {
+      console.log(`Captured actual Chrome popup screenshot in ${assets}.`);
+    }
   } else {
 
   // Probe a real page-owned browser download after an explicit opt-in.

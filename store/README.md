@@ -77,13 +77,13 @@ changes.
 - `assets/dexo-300.png` is a 300×300 square logo for Edge listing upload. The
   extension archives include 16/32/48/128 PNG icons. Safari's app target has
   a macOS AppIcon asset catalog generated from the same mark.
-- `assets/chrome-dexo-queue-1280x800.png` is a **real** Chrome for Testing
-  capture of the authenticated Dexo queue after three local HTTP fixture jobs
-  completed. It is cropped from a real full-page screenshot; it contains no
-  simulated jobs or repainted UI. The old popup screenshot was removed because
-  it showed the design before the editorial update. Capture a new popup image
-  only after the macOS Chrome for Testing keychain behavior has been safely
-  verified. The queue image's localhost URLs and disposable paths are test data.
+- `assets/chrome-extension-popup-1280x800.png` is a real Chrome for Testing
+  capture of the current editorial popup in the system dark theme.
+  `assets/chrome-dexo-queue-1280x800.png` is a real capture of the
+  authenticated Dexo queue after three local HTTP fixture jobs completed. The
+  queue image is cropped from a full-page screenshot. Neither image contains
+  simulated jobs or repainted UI. The localhost URLs and disposable paths are
+  test data. Review both images in each publisher dashboard before upload.
 - Chrome requires at least one 1280×800 screenshot, up to five. The current Chrome dashboard
   calls its 440×280 promotional tile optional. Edge accepts up to
   six 640×480 or 1280×800 screenshots and may accept a 440×280 tile. Do not
@@ -117,8 +117,13 @@ CHROME_FOR_TESTING='/path/to/Google Chrome for Testing.app/Contents/MacOS/Google
 node scripts/chromium_live_smoke.mjs --capture-store-assets
 ```
 
-This launches a disposable Chrome profile with `--use-mock-keychain` (intended
-to avoid macOS login keychain prompts; not yet verified on this machine), a local Dexo service, local HTTP
+To refresh just the popup screenshot with one Chrome for Testing process, use
+`--capture-popup-only` instead. The popup capture option was run once on macOS
+with `--use-mock-keychain` and completed without an observed keychain prompt;
+the full two-process capture has not been rerun since that flag was added.
+
+This launches a disposable Chrome profile with `--use-mock-keychain`, a local
+Dexo service, local HTTP
 fixture, and native messaging host. It submits three file jobs through the
 real popup and verifies their completed state, captures the popup at
 1280×800, closes that browser, then opens the real Dexo UI in a second
