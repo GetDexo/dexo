@@ -12,6 +12,8 @@ mux.Handle("/v1/", manager.Handler(m, token))
 
 The CLI requests a short-lived, one-time launch code with its private service token, then opens `http://127.0.0.1:39009/ui/#code=CODE`. The page removes the fragment immediately and exchanges the code from the same origin for the service token. It keeps the token in browser session storage for reloads and uses it as a bearer token on same-origin API calls. The static HTML, CSS, and JS contain no token or job data.
 
+The page follows Dexo's website design tokens. Its theme defaults to the browser's color scheme and an explicit light or dark choice is kept in local storage under `dexo-theme`. The self-hosted Manrope, Newsreader, and JetBrains Mono font files and their OFL licenses are bundled in `fonts/`; the page does not request fonts from a third party.
+
 The UI supports adding direct HTTP(S) files, bounded batches of HTTP(S) files, Metalink manifests, and yt-dlp site jobs. It shows active and finished jobs, details, and pause, resume, and cancel controls. HTTP jobs show received bytes and a progress bar when the server provides a total size. An optional expected SHA-256 digest verifies a complete HTTP file before it is published.
 
 For a site job, **List available formats** asks yt-dlp for the current page's format table through the authenticated local service. Enter one format ID to request that format, or leave the field blank for yt-dlp's default. Format lists depend on the site and may change. Dexo does not load yt-dlp configuration files or browser credentials for this operation. Playlists remain off unless explicitly selected.

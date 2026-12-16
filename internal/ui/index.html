@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <title>Dexo — Downloads</title>
+  <script src="/ui/theme.js"></script>
   <link rel="stylesheet" href="/ui/style.css">
   <script src="/ui/batch.js" defer></script>
   <script src="/ui/mirrors.js" defer></script>
@@ -14,12 +15,14 @@
   <script src="/ui/app.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to downloads</a>
   <div class="shell">
     <header class="topbar">
-      <div class="brand"><span class="mark" aria-hidden="true">↘</span><span>Dexo</span></div>
+      <div class="brand"><img class="mark" src="/ui/logo.png" width="38" height="38" alt=""><span>Dexo</span></div>
       <span class="subtitle">Your downloads, in one place</span>
+      <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to dark mode">Dark mode</button>
     </header>
-    <main>
+    <main id="main">
       <div id="auth-message" class="notice hidden" role="alert">Open this page with <code>dxo ui</code> to connect to your local Dexo service.</div>
       <div class="heading-row">
         <div><p class="eyebrow">DOWNLOAD MANAGER</p><h1>Downloads</h1><p class="intro">Add a file, then manage it here or from the command line.</p></div>

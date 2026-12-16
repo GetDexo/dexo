@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-//go:embed index.html app.js batch.js mirrors.js auth.js torrent.js bootstrap.js style.css
+//go:embed index.html app.js batch.js mirrors.js auth.js torrent.js bootstrap.js theme.js style.css logo.png fonts/*
 var assets embed.FS
 
 // Handler serves only the UI shell and static assets. Mount it at /ui/ beside
@@ -36,8 +36,18 @@ func Handler() http.Handler {
 			name, contentType = "torrent.js", "text/javascript; charset=utf-8"
 		case "/ui/bootstrap.js":
 			name, contentType = "bootstrap.js", "text/javascript; charset=utf-8"
+		case "/ui/theme.js":
+			name, contentType = "theme.js", "text/javascript; charset=utf-8"
 		case "/ui/style.css":
 			name, contentType = "style.css", "text/css; charset=utf-8"
+		case "/ui/logo.png":
+			name, contentType = "logo.png", "image/png"
+		case "/ui/fonts/manrope-latin.woff2":
+			name, contentType = "fonts/manrope-latin.woff2", "font/woff2"
+		case "/ui/fonts/newsreader-latin.woff2":
+			name, contentType = "fonts/newsreader-latin.woff2", "font/woff2"
+		case "/ui/fonts/jetbrains-mono-latin.woff2":
+			name, contentType = "fonts/jetbrains-mono-latin.woff2", "font/woff2"
 		default:
 			http.NotFound(w, r)
 			return
@@ -52,7 +62,7 @@ func Handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		w.WriteHeader(http.StatusOK)
 		if r.Method == http.MethodGet {
 			_, _ = w.Write(data)
