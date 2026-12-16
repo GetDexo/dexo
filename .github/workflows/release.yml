@@ -30,6 +30,7 @@ jobs:
           node --check internal/ui/torrent.js
           node --check internal/ui/theme.js
           node --check site/assets/site.js
+          node --check site/assets/download.js
           node --check site/assets/theme-init.js
           node --check extensions/chromium/background.js
           node --check extensions/chromium/popup.js
@@ -40,7 +41,7 @@ jobs:
           node --check safari/Extension/Resources/background.js
           node --check safari/Extension/Resources/popup.js
           node --check safari/Extension/Resources/theme.js
-          node --test internal/ui/batch.test.cjs internal/ui/mirrors.test.cjs internal/ui/auth.test.cjs internal/ui/torrent.test.cjs internal/ui/bootstrap.test.cjs internal/ui/theme.test.cjs extensions/test_handoff.cjs extensions/test_theme.cjs safari/tests/*.test.cjs site/assets/site.test.cjs
+          node --test internal/ui/batch.test.cjs internal/ui/mirrors.test.cjs internal/ui/auth.test.cjs internal/ui/torrent.test.cjs internal/ui/bootstrap.test.cjs internal/ui/theme.test.cjs extensions/test_handoff.cjs extensions/test_theme.cjs safari/tests/*.test.cjs site/assets/site.test.cjs site/assets/download.test.cjs
           python3 scripts/sync_privacy_page.py --check
           python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
       - name: Verify Firefox native handoff
