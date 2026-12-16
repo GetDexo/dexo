@@ -72,9 +72,10 @@ jobs:
         run: bash scripts/release/autostart_live_smoke.sh "$RUNNER_TEMP/dexo-installed-archive"
       - name: Exercise disposable macOS Keychain credential recovery
         if: matrix.os == 'macos-latest'
+        timeout-minutes: 2
         env:
           DEXO_TEST_DISPOSABLE_MAC_KEYCHAIN: "1"
-        run: go test ./internal/manager -run '^TestMacCredentialJobsDisposableKeychainRestart$' -count=1 -v
+        run: go test ./internal/manager -run '^TestMacCredentialJobsDisposableKeychainRestart$' -count=1 -timeout 60s -v
       - name: Exercise Linux Secret Service
         if: matrix.os == 'ubuntu-latest'
         shell: bash
