@@ -28,4 +28,12 @@ go run ./scripts/release/update_smoke
 
 This builds a disposable `v0.0.0` archive from the current checkout, installs it under a temporary home, checks and prepares the latest public GitHub release, then exercises `dxo update install` and waits for its post-exit result. It verifies the installed version and receipt, injects a failing browser-host registration to check rollback, and simulates an interrupted upgrade with a verified `.dexo-backup` to check recovery. On Linux it also installs and verifies the per-user XDG autostart entry across the update and recovery, then checks its removal on uninstall. The fault checks use the installer built from the current checkout, since the public release may be older. It downloads the public release twice and needs GitHub access; it never uses the default installation path, browser profile, or Dexo service token. It removes the temporary home afterward. The [manual update smoke workflow](../../.github/workflows/update-smoke.yml) runs this on Ubuntu and macOS without making the public GitHub release service a dependency of every commit.
 
+On Windows, run the matching opt-in smoke in PowerShell from the repository root:
+
+```powershell
+go run ./scripts/release/windows_update_smoke
+```
+
+It builds and installs a disposable old ZIP at an explicit temporary path, checks and prepares the latest public release, and waits for the detached post-exit updater to install it. It checks the installed version and receipt, forces a browser registration failure using a copied CLI in place of the registration helper, then verifies rollback and interrupted-upgrade recovery. It does not write a browser registration or use the default Dexo installation. The [manual Windows update workflow](../../.github/workflows/windows-update-smoke.yml) runs this check on a clean GitHub Windows runner so it does not depend on a developer's Windows installation or registry.
+
 Pushing a `v*` tag triggers `.github/workflows/release.yml`. It runs the tests, builds and verifies all six archives, then creates a **draft** GitHub release for human review. The workflow does not sign binaries or publish the release.
