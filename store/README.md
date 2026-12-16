@@ -119,7 +119,7 @@ separate from the desktop archive `SHA256SUMS`. The artifacts make manual
 store uploads and development testing easier, but are not signed or published
 by GitHub. The store publisher must upload and submit each package separately.
 
-The exact v0.2.2 Firefox XPI passed `web-ext lint` with zero errors and one
+The exact v0.2.3 Firefox XPI passed `web-ext lint` with zero errors and one
 `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning. Dexo targets desktop
 Firefox and does not declare `gecko_android`; [Mozilla's manifest reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings)
 says that omitting it leaves the extension available only on desktop Firefox.
@@ -179,8 +179,8 @@ of an existing host. Do not use a personal browser profile for store capture.
 
 No publisher-account session, store API credential, or Apple signing identity
 was found in the local build environment on 2026-12-16. This does not prove
-whether the owner has accounts elsewhere. No account creation, submission,
-push, or publication was attempted.
+whether the owner has accounts elsewhere. No marketplace submission or
+publication has been verified.
 
 ## Official submission references
 
