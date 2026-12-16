@@ -22,10 +22,10 @@
         <button type="button" id="refresh" class="secondary">Refresh</button>
       </div>
       <section class="card add-card" aria-labelledby="add-title">
-        <div><h2 id="add-title">New download</h2><p>Add a direct file, Metalink manifest, or site URL handled by an installed yt-dlp.</p></div>
+        <div><h2 id="add-title">New download</h2><p>Add a direct file, anonymous FTP file, Metalink manifest, or site URL handled by an installed yt-dlp.</p></div>
         <form id="add-form">
           <label for="type">Download type</label>
-          <select id="type" name="type"><option value="file">File</option><option value="metalink">Metalink</option><option value="site">Site media</option></select>
+          <select id="type" name="type"><option value="file">File</option><option value="ftp">FTP file</option><option value="metalink">Metalink</option><option value="site">Site media</option></select>
           <label for="url">Download URL</label>
           <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url">
           <div class="form-row">
@@ -33,6 +33,7 @@
             <div class="parts" id="parts-field"><label for="parts">Connections</label><input id="parts" name="parts" type="number" min="1" max="32" value="4" required></div>
           </div>
           <div id="sha256-field"><label for="sha256">Expected SHA-256 (optional)</label><input id="sha256" name="sha256" type="text" pattern="[A-Fa-f0-9]{64}" placeholder="64-character hex digest" autocomplete="off"><small>Dexo verifies the complete file before publishing it.</small></div>
+          <div id="bandwidth-field"><label for="limit-bps">Speed limit in bytes/second (optional)</label><input id="limit-bps" name="limitBps" type="number" min="0" step="1" value="0"><small>0 means unlimited. Applies to all connections in this job.</small></div>
           <label class="check hidden" id="playlist-field"><input id="playlist" name="playlist" type="checkbox"> Download playlist</label>
           <div id="format-field" class="hidden">
             <label for="format">Format ID (optional)</label>

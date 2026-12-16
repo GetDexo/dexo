@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -71,11 +72,13 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
-		jobType := f.String("type", "file", "file, site, or metalink")
+		jobType := f.String("type", "file", "file, site, metalink, or ftp")
 		output := f.String("o", "", "destination file")
 		directory := f.String("dir", ".", "site output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
+		format := f.String("format", "", "yt-dlp format ID for a site job")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
+		limitBPS := f.Int64("limit-bps", 0, "maximum aggregate bytes per second (0 = unlimited)")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest for a file")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
@@ -84,9 +87,21 @@ func run(ctx context.Context, args []string) error {
 		if f.NArg() != 1 {
 			return usage()
 		}
+		if *limitBPS < 0 {
+			return errors.New("limit-bps must be non-negative")
+		}
+		partsExplicit := false
+		f.Visit(func(item *flag.Flag) {
+			if item.Name == "parts" {
+				partsExplicit = true
+			}
+		})
 		payload := map[string]any{"type": *jobType, "url": f.Arg(0)}
 		switch *jobType {
 		case "file":
+			if *format != "" {
+				return errors.New("-format is available for site jobs only")
+			}
 			if *output == "" {
 				return errors.New("add --type file requires -o FILE")
 			}
@@ -94,8 +109,11 @@ func run(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			payload["output"], payload["parts"], payload["sha256"] = absolute, *parts, *sha256
+			payload["output"], payload["parts"], payload["sha256"], payload["bandwidth_limit"] = absolute, *parts, *sha256, *limitBPS
 		case "site":
+			if *limitBPS != 0 {
+				return errors.New("bandwidth limit is available for HTTP file and Metalink jobs only")
+			}
 			if *output != "" {
 				return errors.New("site jobs use -dir DIRECTORY, not -o")
 			}
@@ -107,17 +125,27 @@ func run(ctx context.Context, args []string) error {
 				return err
 			}
 			payload["dir"], payload["playlist"] = absolute, *playlist
+			payload["format"] = *format
 		case "metalink":
-			if *output != "" || *playlist || *sha256 != "" {
+			if *output != "" || *playlist || *sha256 != "" || *format != "" {
 				return errors.New("metalink jobs use -dir and -parts; -o, -playlist, and -sha256 are not supported")
 			}
 			absolute, err := filepath.Abs(*directory)
 			if err != nil {
 				return err
 			}
-			payload["dir"], payload["parts"] = absolute, *parts
+			payload["dir"], payload["parts"], payload["bandwidth_limit"] = absolute, *parts, *limitBPS
+		case "ftp":
+			if *output == "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || (partsExplicit && *parts != 1) {
+				return errors.New("FTP jobs require -o FILE and use one connection; -playlist, -sha256, and -limit-bps are unsupported")
+			}
+			absolute, err := filepath.Abs(*output)
+			if err != nil {
+				return err
+			}
+			payload["output"], payload["parts"] = absolute, 1
 		default:
-			return errors.New("type must be file, site, or metalink")
+			return errors.New("type must be file, site, metalink, or ftp")
 		}
 		var j manager.Job
 		if err := request(ctx, dir, "POST", "/v1/jobs", payload, &j); err != nil {
@@ -179,13 +207,14 @@ func run(ctx context.Context, args []string) error {
 		output := f.String("o", "", "destination file")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest")
+		limitBPS := f.Int64("limit-bps", 0, "maximum bytes per second (0 = unlimited)")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if f.NArg() != 1 {
 			return usage()
 		}
-		if err := transfer.Download(ctx, transfer.Config{URL: f.Arg(0), Output: *output, Parts: *parts, ExpectedSHA256: *sha256}); err != nil {
+		if err := transfer.Download(ctx, transfer.Config{URL: f.Arg(0), Output: *output, Parts: *parts, ExpectedSHA256: *sha256, BandwidthLimit: *limitBPS}); err != nil {
 			return err
 		}
 		fmt.Println(*output)
@@ -193,13 +222,25 @@ func run(ctx context.Context, args []string) error {
 		f := flag.NewFlagSet("site", flag.ContinueOnError)
 		output := f.String("dir", ".", "output directory")
 		playlist := f.Bool("playlist", false, "download a playlist")
+		format := f.String("format", "", "yt-dlp format ID")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if f.NArg() != 1 {
 			return usage()
 		}
-		return site.Run(ctx, site.Config{URL: f.Arg(0), Dir: *output, Playlist: *playlist})
+		return site.Run(ctx, site.Config{URL: f.Arg(0), Dir: *output, Playlist: *playlist, Format: *format})
+	case "formats":
+		if len(args) != 2 {
+			return usage()
+		}
+		var result struct {
+			Text string `json:"text"`
+		}
+		if err := request(ctx, dir, "GET", "/v1/site/formats?url="+url.QueryEscape(args[1]), nil, &result); err != nil {
+			return err
+		}
+		fmt.Print(result.Text)
 	default:
 		return usage()
 	}
@@ -207,7 +248,7 @@ func run(ctx context.Context, args []string) error {
 }
 
 func progressText(j manager.Job) string {
-	if j.Type != "file" {
+	if j.Type == "site" {
 		return "-"
 	}
 	if j.TotalBytes > 0 {
@@ -287,7 +328,7 @@ func request(ctx context.Context, dir, method, path string, payload any, output 
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 35 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("service unavailable: %w", err)
@@ -374,4 +415,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] | -type site [-dir DIR] [-playlist] | -type metalink [-dir DIR] [-parts N]] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] URL | site URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"

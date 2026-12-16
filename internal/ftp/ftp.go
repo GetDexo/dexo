@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type Config struct {
@@ -45,7 +46,7 @@ func ValidateURL(raw string) (*url.URL, error) {
 			return nil, errors.New("invalid FTP port")
 		}
 	}
-	if u.Path == "" || u.Path == "/" || strings.HasSuffix(u.Path, "/") || strings.ContainsAny(u.Path, "\r\n\x00") {
+	if u.Path == "" || u.Path == "/" || strings.HasSuffix(u.Path, "/") || strings.IndexFunc(u.Path, unicode.IsControl) >= 0 {
 		return nil, errors.New("FTP URL must name a file and must not contain control characters")
 	}
 	return u, nil

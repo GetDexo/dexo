@@ -14,7 +14,7 @@ The browser extensions act only when you select a link command or popup action. 
 
 ## Network requests
 
-For direct files, Dexo contacts the supplied download URL and may follow redirects. The destination server and intermediaries can observe the usual request metadata, such as your IP address. For site jobs, Dexo invokes an optional, separately installed `yt-dlp` executable with the URL; yt-dlp and any helper it uses may contact the site and other services. Dexo does not add browser cookies or authorization headers to these requests in the current build.
+For direct files, Dexo contacts the supplied download URL and may follow redirects. The destination server and intermediaries can observe the usual request metadata, such as your IP address. Anonymous FTP downloads use unencrypted FTP, so network intermediaries may also see requested paths and file data. For site jobs, Dexo invokes an optional, separately installed `yt-dlp` executable with the URL; yt-dlp and any helper it uses may contact the site and other services. Dexo does not add browser cookies or authorization headers to these requests in the current build.
 
 ## Your control
 

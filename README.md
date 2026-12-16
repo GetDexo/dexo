@@ -11,7 +11,10 @@ go build -o dxo ./cmd/dxo
 ./dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
 ./dxo add -type site -dir ./downloads 'https://example.com/watch?v=123'
 ./dxo add -type metalink -dir ./downloads https://example.com/release.meta4
+./dxo add -type ftp -o ./archive.zip ftp://example.com/pub/archive.zip
 ./dxo batch -dir ./downloads urls.txt
+./dxo formats 'https://example.com/watch?v=123'
+./dxo add -type site -format 18 -dir ./downloads 'https://example.com/watch?v=123'
 ./dxo ps
 ./dxo inspect JOB_ID
 ./dxo pause JOB_ID
@@ -31,7 +34,7 @@ For a one-shot download without the service:
 ./dxo get -o ./archive.zip -parts 4 https://example.com/archive.zip
 ```
 
-The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It retries bounded transient HTTP failures and never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination.
+The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It retries bounded transient HTTP failures and never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination. Set `-limit-bps N` to cap the aggregate bytes per second of an HTTP or Metalink job.
 
 Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls. For a one-shot site download without the queue:
 
@@ -40,6 +43,8 @@ Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-d
 ```
 
 Some site formats require FFmpeg. yt-dlp can change as websites change, and supported sites can temporarily break.
+
+Anonymous FTP downloads also use the shared queue. FTP is unencrypted and lacks a strong content hash, so Dexo rejects embedded credentials and resumes only after checking server metadata and saved partial data. See [FTP.md](docs/FTP.md). Site format discovery and selection are described in [SITE_FORMATS.md](docs/SITE_FORMATS.md).
 
 ## Verify
 
