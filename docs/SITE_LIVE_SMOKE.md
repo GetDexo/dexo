@@ -28,7 +28,7 @@ The command builds a disposable `dxo`, checks that port `127.0.0.1:39009` is fre
 
 The fixture is a live external site. A failed run may mean Commons changed or is unavailable, yt-dlp needs an update, or Dexo's adapter regressed. Check the reported step before changing product code. The test is deliberately absent from pull-request and release gates so temporary site failures cannot block unrelated work.
 
-Maintainers can also dispatch the [manual Linux and Windows workflow](../.github/workflows/site-live-smoke.yml) from GitHub Actions. It installs a current yt-dlp and FFmpeg on disposable runners, then executes the smoke with `-audio`; it never changes a developer's local installation.
+Maintainers can also dispatch the [manual Linux and Windows workflow](../.github/workflows/site-live-smoke.yml) from GitHub Actions. It installs a current yt-dlp and FFmpeg on disposable runners, then executes the smoke with `-audio -peertube`; it never changes a developer's local installation.
 
 On 2026-12-16, the smoke passed on macOS arm64 with the official yt-dlp `2026.12.12` binary, whose published SHA-256 checksum was verified. It saved a 15,558-byte WebM through the direct and queued paths and exercised failed-job retry after a missing-tool error. This is one site and one host, not evidence that every site or desktop platform works.
 
