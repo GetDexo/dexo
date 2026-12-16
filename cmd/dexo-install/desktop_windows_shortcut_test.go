@@ -63,3 +63,25 @@ func TestWindowsShortcutOwnershipIsHashBound(t *testing.T) {
 		t.Fatal("accepted modified shortcut")
 	}
 }
+
+func TestShortcutTargetUsesFileIdentity(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	alias := filepath.Join(dir, "alias")
+	other := filepath.Join(dir, "other")
+	if err := os.WriteFile(target, []byte("target"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(target, alias); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	if err := os.WriteFile(other, []byte("other"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyShortcutTarget(alias, target); err != nil {
+		t.Fatalf("same file with different spelling rejected: %v", err)
+	}
+	if err := verifyShortcutTarget(other, target); err == nil {
+		t.Fatal("different target accepted")
+	}
+}
