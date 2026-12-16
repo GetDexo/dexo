@@ -11,7 +11,7 @@ import (
 func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
 	home := t.TempDir()
 	target := filepath.Join(home, "Dexo's $ Apps", "app")
-	for _, goos := range []string{"darwin", "linux"} {
+	for _, goos := range []string{"darwin", "linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			t.Setenv("XDG_DATA_HOME", "")
 			spec, err := launcherFor(target, home, goos)
@@ -26,7 +26,7 @@ func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
 				if !strings.Contains(wrapper, `Dexo'\''s $ Apps`) || !strings.Contains(wrapper, `"$@"`) {
 					t.Fatalf("unsafe app wrapper: %s", wrapper)
 				}
-			} else {
+			} else if goos == "linux" {
 				if spec.path != filepath.Join(home, ".local", "share", "applications", "dexo.desktop") {
 					t.Fatalf("desktop path = %s", spec.path)
 				}
@@ -34,17 +34,23 @@ func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
 				if !strings.Contains(content, `Exec="`) || !strings.Contains(content, `\$ Apps`) || !strings.Contains(content, "Terminal=false") {
 					t.Fatalf("desktop entry = %s", content)
 				}
+			} else {
+				if !strings.HasSuffix(spec.path, filepath.Join("Microsoft", "Windows", "Start Menu", "Programs", "Dexo.lnk")) {
+					t.Fatalf("Start Menu path = %s", spec.path)
+				}
+				if len(spec.files) != 0 {
+					t.Fatal("Windows shortcut must be created by Shell Link COM")
+				}
 			}
 		})
 	}
 }
 
 func TestDesktopInstallUpgradeAndUninstall(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("launcher available on macOS and Linux")
-	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_DATA_HOME", "")
 	source := fixture(t)
 	target := filepath.Join(t.TempDir(), "app")
@@ -78,11 +84,10 @@ func TestDesktopInstallUpgradeAndUninstall(t *testing.T) {
 }
 
 func TestDesktopRefusesForeignAndModifiedLauncher(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("launcher available on macOS and Linux")
-	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_DATA_HOME", "")
 	source := fixture(t)
 	target := filepath.Join(t.TempDir(), "app")

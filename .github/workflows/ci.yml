@@ -29,6 +29,9 @@ jobs:
         env:
           DEXO_TEST_NATIVE_VAULT: "1"
         run: go test ./internal/secretref -run '^TestWindowsCredentialManagerRoundTrip$' -count=1
+      - name: Exercise native Windows Start Menu shortcut lifecycle
+        if: matrix.os == 'windows-latest'
+        run: go test ./cmd/dexo-install -run 'TestDesktop(InstallUpgradeAndUninstall|RefusesForeignAndModifiedLauncher)$' -count=1 -v
       - run: go vet ./...
       - run: go build ./cmd/dxo
       - name: Smoke installed archive

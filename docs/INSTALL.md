@@ -39,7 +39,7 @@ Extract `dexo-VERSION-windows-ARCH.zip` to a temporary directory. Open PowerShel
 
 The same `-chrome-id ID`, `-edge-id ID`, and `-firefox` install options register browser hosts after the files are copied. On Windows, the helper refuses to overwrite an unrelated browser registry value.
 
-The optional `-desktop` registration currently supports macOS and Linux. Windows users can launch `dexo-desktop.exe` directly; a Start Menu shortcut is pending.
+Add `-desktop` to install a per-user **Dexo** shortcut in the Windows Start Menu. The helper creates it through the Windows Shell Link API and records its exact file hash in the installation receipt. It refuses to replace or remove a shortcut whose bytes have changed. You can also launch `dexo-desktop.exe` directly.
 
 After loading the included Chrome or Edge unpacked extension and finding its ID, register the native host:
 
