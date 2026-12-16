@@ -98,7 +98,10 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := []byte(`{"type":"site","url":"https://example.com/watch","dir":"` + dir + `","playlist":true}`)
+	input, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/watch", "dir": dir, "playlist": true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewReader(input))
 	req.Header.Set("Authorization", "Bearer secret")
 	res := httptest.NewRecorder()
