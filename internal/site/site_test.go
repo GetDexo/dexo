@@ -68,6 +68,31 @@ func TestAudioOnlyArgsAndValidation(t *testing.T) {
 	}
 }
 
+func TestSubtitleArgsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	args, err := (Config{URL: "https://example.com/watch", Dir: dir, SubtitleLang: "pt-BR", SubtitleFormat: "vtt", AutoSubtitles: true}).Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSuffix := []string{"--no-playlist", "--write-subs", "--sub-langs", "pt-BR", "--write-auto-subs", "--sub-format", "vtt", "--", "https://example.com/watch"}
+	if !reflect.DeepEqual(args[len(args)-len(wantSuffix):], wantSuffix) {
+		t.Fatalf("subtitle arguments = %q", args)
+	}
+	for _, input := range []struct {
+		lang, format string
+		automatic    bool
+	}{
+		{"", "srt", false}, {"", "", true}, {"all", "", false}, {"en,ja", "", false}, {"en.*", "", false}, {"-en", "", false}, {"en--US", "", false}, {"en", "srt/best", false}, {"en", "--exec", false},
+	} {
+		if err := ValidateSubtitles(input.lang, input.format, input.automatic); err == nil {
+			t.Fatalf("accepted subtitle option %+v", input)
+		}
+	}
+	if err := ValidateSubtitles("zh-Hans", "srt", false); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestListFormatsUsesSafeArguments(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell test fixture")

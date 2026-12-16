@@ -22,12 +22,15 @@ const progressTemplate = "download:DEXO_PROGRESS\t%(progress.downloaded_bytes)j\
 type Progress struct{ Done, Total int64 }
 
 type Config struct {
-	URL         string
-	Dir         string
-	Playlist    bool
-	Format      string
-	AudioFormat string
-	OnProgress  func(Progress)
+	URL            string
+	Dir            string
+	Playlist       bool
+	Format         string
+	AudioFormat    string
+	SubtitleLang   string
+	SubtitleFormat string
+	AutoSubtitles  bool
+	OnProgress     func(Progress)
 }
 
 func (c Config) Args() ([]string, error) {
@@ -38,6 +41,9 @@ func (c Config) Args() ([]string, error) {
 		return nil, err
 	}
 	if err := ValidateAudioFormat(c.AudioFormat); err != nil {
+		return nil, err
+	}
+	if err := ValidateSubtitles(c.SubtitleLang, c.SubtitleFormat, c.AutoSubtitles); err != nil {
 		return nil, err
 	}
 	if c.Dir == "" {
@@ -62,7 +68,47 @@ func (c Config) Args() ([]string, error) {
 	if c.AudioFormat != "" {
 		args = append(args, "--extract-audio", "--audio-format", c.AudioFormat)
 	}
+	if c.SubtitleLang != "" {
+		args = append(args, "--write-subs", "--sub-langs", c.SubtitleLang)
+		if c.AutoSubtitles {
+			args = append(args, "--write-auto-subs")
+		}
+		if c.SubtitleFormat != "" {
+			args = append(args, "--sub-format", c.SubtitleFormat)
+		}
+	}
 	return append(args, "--", c.URL), nil
+}
+
+// ValidateSubtitles accepts one literal language tag and one format, avoiding
+// yt-dlp's regex, exclusion, comma-list, and format-expression syntax.
+func ValidateSubtitles(lang, format string, automatic bool) error {
+	if lang == "" {
+		if format != "" || automatic {
+			return errors.New("subtitle language is required when subtitle format or generated captions are selected")
+		}
+		return nil
+	}
+	if len(lang) < 2 || len(lang) > 35 || lang == "all" || lang[0] == '-' || lang[len(lang)-1] == '-' {
+		return errors.New("subtitle language must be one 2 to 35 character language tag")
+	}
+	for _, part := range strings.Split(lang, "-") {
+		if part == "" {
+			return errors.New("subtitle language must be one 2 to 35 character language tag")
+		}
+		for _, c := range part {
+			if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+				continue
+			}
+			return errors.New("subtitle language must be one 2 to 35 character language tag")
+		}
+	}
+	switch format {
+	case "", "best", "srt", "vtt", "ass":
+		return nil
+	default:
+		return errors.New("subtitle format must be best, srt, vtt, or ass")
+	}
 }
 
 // ValidateAudioFormat permits only yt-dlp's single audio format names.

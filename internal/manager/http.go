@@ -144,6 +144,9 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			Playlist       bool     `json:"playlist"`
 			Format         string   `json:"format"`
 			AudioFormat    string   `json:"audio_format"`
+			SubtitleLang   string   `json:"subtitle_lang"`
+			SubtitleFormat string   `json:"subtitle_format"`
+			AutoSubtitles  bool     `json:"auto_subtitles"`
 			SelectedFiles  []string `json:"selected_files"`
 			InfoHash       string   `json:"info_hash"`
 			MetadataID     string   `json:"metadata_id"`
@@ -155,6 +158,10 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 		}
 		if input.AudioFormat != "" && input.Type != "site" {
 			http.Error(w, "audio_format is available for site jobs only", http.StatusBadRequest)
+			return
+		}
+		if (input.SubtitleLang != "" || input.SubtitleFormat != "" || input.AutoSubtitles) && input.Type != "site" {
+			http.Error(w, "subtitle options are available for site jobs only", http.StatusBadRequest)
 			return
 		}
 		queued := false
@@ -215,7 +222,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
-			j, err = m.addSiteWithOptionsAt(input.URL, input.Dir, input.Playlist, input.Format, input.AudioFormat, input.Category, notBefore)
+			j, err = m.addSiteWithSubtitlesAt(input.URL, input.Dir, input.Playlist, input.Format, input.AudioFormat, input.SubtitleLang, input.SubtitleFormat, input.AutoSubtitles, input.Category, notBefore)
 		case "metalink":
 			if input.Dir == "" {
 				input.Dir = input.Output
