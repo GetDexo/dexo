@@ -70,7 +70,8 @@ func TestAutostartSpecs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if linux.path != filepath.Join(home, ".config", "autostart", "net.getdexo.service.desktop") || !strings.Contains(string(linux.data), "\""+filepath.Join(target, "dxo")+"\" serve") {
+	expectedExec := strings.ReplaceAll(filepath.Join(target, "dxo"), `\`, `\\`)
+	if linux.path != filepath.Join(home, ".config", "autostart", "net.getdexo.service.desktop") || !strings.Contains(string(linux.data), "\""+expectedExec+"\" serve") {
 		t.Fatalf("unexpected Linux desktop autostart: %s, %s", linux.path, linux.data)
 	}
 	if _, err := autostartSpec(filepath.Join(home, "bad\nname"), home, "darwin"); err == nil {
