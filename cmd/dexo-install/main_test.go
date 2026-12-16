@@ -60,6 +60,9 @@ func TestInstallUpgradeAndUninstall(t *testing.T) {
 	if err := installFrom(source, target, browserOptions{}); err != nil {
 		t.Fatalf("repeat install: %v", err)
 	}
+	if _, err := os.Lstat(upgradeBackupPath(target)); !os.IsNotExist(err) {
+		t.Fatalf("backup remains after successful upgrade: %v", err)
+	}
 	if err := uninstallFrom(target, browserOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +100,101 @@ func TestUpgradeRollsBackWhenPostInstallFails(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(target, "README.md"))
 	if err != nil || string(got) != string(oldReadme) {
 		t.Fatalf("old README changed: %q, %v", got, err)
+	}
+}
+
+func TestInterruptedUpgradeRestoresOldInstallBeforeRetry(t *testing.T) {
+	oldSource := fixture(t)
+	newSource := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(oldSource, target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newSource, "README.md"), []byte("new version"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	backup := upgradeBackupPath(target)
+	if err := os.Rename(target, backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := installFrom(newSource, target, browserOptions{}); err != nil {
+		t.Fatalf("retry after interrupted swap: %v", err)
+	}
+	if err := verifyInstalled(target); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(target, "README.md")); err != nil || string(data) != "new version" {
+		t.Fatalf("retry did not install new version: %q, %v", data, err)
+	}
+	if _, err := os.Lstat(backup); !os.IsNotExist(err) {
+		t.Fatalf("backup remains after retry: %v", err)
+	}
+}
+
+func TestInterruptedUpgradeWithPromotedTargetRollsBack(t *testing.T) {
+	oldSource := fixture(t)
+	newSource := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(oldSource, target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	oldReadme, err := os.ReadFile(filepath.Join(target, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := upgradeBackupPath(target)
+	if err := os.Rename(target, backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newSource, "README.md"), []byte("new version"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	newTarget := filepath.Join(t.TempDir(), "new-app")
+	if err := installFrom(newSource, newTarget, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(newTarget, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverPendingUpgrade(target); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(target, "README.md")); err != nil || string(data) != string(oldReadme) {
+		t.Fatalf("old install not restored: %q, %v", data, err)
+	}
+	if err := verifyInstalled(target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(backup); !os.IsNotExist(err) {
+		t.Fatalf("backup remains after recovery: %v", err)
+	}
+}
+
+func TestRecoveryRefusesForeignPromotedTarget(t *testing.T) {
+	source := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(source, target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	backup := upgradeBackupPath(target)
+	if err := os.Rename(target, backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	foreign := filepath.Join(target, "foreign.txt")
+	if err := os.WriteFile(foreign, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverPendingUpgrade(target); err == nil {
+		t.Fatal("recovery replaced a foreign target")
+	}
+	if data, err := os.ReadFile(foreign); err != nil || string(data) != "keep" {
+		t.Fatalf("foreign target changed: %q, %v", data, err)
+	}
+	if err := verifyInstalled(backup); err != nil {
+		t.Fatalf("backup changed: %v", err)
 	}
 }
 

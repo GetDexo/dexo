@@ -39,9 +39,13 @@ so Windows can release the old executable before replacement. The installed
 helper verifies its receipt and refuses modified or foreign installations.
 For an existing managed installation, it restores the previous files if the
 staging swap or a later launcher, autostart, or browser-registration step
-fails. A failure while deleting the old backup after a successful swap can
-leave the new files installed and report an error; `dexo-install status`
-identifies that state. The command
+fails. If the installer is interrupted during the swap, rerun the new
+`dexo-install install` command: it verifies and restores the old installation
+from the target-specific `.dexo-backup` directory before retrying. It will
+leave a foreign or modified target untouched and report the backup path for
+manual inspection. After a successful swap, the old copy is moved away from
+the recovery path before cleanup. If cleanup fails, the new installation stays
+valid and the error reports where the obsolete copy remains. The command
 prints a path to `update-result.txt`; read that file to confirm `installed`
 before starting Dexo again. If it says `failed`, inspect `update-log.txt` in
 the same directory and run `dexo-install status`. The prepared release stays

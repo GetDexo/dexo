@@ -213,6 +213,9 @@ func installFrom(source, target string, browsers browserOptions) error {
 	if err := rejectSymlink(target); err != nil {
 		return err
 	}
+	if err := recoverPendingUpgrade(target); err != nil {
+		return err
+	}
 	oldExists := false
 	var oldReceipt receipt
 	if _, err := os.Lstat(target); err == nil {
@@ -267,40 +270,115 @@ func installFrom(source, target string, browsers browserOptions) error {
 	}
 	backup := ""
 	if oldExists {
-		backup, err = os.MkdirTemp(filepath.Dir(target), ".dexo-backup-*")
-		if err != nil {
-			return err
-		}
-		if err := os.Remove(backup); err != nil {
-			return err
-		}
+		backup = upgradeBackupPath(target)
 		if err := os.Rename(target, backup); err != nil {
 			return err
 		}
 	}
 	if err := os.Rename(stage, target); err != nil {
 		if backup != "" {
-			_ = os.Rename(backup, target)
+			if restoreErr := os.Rename(backup, target); restoreErr != nil {
+				return fmt.Errorf("promote staged update: %w; old files remain at %s; restore failed: %v", err, backup, restoreErr)
+			}
 		}
 		return err
 	}
 	postErr := finishInstall(target, browsers)
 	if postErr != nil {
 		if backup != "" {
-			if err := os.RemoveAll(target); err != nil {
-				return fmt.Errorf("upgrade failed: %w; old files remain at %s; cannot clear new files: %v", postErr, backup, err)
-			}
-			if err := os.Rename(backup, target); err != nil {
-				return fmt.Errorf("upgrade failed: %w; old files remain at %s; restore failed: %v", postErr, backup, err)
+			if err := restoreOldInstall(target, backup); err != nil {
+				return fmt.Errorf("upgrade failed: %w; rollback: %v", postErr, err)
 			}
 			return fmt.Errorf("upgrade rolled back: %w", postErr)
 		}
 		return postErr
 	}
 	if backup != "" {
-		if err := os.RemoveAll(backup); err != nil {
-			return fmt.Errorf("installed but could not remove old copy %s: %w", backup, err)
+		if err := discardOldBackup(backup); err != nil {
+			return fmt.Errorf("installed but could not remove old copy: %w", err)
 		}
+	}
+	return nil
+}
+
+// A fixed, target-specific backup makes the old installation recoverable if
+// the process exits between renaming the old directory and promoting the new
+// one. When both directories exist, a previous install may have stopped
+// before completing its post-install actions, so restore the verified old
+// installation and let the requested install run again from the beginning.
+func upgradeBackupPath(target string) string {
+	return target + ".dexo-backup"
+}
+
+func recoverPendingUpgrade(target string) error {
+	backup := upgradeBackupPath(target)
+	if _, err := os.Lstat(backup); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := rejectSymlink(backup); err != nil {
+		return fmt.Errorf("cannot recover previous upgrade: %w", err)
+	}
+	if err := verifyInstalled(backup); err != nil {
+		return fmt.Errorf("cannot recover previous upgrade; backup at %s is not a verified Dexo installation: %w", backup, err)
+	}
+	if _, err := os.Lstat(target); err == nil {
+		if err := verifyInstalled(target); err != nil {
+			return fmt.Errorf("cannot recover previous upgrade; refusing to replace target %s: %w", target, err)
+		}
+		return restoreOldInstall(target, backup)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(backup, target); err != nil {
+		return fmt.Errorf("restore previous installation from %s: %w", backup, err)
+	}
+	return nil
+}
+
+// Move the promoted directory aside before restoring the old one. Deleting
+// it first could remove only some files (notably on Windows if one is open),
+// leaving an unverifiable target that blocks recovery on the next attempt.
+func restoreOldInstall(target, backup string) error {
+	discard, err := os.MkdirTemp(filepath.Dir(target), ".dexo-incomplete-*")
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(discard); err != nil {
+		return err
+	}
+	if err := os.Rename(target, discard); err != nil {
+		return err
+	}
+	if err := os.Rename(backup, target); err != nil {
+		if restoreErr := os.Rename(discard, target); restoreErr != nil {
+			return fmt.Errorf("old copy remains at %s; new copy remains at %s; restore new target failed: %v; original error: %w", backup, discard, restoreErr, err)
+		}
+		return err
+	}
+	if err := os.RemoveAll(discard); err != nil {
+		return fmt.Errorf("old installation restored, but incomplete new copy remains at %s: %w", discard, err)
+	}
+	return nil
+}
+
+// Move the old copy away from the recovery path before deleting it. If file
+// removal fails halfway through, a partial backup must not block the next
+// upgrade or be mistaken for a complete rollback source.
+func discardOldBackup(backup string) error {
+	discard, err := os.MkdirTemp(filepath.Dir(backup), ".dexo-obsolete-*")
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(discard); err != nil {
+		return err
+	}
+	if err := os.Rename(backup, discard); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(discard); err != nil {
+		return fmt.Errorf("old copy remains at %s: %w", discard, err)
 	}
 	return nil
 }
