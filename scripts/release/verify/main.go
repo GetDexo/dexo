@@ -246,7 +246,7 @@ func checkArchive(file, root string, t target, version string) error {
 			}
 		}
 	}
-	for _, required := range []string{wantCLI, programName("dexo-native-host", t), programName("dexo-host-install", t), programName("dexo-install", t), "LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"} {
+	for _, required := range []string{wantCLI, programName("dexo-native-host", t), programName("dexo-host-install", t), programName("dexo-install", t), "LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "docs/PLAN.md", "docs/STATUS.md", "docs/BATCH.md", "docs/METALINK.md", "docs/FTP.md", "docs/SITE_FORMATS.md", "docs/SAFARI.md", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"} {
 		if !contents[required] {
 			return fmt.Errorf("missing required archive entry %s", required)
 		}
