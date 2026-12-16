@@ -124,7 +124,39 @@ async function main() {
     await until("host failure badge", () => calls.badges.at(-1) === "ERR");
     assert.equal(calls.canceled.length, prior, "host failure must leave browser download running");
     browser.runtime.sendNativeMessage = realNative;
-    console.log(`Firefox background → native host → Dexo service: explicit ${explicit.id}, automatic ${auto.id}, host failure retained browser download`);
+
+    // Execute the shipped popup too. The DOM adapter supplies only the small
+    // browser surface the popup uses; native messaging still runs the real
+    // host process and reaches the live isolated Dexo service.
+    function element() {
+      const listeners = new Map();
+      return {
+        textContent: "", value: "", disabled: false, checked: false, children: [],
+        classList: { toggle() {} },
+        addEventListener(name, fn) { listeners.set(name, fn); },
+        async fire(name, event = {}) { return listeners.get(name)?.(event); },
+        replaceChildren() { this.children = []; },
+        append(...children) { this.children.push(...children); },
+        querySelector() { return element(); },
+      };
+    }
+    const selectors = new Map(["#message", "#jobs", "#page", "#link-form", "#url", "#auto-handoff", "#handoff-message", "#refresh"].map((selector) => [selector, element()]));
+    const document = { querySelector(selector) { assert.ok(selectors.has(selector), `unexpected popup selector ${selector}`); return selectors.get(selector); }, createElement: element };
+    browser.tabs = { async query() { return []; } };
+    browser.permissions.request = async () => true;
+    browser.permissions.remove = async () => true;
+    vm.runInNewContext(await fs.readFile(path.join(__dirname, "firefox/popup.js"), "utf8"), { browser, document, URL });
+    await until("popup initial recent jobs", () => selectors.get("#jobs").children.length === 2);
+    selectors.get("#url").value = url;
+    await selectors.get("#link-form").fire("submit", { preventDefault() {} });
+    const popupJob = state.recentJobs[0];
+    assert.notEqual(popupJob.id, auto.id);
+    assert.match(selectors.get("#message").textContent, new RegExp(`Queued file job ${popupJob.id}`));
+    await until("completed popup job", async () => (await nativeMessage(host, env, { type: "status", id: popupJob.id })).state === "completed");
+    await selectors.get("#refresh").fire("click");
+    await until("refreshed popup status", () => state.recentJobs[0]?.id === popupJob.id && state.recentJobs[0]?.state === "completed");
+    assert.equal(selectors.get("#jobs").children[0].children[0].textContent, "File: completed");
+    console.log(`Firefox background and popup → native host → Dexo service: explicit ${explicit.id}, automatic ${auto.id}, popup ${popupJob.id}; host failure retained browser download`);
   } finally {
     if (service?.pid) {
       try { process.platform === "win32" ? service.kill() : process.kill(-service.pid, "SIGTERM"); } catch { /* exited */ }
