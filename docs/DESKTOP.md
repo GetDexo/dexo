@@ -18,7 +18,7 @@ The opt-in smoke refuses to run if another Dexo service occupies `127.0.0.1:3900
 
 On 2026-12-16 the smoke passed on macOS arm64 with Chrome for Testing and a 2,097,152-byte fixture. The [hosted Windows, macOS, and Linux run](https://github.com/GetDexo/dexo/actions/runs/49865670592) then passed the same rendered add, pause, resume, and exact-byte checks on all three systems. Installed desktop packaging remains a separate release gate.
 
-The update-button version of the smoke passed locally on macOS arm64 using a disposable installed-Chrome profile and the browser's mock-keychain flag. The [hosted run](https://github.com/GetDexo/dexo/actions/runs/49924695308) passed on Linux and Windows; its macOS job was still queued at the time of this note.
+The update-button version of the smoke passed locally on macOS arm64 using a disposable installed-Chrome profile and the browser's mock-keychain flag. The [hosted run](https://github.com/GetDexo/dexo/actions/runs/49924695308) passed on Windows, macOS, and Linux, checking the opt-in update result, rendered controls, and exact output bytes.
 
 Maintainers can run the same check on hosted Windows, macOS, and Linux through
 the manual [Desktop UI live smoke](../.github/workflows/desktop-ui-live-smoke.yml)
