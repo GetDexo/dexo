@@ -127,12 +127,15 @@ try {
   await until("Firefox extension popup", async () => (await command("POST", prefix + "/execute/sync", {
     script: "return document.readyState === 'complete' && !!document.querySelector('#link-form');", args: [],
   })) === true);
-  await command("POST", prefix + "/execute/sync", { script: "document.querySelector('#url').value = arguments[0]; document.querySelector('#link-form').requestSubmit();", args: [url] });
+  await command("POST", prefix + "/execute/sync", { script: "document.querySelector('#url').value = arguments[0]; document.querySelector('#link-form button[type=submit]').focus(); document.querySelector('#link-form').requestSubmit();", args: [url] });
   const message = await until("popup native handoff", async () => {
     const text = await command("POST", prefix + "/execute/sync", { script: "return document.querySelector('#message').textContent;", args: [] });
     return /^Queued file job [0-9a-f]{12}/.test(text) ? text : "";
   });
   const id = message.match(/[0-9a-f]{12}/)[0];
+  await until("popup submit focus restored", async () => (await command("POST", prefix + "/execute/sync", {
+    script: "return document.activeElement === document.querySelector('#link-form button[type=submit]');", args: [],
+  })) === true);
   await until("completed Dexo job", () => {
     const jobs = JSON.parse(run(executable("dxo"), ["ps", "-a", "-json"], env, 10000));
     const job = Array.isArray(jobs) ? jobs.find((item) => item.id === id) : null;
