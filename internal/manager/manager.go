@@ -48,6 +48,7 @@ type Job struct {
 	SHA256         string          `json:"sha256,omitempty"`
 	BandwidthLimit int64           `json:"bandwidth_limit,omitempty"`
 	ProxyURL       string          `json:"proxy_url,omitempty"`
+	Mirrors        []string        `json:"mirrors,omitempty"`
 	Metalink       []metalink.File `json:"metalink,omitempty"`
 	BytesDone      int64           `json:"bytes_done"`
 	TotalBytes     int64           `json:"total_bytes,omitempty"`
@@ -105,6 +106,14 @@ func Open(dir string) (*Manager, error) {
 		}
 		if j.ProxyURL != "" && j.Type != "file" && j.Type != "metalink" {
 			return nil, fmt.Errorf("read jobs: proxy is unsupported for %s job %s", j.Type, j.ID)
+		}
+		if len(j.Mirrors) > 0 {
+			if j.Type != "file" {
+				return nil, fmt.Errorf("read jobs: mirrors are unsupported for %s job %s", j.Type, j.ID)
+			}
+			if err := validateFileMirrors(j.URL, j.Mirrors); err != nil {
+				return nil, fmt.Errorf("read jobs: invalid mirrors for job %s: %w", j.ID, err)
+			}
 		}
 		if j.State == Running {
 			j.State = Queued
@@ -168,16 +177,23 @@ func (m *Manager) AddFileWithLimit(rawURL, output string, parts int, sha256 stri
 }
 
 func (m *Manager) AddFileWithProxy(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL string, category ...string) (Job, error) {
-	return m.addFileWithProxyAt(rawURL, output, parts, sha256, bandwidthLimit, proxyURL, firstCategory(category), nil)
+	return m.addFileWithProxyAt(rawURL, output, parts, sha256, bandwidthLimit, proxyURL, firstCategory(category), nil, nil)
 }
 
-func (m *Manager) addFileWithProxyAt(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL, category string, notBefore *time.Time) (Job, error) {
+func (m *Manager) AddFileWithMirrors(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL, category string, mirrors []string) (Job, error) {
+	return m.addFileWithProxyAt(rawURL, output, parts, sha256, bandwidthLimit, proxyURL, category, nil, mirrors)
+}
+
+func (m *Manager) addFileWithProxyAt(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL, category string, notBefore *time.Time, mirrors []string) (Job, error) {
 	if _, err := proxyhttp.Parse(proxyURL); err != nil {
 		return Job{}, err
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL")
+	}
+	if err := validateFileMirrors(rawURL, mirrors); err != nil {
+		return Job{}, err
 	}
 	if parts < 1 || parts > 32 {
 		return Job{}, errors.New("parts must be between 1 and 32")
@@ -204,7 +220,7 @@ func (m *Manager) addFileWithProxyAt(rawURL, output string, parts int, sha256 st
 	if err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Category: category, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL, NotBefore: notBefore})
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Category: category, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL, Mirrors: append([]string(nil), mirrors...), NotBefore: notBefore})
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
@@ -294,6 +310,7 @@ func newJobID() (string, error) {
 
 func cloneJob(j Job) Job {
 	j.Files = append([]string(nil), j.Files...)
+	j.Mirrors = append([]string(nil), j.Mirrors...)
 	if j.NotBefore != nil {
 		at := *j.NotBefore
 		j.NotBefore = &at
@@ -396,6 +413,9 @@ func removePartial(j Job) {
 func (m *Manager) removeJobPartials(j Job) {
 	if j.Type == "file" {
 		removePartial(j)
+		for i := range j.Mirrors {
+			removeFileMirrorPartial(j, i+1)
+		}
 	} else if j.Type == "ftp" {
 		ftp.Cleanup(partialPath(j))
 	} else if j.Type == "sftp" {
@@ -444,13 +464,7 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 			break
 		}
 		defer closeClient()
-		err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, BandwidthLimit: job.BandwidthLimit, OnProgress: func(p transfer.Progress) {
-			m.mu.Lock()
-			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
-				current.BytesDone, current.TotalBytes = p.Done, p.Total
-			}
-			m.mu.Unlock()
-		}})
+		err = m.runFile(jobCtx, job, client)
 	case "ftp":
 		err = ftp.Download(jobCtx, ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
 			m.mu.Lock()

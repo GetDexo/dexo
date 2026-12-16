@@ -105,18 +105,19 @@ func Handler(m *Manager, token string) http.Handler {
 	})
 	mux.HandleFunc("POST /v1/jobs", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
-			Type           string `json:"type"`
-			Category       string `json:"category"`
-			URL            string `json:"url"`
-			Output         string `json:"output"`
-			Dir            string `json:"dir"`
-			Parts          int    `json:"parts"`
-			SHA256         string `json:"sha256"`
-			BandwidthLimit int64  `json:"bandwidth_limit"`
-			ProxyURL       string `json:"proxy_url"`
-			Playlist       bool   `json:"playlist"`
-			Format         string `json:"format"`
-			NotBefore      string `json:"not_before"`
+			Type           string   `json:"type"`
+			Category       string   `json:"category"`
+			URL            string   `json:"url"`
+			Output         string   `json:"output"`
+			Dir            string   `json:"dir"`
+			Parts          int      `json:"parts"`
+			SHA256         string   `json:"sha256"`
+			BandwidthLimit int64    `json:"bandwidth_limit"`
+			ProxyURL       string   `json:"proxy_url"`
+			Mirrors        []string `json:"mirrors"`
+			Playlist       bool     `json:"playlist"`
+			Format         string   `json:"format"`
+			NotBefore      string   `json:"not_before"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -124,6 +125,10 @@ func Handler(m *Manager, token string) http.Handler {
 		}
 		if err := ValidateCategory(input.Category); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if len(input.Mirrors) > 0 && input.Type != "" && input.Type != "file" {
+			http.Error(w, "mirrors are available for file jobs only", http.StatusBadRequest)
 			return
 		}
 		notBefore, err := parseNotBefore(input.NotBefore, time.Now())
@@ -139,7 +144,7 @@ func Handler(m *Manager, token string) http.Handler {
 		var j Job
 		switch input.Type {
 		case "", "file":
-			j, err = m.addFileWithProxyAt(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL, input.Category, notBefore)
+			j, err = m.addFileWithProxyAt(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL, input.Category, notBefore, input.Mirrors)
 		case "ftp":
 			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("FTP jobs require one part, an output file, and no file or site options")

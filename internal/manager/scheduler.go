@@ -164,7 +164,12 @@ func jobHosts(job *Job) []string {
 			seen[host] = true
 		}
 	}
-	if job.Type == "metalink" {
+	if job.Type == "file" {
+		add(job.URL)
+		for _, mirror := range job.Mirrors {
+			add(mirror)
+		}
+	} else if job.Type == "metalink" {
 		for _, file := range job.Metalink {
 			for _, mirror := range file.Mirrors {
 				add(mirror.URL)
