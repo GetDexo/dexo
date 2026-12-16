@@ -71,7 +71,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
-		jobType := f.String("type", "file", "file or site")
+		jobType := f.String("type", "file", "file, site, or metalink")
 		output := f.String("o", "", "destination file")
 		directory := f.String("dir", ".", "site output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
@@ -107,8 +107,17 @@ func run(ctx context.Context, args []string) error {
 				return err
 			}
 			payload["dir"], payload["playlist"] = absolute, *playlist
+		case "metalink":
+			if *output != "" || *playlist || *sha256 != "" {
+				return errors.New("metalink jobs use -dir and -parts; -o, -playlist, and -sha256 are not supported")
+			}
+			absolute, err := filepath.Abs(*directory)
+			if err != nil {
+				return err
+			}
+			payload["dir"], payload["parts"] = absolute, *parts
 		default:
-			return errors.New("type must be file or site")
+			return errors.New("type must be file, site, or metalink")
 		}
 		var j manager.Job
 		if err := request(ctx, dir, "POST", "/v1/jobs", payload, &j); err != nil {
@@ -365,4 +374,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] | -type site [-dir DIR] [-playlist]] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] URL | site URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] | -type site [-dir DIR] [-playlist] | -type metalink [-dir DIR] [-parts N]] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] URL | site URL | serve | version"

@@ -10,6 +10,7 @@ Requires Go 1.23 or newer.
 go build -o dxo ./cmd/dxo
 ./dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
 ./dxo add -type site -dir ./downloads 'https://example.com/watch?v=123'
+./dxo add -type metalink -dir ./downloads https://example.com/release.meta4
 ./dxo batch -dir ./downloads urls.txt
 ./dxo ps
 ./dxo inspect JOB_ID

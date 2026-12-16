@@ -65,7 +65,7 @@ function jobCard(job) {
   const row = textElement("article", "job", "");
   const content = document.createElement("div");
   const title = textElement("div", "job-title", "");
-  const filename = job.type === "site" ? (new URL(job.url)).hostname : (job.output.split(/[\\/]/).pop() || job.output);
+  const filename = job.type === "site" ? (new URL(job.url)).hostname : job.type === "metalink" ? ((new URL(job.url)).pathname.split("/").pop() || "Metalink") : (job.output.split(/[\\/]/).pop() || job.output);
   title.append(textElement("strong", "", filename));
   title.append(textElement("span", `badge ${job.state}`, job.state));
   content.append(title);
@@ -97,6 +97,7 @@ function jobCard(job) {
     ...(job.sha256 ? [["Expected SHA-256", job.sha256]] : []),
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
   for (const file of job.files || []) lines.append(textElement("p", "", `Downloaded: ${file}`));
+  for (const file of job.metalink || []) lines.append(textElement("p", "", `Manifest file: ${file.name}${file.sha256 ? " · SHA-256 expected" : " · size expected"}`));
   details.append(lines);
   content.append(details);
   if (job.error) content.append(textElement("p", "job-error", job.error));
@@ -121,12 +122,13 @@ async function refresh() {
 
 function updateType() {
   const site = form.elements.type.value === "site";
-  document.getElementById("output-label").textContent = site ? "Output folder" : "Save as";
-  document.getElementById("output-help").textContent = site ? "Enter an existing folder on this computer. yt-dlp must be installed." : "Enter a full file path on this computer. Existing files are protected.";
-  form.elements.output.placeholder = site ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
+  const metalink = form.elements.type.value === "metalink";
+  document.getElementById("output-label").textContent = site || metalink ? "Output folder" : "Save as";
+  document.getElementById("output-help").textContent = site ? "Enter an existing folder on this computer. yt-dlp must be installed." : metalink ? "Enter an existing folder. Dexo reads the manifest and verifies its listed files." : "Enter a full file path on this computer. Existing files are protected.";
+  form.elements.output.placeholder = site || metalink ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
   document.getElementById("parts-field").classList.toggle("hidden", site);
   document.getElementById("playlist-field").classList.toggle("hidden", !site);
-  document.getElementById("sha256-field").classList.toggle("hidden", site);
+  document.getElementById("sha256-field").classList.toggle("hidden", site || metalink);
   form.elements.parts.required = !site;
 }
 
@@ -140,8 +142,10 @@ form.addEventListener("submit", async (event) => {
   setMessage(formMessage, "Adding…");
   try {
     const site = form.elements.type.value === "site";
-    const body = {type: site ? "site" : "file", url: form.elements.url.value.trim()};
+    const metalink = form.elements.type.value === "metalink";
+    const body = {type: form.elements.type.value, url: form.elements.url.value.trim()};
     if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; }
+    else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); }
     else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); }
     const job = await api("/v1/jobs", { method: "POST", body });
     setMessage(formMessage, `Added ${job.id}`);

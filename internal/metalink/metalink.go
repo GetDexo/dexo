@@ -30,16 +30,16 @@ type Document struct{ Files []File }
 // Size is nil when the Metalink does not specify a size. SHA256 is the
 // lowercase hex hash of the complete file, or empty when absent.
 type File struct {
-	Name    string
-	Size    *int64
-	SHA256  string
-	Mirrors []Mirror
+	Name    string   `json:"name"`
+	Size    *int64   `json:"size,omitempty"`
+	SHA256  string   `json:"sha256,omitempty"`
+	Mirrors []Mirror `json:"mirrors"`
 }
 
 type Mirror struct {
-	URL      string
-	Priority int
-	Location string
+	URL      string `json:"url"`
+	Priority int    `json:"priority"`
+	Location string `json:"location,omitempty"`
 }
 
 type xmlDocument struct {
