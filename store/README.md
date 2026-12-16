@@ -68,14 +68,14 @@ extension and are not required for any listed functionality.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
-The exact public v0.2.13 Edge ZIP passed a [real Edge optional Downloads
-permission and handoff smoke](https://github.com/GetDexo/dexo/actions/runs/49908427863).
+The exact public v0.2.14 Edge ZIP passed a [real Edge optional Downloads
+permission and handoff smoke](https://github.com/GetDexo/dexo/actions/runs/49920550495).
 The run captured the browser prompt and confirmed that a browser download was
 canceled only after Dexo queued the job and completed the local test file.
 This is runtime evidence for the reviewer notes, not a marketplace submission.
-The corresponding [Chrome permission run](https://github.com/GetDexo/dexo/actions/runs/49910076934)
-and [Firefox permission run](https://github.com/GetDexo/dexo/actions/runs/49912097398)
-also passed with the exact public v0.2.13 packages. Each accepted the browser's
+The corresponding [Chrome permission run](https://github.com/GetDexo/dexo/actions/runs/49920534120)
+and [Firefox permission run](https://github.com/GetDexo/dexo/actions/runs/49920566646)
+also passed with the exact public v0.2.14 packages. Each accepted the browser's
 real Downloads prompt and checked that Dexo completed the local fixture after
 queue confirmation and browser-copy cancellation. Store signing, review, and
 installation are still separate steps.
