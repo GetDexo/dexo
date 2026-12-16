@@ -21,7 +21,7 @@ go build -o dxo ./cmd/dxo
 
 The first job command starts the local service automatically. Run `./dxo serve` if you prefer to keep it in the foreground. Jobs are stored in your user config directory under `dexo/jobs.json`; set `DEXO_HOME` to use a different directory. It listens only on `127.0.0.1:39009` and requires a private bearer token saved in the same directory. Only one service instance can bind that address.
 
-The queue runs one job at a time. Queued and running jobs survive a service restart. `pause` and `cancel` stop network work and keep the job record. HTTP downloads with validated ranges keep completed parts and reuse them on resume after checking the remote resource and local part hashes. Servers without safe ranges restart from zero. The UI at `dxo ui` uses the same queue and controls. Progress reporting is next.
+The queue runs one job at a time. Queued and running jobs survive a service restart. `pause` and `cancel` stop network work and keep the job record. HTTP downloads with validated ranges keep completed parts and reuse them on resume after checking the remote resource and local part hashes. Servers without safe ranges restart from zero. The UI at `dxo ui` uses the same queue and controls. `dxo ps` and the UI show live HTTP progress when the server reports a size.
 
 For a one-shot download without the service:
 
@@ -29,7 +29,7 @@ For a one-shot download without the service:
 ./dxo get -o ./archive.zip -parts 4 https://example.com/archive.zip
 ```
 
-The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It never overwrites an existing destination.
+The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination.
 
 Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls. For a one-shot site download without the queue:
 
@@ -47,3 +47,5 @@ go vet ./...
 ```
 
 See the [product and engineering plan](docs/PLAN.md) for browser integrations and the protocol roadmap.
+
+Portable build and browser setup instructions are in [INSTALL.md](docs/INSTALL.md) and [BROWSER.md](docs/BROWSER.md). Contributions are welcome under [CONTRIBUTING.md](CONTRIBUTING.md); report security issues through [SECURITY.md](SECURITY.md).

@@ -85,7 +85,7 @@ Start with “Download with Dexo” on a link and a toolbar action for the curre
 
 ## Milestones and acceptance gates
 
-1. **Reliable HTTP engine:** bounded parallel ranges, validated joining, single-stream fallback, clear errors, and local test coverage. This repository starts here. Next: persistent resume, retries, checksums, progress events, and redirect/security tests.
+1. **Reliable HTTP engine:** bounded parallel ranges, validated joining, single-stream fallback, verified resume, live progress, optional SHA-256 checks, and local test coverage. Next: retries, limits, and redirect/security tests.
 2. **One product, two controls:** persistent job service and queue, CLI commands, and desktop UI all operating on the same jobs. Acceptance: add a job in the CLI, see it in the UI, pause there, and resume from the CLI after an app restart.
 3. **Expanded inputs and protocols:** batch URLs, mirrors, Metalink with hashes, then FTP/SFTP. The yt-dlp site adapter now uses the shared queue. Add BitTorrent/magnet support as its own adapter after the engine and desktop app are stable.
 4. **Browser handoff:** Chrome and Edge first, then Firefox, then Safari/macOS. Installer registers native hosts. Confirm a user-selected URL arrives in the shared queue, downloads, and reports success or failure. Test fresh installation and uninstall.
@@ -100,4 +100,4 @@ All download features are free: unlimited download count and size, resume, queue
 
 ## Immediate next build slice
 
-Add live progress reporting, retry policy, and checksum verification to the existing local job service and CLI/UI. Complete browser packaging and tests, then expand inputs and protocols against the same queue.
+Add retry policy and limits to the existing local job service. Wire batch URL and Metalink parsing into the queue. Complete browser packaging and tests, then expand inputs and protocols against the same queue.

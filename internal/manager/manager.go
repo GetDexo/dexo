@@ -74,6 +74,9 @@ func Open(dir string) (*Manager, error) {
 		return nil, fmt.Errorf("read jobs: %w", err)
 	}
 	for _, j := range jobs {
+		if j == nil || j.ID == "" {
+			return nil, errors.New("read jobs: invalid job record")
+		}
 		if j.Type == "" {
 			j.Type = "file"
 		}
