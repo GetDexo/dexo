@@ -12,12 +12,29 @@ import (
 
 // Dexo.icns is generated from the light-theme Safari app icon set with iconutil.
 // Embedding it lets preflight verify the app wrapper before the install exists.
+//
 //go:embed assets/Dexo.icns
 var desktopAppIcon []byte
 
 type desktopLauncher struct {
 	path  string
 	files map[string][]byte // Empty relative path means the launcher is one file.
+}
+
+const macIconPlistEntry = "<key>CFBundleIconFile</key><string>Dexo.icns</string>\n"
+
+func legacyMacDesktopLauncher(current desktopLauncher) desktopLauncher {
+	files := make(map[string][]byte, len(current.files)-1)
+	for rel, data := range current.files {
+		if rel == "Contents/Resources/Dexo.icns" {
+			continue
+		}
+		if rel == "Contents/Info.plist" {
+			data = []byte(strings.Replace(string(data), macIconPlistEntry, "", 1))
+		}
+		files[rel] = data
+	}
+	return desktopLauncher{path: current.path, files: files}
 }
 
 func launcherFor(target, home, goos string) (desktopLauncher, error) {
@@ -36,9 +53,9 @@ func launcherFor(target, home, goos string) (desktopLauncher, error) {
 <key>CFBundleDisplayName</key><string>Dexo</string>
 <key>CFBundleExecutable</key><string>Dexo</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleIconFile</key><string>Dexo.icns</string>
 </dict></plist>
 `
+		plist = strings.Replace(plist, "</dict>", macIconPlistEntry+"</dict>", 1)
 		return desktopLauncher{path: filepath.Join(home, "Applications", "Dexo.app"), files: map[string][]byte{
 			"Contents/Info.plist":          []byte(plist),
 			"Contents/MacOS/Dexo":          []byte(wrapper),
@@ -106,6 +123,17 @@ func verifyDesktopLauncher(target, goos string) error {
 	if goos == "windows" {
 		return verifyWindowsShortcut(target, spec.path)
 	}
+	err = verifyDesktopLauncherFiles(spec)
+	if err == nil {
+		return nil
+	}
+	if goos == "darwin" && verifyDesktopLauncherFiles(legacyMacDesktopLauncher(spec)) == nil {
+		return nil
+	}
+	return err
+}
+
+func verifyDesktopLauncherFiles(spec desktopLauncher) error {
 	info, err := os.Lstat(spec.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -174,7 +202,9 @@ func installDesktopLauncher(target, goos string) error {
 		return err
 	}
 	if _, err := os.Lstat(spec.path); err == nil {
-		return nil
+		if goos != "darwin" || verifyDesktopLauncherFiles(spec) == nil {
+			return nil
+		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -221,7 +251,31 @@ func installDesktopLauncher(target, goos string) error {
 			return err
 		}
 	}
-	return os.Rename(stage, spec.path)
+	if goos != "darwin" {
+		return os.Rename(stage, spec.path)
+	}
+	if _, err := os.Lstat(spec.path); errors.Is(err, os.ErrNotExist) {
+		return os.Rename(stage, spec.path)
+	} else if err != nil {
+		return err
+	}
+	backup, err := os.MkdirTemp(filepath.Dir(spec.path), ".dexo-legacy-app-*")
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(backup); err != nil {
+		return err
+	}
+	if err := os.Rename(spec.path, backup); err != nil {
+		return err
+	}
+	if err := os.Rename(stage, spec.path); err != nil {
+		if restoreErr := os.Rename(backup, spec.path); restoreErr != nil {
+			return fmt.Errorf("replace legacy app: %w; old app remains at %s; restore failed: %v", err, backup, restoreErr)
+		}
+		return err
+	}
+	return os.RemoveAll(backup)
 }
 
 func removeDesktopLauncher(target, goos string) error {

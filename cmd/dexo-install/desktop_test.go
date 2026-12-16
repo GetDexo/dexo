@@ -209,6 +209,42 @@ func TestMacDesktopRefusesModifiedIcon(t *testing.T) {
 	}
 }
 
+func TestMacDesktopUpgradesKnownIconlessLauncher(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS app launcher only")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	source := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(source, target, browserOptions{desktop: true}); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := desktopSpec(target, "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := legacyMacDesktopLauncher(spec)
+	if err := os.WriteFile(filepath.Join(spec.path, "Contents", "Info.plist"), legacy.files["Contents/Info.plist"], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(spec.path, "Contents", "Resources", "Dexo.icns")); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyDesktopLauncher(target, "darwin"); err != nil {
+		t.Fatalf("known old app was rejected: %v", err)
+	}
+	if err := installFrom(source, target, browserOptions{}); err != nil {
+		t.Fatalf("upgrade from iconless app failed: %v", err)
+	}
+	if err := verifyDesktopLauncherFiles(spec); err != nil {
+		t.Fatalf("upgraded app does not contain the current icon: %v", err)
+	}
+	if err := uninstallFrom(target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDesktopRejectsSymlinkAndNestedTarget(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("launcher available on macOS and Linux")
