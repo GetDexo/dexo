@@ -3,8 +3,10 @@
 Dexo does not yet accept saved HTTP, FTP, or FTPS credentials. The existing
 anonymous FTP and unauthenticated HTTP paths remain the supported behavior.
 `internal/secretref` supplies an opaque, random reference and a fail-closed
-vault boundary for future support. It does not enable a platform vault by
-itself, and no job field stores a credential reference yet.
+vault boundary for future support. `NativeStore()` uses Windows Credential
+Manager on Windows. It returns `ErrUnavailable` on macOS and Linux until a
+compatible direct backend is verified. No job field stores a credential
+reference yet, and no user-facing path calls the vault.
 
 The job record must contain only a `dexo-secret:v1:` reference, never a
 password, authentication header, cookie, or credential-bearing URL. The vault
@@ -29,17 +31,22 @@ remain anonymous because it sends credentials without transport protection.
 | Platform | Native store | Integration path | Failure case |
 | --- | --- | --- | --- |
 | macOS | [Keychain Services](https://developer.apple.com/documentation/Security/adding-a-password-to-the-keychain) | Security framework via a reviewed Go binding | Locked or denied keychain item |
-| Windows | [Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew) | `CredWriteW`, `CredReadW`, `CredDeleteW` through `x/sys/windows` or reviewed binding | Credential Manager unavailable or access denied |
+| Windows | [Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew) | Implemented with [`danieljoos/wincred` v1.2.3](https://github.com/danieljoos/wincred), native API calls, no shell; 2,560-byte secret limit | Credential Manager unavailable or access denied |
 | Linux | [Secret Service](https://specifications.freedesktop.org/secret-service/latest/description.html) | User session D-Bus through a reviewed Go implementation | No user session bus, daemon, or unlocked collection |
 
-An adapter such as [go-keyring/keyring](https://github.com/go-keyring/keyring)
-claims `CGO_ENABLED=0` support for these stores and an unavailable error
-without a plaintext fallback. It is a candidate, not a selected dependency;
-its backends and transitive licenses need review and live platform tests before
-shipping. [zalando/go-keyring](https://github.com/zalando/go-keyring) is another
-candidate, but its macOS backend invokes `/usr/bin/security`; its process
-argument behavior needs review before use with passwords. An embedded webview
-or authenticated download engine does not change the vault requirement.
+[go-keyring/keyring](https://github.com/go-keyring/keyring) claims pure-Go
+support for all three stores, but even its first release requires Go 1.26.4;
+Dexo targets Go 1.23. [zalando/go-keyring](https://github.com/zalando/go-keyring)
+supports older Go versions, but its macOS backend sends secrets to
+`/usr/bin/security -i` through a subprocess. Dexo does not use that backend.
+An embedded webview or authenticated download engine does not change the vault
+requirement.
+
+The Windows adapter has OS-independent tests for target naming, failure
+propagation, and absence of secrets from references. Windows builds compile
+with `CGO_ENABLED=0`. A live Windows Credential Manager round trip is available
+as `DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref`; it has not been run
+on a Windows host yet. macOS and Linux fail-closed behavior is tested on macOS.
 
 ## Current URL guard
 

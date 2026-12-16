@@ -15,6 +15,8 @@ var (
 	ErrUnavailable = errors.New("native credential vault unavailable")
 	ErrInvalidRef  = errors.New("invalid secret reference")
 	ErrEmptySecret = errors.New("secret must not be empty")
+	ErrNotFound    = errors.New("secret reference not found")
+	ErrTooLarge    = errors.New("secret is too large for native vault")
 )
 
 // Ref is a random account key, never a password, token, or URL. A job may
@@ -52,6 +54,10 @@ type Vault interface {
 type Store struct{ vault Vault }
 
 func NewStore(vault Vault) *Store { return &Store{vault: vault} }
+
+// NativeStore uses the current user's native credential vault when supported.
+// On unavailable platforms it fails closed with ErrUnavailable.
+func NativeStore() *Store { return NewStore(nativeVault()) }
 
 func (s *Store) Put(ctx context.Context, secret []byte) (Ref, error) {
 	if s == nil || s.vault == nil {

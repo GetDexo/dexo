@@ -1,6 +1,6 @@
 # Third-party notices for Dexo Go binaries
 
-These notices cover the 27 upstream Go modules in the compiled dependency graph of `dxo`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` at the versions in `go.mod` on 2026-12-16. The graph was checked with `go list -deps` for all six release targets (darwin, linux, and windows on amd64 and arm64) with CGO disabled; all six returned the same module set. The text below is copied from each module's top-level `LICENSE` file in its downloaded, pinned Go module archive. SHA-256 identifies the source license file used. Dexo's own license is in the repository root `LICENSE`.
+These notices cover the upstream Go modules in the compiled dependency graph of `dxo`, `dexo-desktop`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` at the versions in `go.mod` on 2026-12-16. The original 27-module graph was checked with `go list -deps` for all six release targets (darwin, linux, and windows on amd64 and arm64) with CGO disabled. `github.com/danieljoos/wincred` is an additional Windows-only dependency of the `internal/secretref` package, which is not yet linked into the release binaries. The text below is copied from each module's top-level `LICENSE` file in its downloaded, pinned Go module archive; `wincred`'s exact license is supplied separately as `LICENSE.wincred`. SHA-256 identifies the source license file used. Dexo's own license is in the repository root `LICENSE`.
 
 **Local replacement:** `github.com/nictuku/nettools` is resolved by the `replace` directive in `go.mod` to Dexo-authored `./third_party/nettools`, which is licensed under Apache-2.0 (see `third_party/nettools/LICENSE`). The upstream `nettools` archive has no discoverable license; none of its source files are included in this replacement. Its old transitive dependency, `github.com/youtube/vitess`, is also absent from the compiled graph. The module path and version remain in `go.mod` because Rain's DHT dependency imports that API, but the built source is the local replacement.
 
@@ -13,6 +13,7 @@ These notices cover the 27 upstream Go modules in the compiled dependency graph 
 | `github.com/cenkalti/backoff/v5@v5.0.2` | Included below | `5c0476add4c38b55d0ed5ac11b85e00c38f26e1caee20dfe3ab58190103d1fbc` |
 | `github.com/cenkalti/log@v1.0.0` | Included below | `412d99587adf401a90d5f761fa39cdae39f7d9dcf7b2d26fd9dd1fc3d612c43f` |
 | `github.com/cenkalti/rain/v2@v2.2.1` | Included below | `dd03e6471c5c73171abed83687f91547f61dfbcdcee6d05646fef669aeb3b679` |
+| `github.com/danieljoos/wincred@v1.2.3` (Windows only) | [`LICENSE.wincred`](LICENSE.wincred) | `1702a813fa31858c0d6c7788216fa3dd202472265716998024654c252fc7bb41` |
 | `github.com/gofrs/uuid@v4.4.0+incompatible` | Included below | `92a328e1d5f3269b42e2ce32b4494eafdb3132f204a911c5c95cf3d8465490e4` |
 | `github.com/golang/groupcache@v0.0.0-20200121045136-8c9f03a8e57e` | Included below | `73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68` |
 | `github.com/google/btree@v1.1.3` | Included below | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
