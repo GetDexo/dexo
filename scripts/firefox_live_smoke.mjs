@@ -60,19 +60,24 @@ const home = path.join(temp, "home");
 const state = path.join(temp, "state");
 const bin = path.join(temp, "bin");
 const profiles = path.join(temp, "profiles");
-await Promise.all([mkdir(home), mkdir(bin), mkdir(profiles)]);
+const roaming = path.join(home, "AppData", "Roaming");
+const localAppData = path.join(home, "AppData", "Local");
+await Promise.all([mkdir(home, { recursive: true }), mkdir(bin), mkdir(profiles),
+  ...(process.platform === "win32" ? [mkdir(roaming, { recursive: true }), mkdir(localAppData, { recursive: true })] : [])]);
 const moduleCache = run("go", ["env", "GOMODCACHE"], process.env);
 const env = { ...process.env, HOME: home, CFFIXED_USER_HOME: home,
   XDG_CONFIG_HOME: path.join(home, ".config"), DEXO_HOME: state,
-  GOMODCACHE: moduleCache, GOCACHE: path.join(temp, "go-cache"), MOZ_HEADLESS: "1", MOZ_NO_REMOTE: "1" };
+  GOMODCACHE: moduleCache, GOCACHE: path.join(temp, "go-cache"), MOZ_HEADLESS: "1", MOZ_NO_REMOTE: "1",
+  ...(process.platform === "win32" ? { USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: localAppData } : {}) };
 const executable = (name) => path.join(bin, name + (process.platform === "win32" ? ".exe" : ""));
-let service, driver, fixture, sessionID;
+let service, driver, fixture, sessionID, hostRegistered = false;
 let driverLog = "";
 try {
   for (const [name, packagePath] of [["dxo", "./cmd/dxo"], ["dexo-native-host", "./cmd/dexo-native-host"], ["dexo-host-install", "./cmd/dexo-host-install"]]) {
     run("go", ["build", "-o", executable(name), packagePath], env);
   }
   run(executable("dexo-host-install"), ["-host", executable("dexo-native-host"), "-firefox"], env);
+  hostRegistered = true;
   if (!extensionArchive) run("python3", ["scripts/package_extensions.py", "--output", temp], env);
   const xpi = extensionArchive || path.join(temp, "dexo-firefox.xpi");
   const xpiSHA256 = createHash("sha256").update(await readFile(xpi)).digest("hex");
@@ -183,8 +188,14 @@ try {
   }
   if (fixture) await new Promise((resolve) => fixture.close(resolve));
   await delay(200);
+  let uninstallError;
+  if (hostRegistered) {
+    try { run(executable("dexo-host-install"), ["-uninstall", "-firefox"], env); }
+    catch (error) { uninstallError = error; }
+  }
   // macOS marks a newly created ~/Downloads with an ACL that denies deletion.
   // This is the disposable home, so clear that ACL before removing the fixture.
   if (process.platform === "darwin") spawnSync("chmod", ["-N", path.join(home, "Downloads")], { stdio: "ignore" });
-  await rm(temp, { recursive: true, force: true });
+  await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  if (uninstallError) throw uninstallError;
 }
