@@ -1,0 +1,459 @@
+// dexo-install copies an extracted portable release to a per-user directory.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+)
+
+const markerName = ".dexo-install.json"
+
+type receipt struct {
+	Format int               `json:"format"`
+	Files  map[string]string `json:"files"`
+}
+
+type browserOptions struct {
+	chromeID string
+	edgeID   string
+	firefox  bool
+	chrome   bool
+	edge     bool
+}
+
+func main() {
+	if len(os.Args) < 2 || (os.Args[1] != "install" && os.Args[1] != "uninstall") {
+		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-chrome] [-edge] [-firefox]"))
+	}
+	action := os.Args[1]
+	flags := flag.NewFlagSet(action, flag.ContinueOnError)
+	from := flags.String("from", "", "extracted release directory (defaults to installer location)")
+	to := flags.String("to", "", "per-user installation directory")
+	chromeID := flags.String("chrome-id", "", "installed Chrome extension ID")
+	edgeID := flags.String("edge-id", "", "installed Edge extension ID")
+	chrome := flags.Bool("chrome", false, "unregister Chrome on uninstall")
+	edge := flags.Bool("edge", false, "unregister Edge on uninstall")
+	firefox := flags.Bool("firefox", false, "register or unregister Firefox native host")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		fail(err)
+	}
+	if flags.NArg() != 0 {
+		fail(errors.New("unexpected positional arguments"))
+	}
+	target := *to
+	if target == "" {
+		var err error
+		target, err = defaultTarget(runtime.GOOS)
+		if err != nil {
+			fail(err)
+		}
+	}
+	options := browserOptions{*chromeID, *edgeID, *firefox, *chrome, *edge}
+	if action == "install" {
+		if *chrome || *edge {
+			fail(errors.New("use -chrome and -edge only with uninstall"))
+		}
+		source := *from
+		if source == "" {
+			self, err := os.Executable()
+			if err != nil {
+				fail(err)
+			}
+			source = filepath.Dir(self)
+		}
+		failIf(installFrom(source, target, options))
+		fmt.Println("Installed Dexo in", target)
+	} else {
+		if *from != "" || *chromeID != "" || *edgeID != "" {
+			fail(errors.New("-from, -chrome-id, and -edge-id are installation options"))
+		}
+		failIf(uninstallFrom(target, options))
+		fmt.Println("Removed Dexo from", target)
+	}
+}
+
+func failIf(err error) {
+	if err != nil {
+		fail(err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "dexo-install:", err)
+	os.Exit(1)
+}
+
+func defaultTarget(goos string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	switch goos {
+	case "darwin":
+		return filepath.Join(home, "Applications", "Dexo"), nil
+	case "linux":
+		return filepath.Join(home, ".local", "share", "dexo"), nil
+	case "windows":
+		base := os.Getenv("LOCALAPPDATA")
+		if base == "" {
+			base = filepath.Join(home, "AppData", "Local")
+		}
+		return filepath.Join(base, "Dexo", "app"), nil
+	default:
+		return "", errors.New("unsupported operating system")
+	}
+}
+
+func program(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
+}
+
+func installFrom(source, target string, browsers browserOptions) error {
+	if err := validateBrowserIDs(browsers); err != nil {
+		return err
+	}
+	var err error
+	source, err = filepath.Abs(source)
+	if err != nil {
+		return err
+	}
+	target, err = filepath.Abs(target)
+	if err != nil {
+		return err
+	}
+	if source == target || strings.HasPrefix(target+string(os.PathSeparator), source+string(os.PathSeparator)) {
+		return errors.New("destination must be outside the extracted release directory")
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return err
+	}
+	if err := rejectSymlink(target); err != nil {
+		return err
+	}
+	oldExists := false
+	if _, err := os.Lstat(target); err == nil {
+		oldExists = true
+		if err := verifyInstalled(target); err != nil {
+			return fmt.Errorf("refusing to replace existing directory: %w", err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	stage, err := os.MkdirTemp(filepath.Dir(target), ".dexo-stage-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	files, err := releaseFiles(source)
+	if err != nil {
+		return err
+	}
+	receipt := receipt{Format: 1, Files: make(map[string]string, len(files))}
+	for _, rel := range files {
+		from := filepath.Join(source, filepath.FromSlash(rel))
+		to := filepath.Join(stage, filepath.FromSlash(rel))
+		sum, err := copyRegular(from, to)
+		if err != nil {
+			return err
+		}
+		receipt.Files[rel] = sum
+	}
+	data, err := json.MarshalIndent(receipt, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stage, markerName), append(data, '\n'), 0600); err != nil {
+		return err
+	}
+	backup := ""
+	if oldExists {
+		backup, err = os.MkdirTemp(filepath.Dir(target), ".dexo-backup-*")
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(backup); err != nil {
+			return err
+		}
+		if err := os.Rename(target, backup); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(stage, target); err != nil {
+		if backup != "" {
+			_ = os.Rename(backup, target)
+		}
+		return err
+	}
+	if backup != "" {
+		if err := os.RemoveAll(backup); err != nil {
+			return fmt.Errorf("installed but could not remove old copy %s: %w", backup, err)
+		}
+	}
+	if browsers.chromeID != "" || browsers.edgeID != "" || browsers.firefox {
+		args := []string{"-host", filepath.Join(target, program("dexo-native-host"))}
+		if browsers.chromeID != "" {
+			args = append(args, "-chrome-id", browsers.chromeID)
+		}
+		if browsers.edgeID != "" {
+			args = append(args, "-edge-id", browsers.edgeID)
+		}
+		if browsers.firefox {
+			args = append(args, "-firefox")
+		}
+		if out, err := exec.Command(filepath.Join(target, program("dexo-host-install")), args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("files installed, browser registration failed: %s: %w", out, err)
+		}
+	}
+	return nil
+}
+
+func validateBrowserIDs(b browserOptions) error {
+	for _, id := range []string{b.chromeID, b.edgeID} {
+		if id == "" {
+			continue
+		}
+		if len(id) != 32 {
+			return errors.New("Chrome and Edge extension IDs must be 32 characters")
+		}
+		for _, c := range id {
+			if c < 'a' || c > 'p' {
+				return errors.New("invalid Chrome or Edge extension ID")
+			}
+		}
+	}
+	return nil
+}
+
+func releaseFiles(source string) ([]string, error) {
+	files := []string{program("dxo"), program("dexo-native-host"), program("dexo-host-install"), program("dexo-install"), "LICENSE", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"}
+	known := make(map[string]bool, len(files))
+	for _, file := range files {
+		known[file] = true
+	}
+	for _, dir := range []string{"extensions/chromium", "extensions/firefox"} {
+		err := filepath.WalkDir(filepath.Join(source, filepath.FromSlash(dir)), func(name string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			if !entry.Type().IsRegular() {
+				return fmt.Errorf("release file %s is not regular", name)
+			}
+			rel, err := filepath.Rel(source, name)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			if !known[rel] {
+				files = append(files, rel)
+				known[rel] = true
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	sort.Strings(files)
+	return files, nil
+}
+
+func copyRegular(source, target string) (string, error) {
+	info, err := os.Lstat(source)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("release file %s is not regular", source)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return "", err
+	}
+	from, err := os.Open(source)
+	if err != nil {
+		return "", err
+	}
+	defer from.Close()
+	to, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.New()
+	_, copyErr := io.Copy(io.MultiWriter(to, hash), from)
+	closeErr := to.Close()
+	if copyErr != nil {
+		return "", copyErr
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func rejectSymlink(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing symlink installation path %s", path)
+	}
+	return nil
+}
+
+func verifyInstalled(target string) error {
+	if err := rejectSymlink(target); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(target, markerName))
+	if err != nil {
+		return err
+	}
+	var receipt receipt
+	if err := json.Unmarshal(data, &receipt); err != nil {
+		return err
+	}
+	if receipt.Format != 1 || len(receipt.Files) == 0 {
+		return errors.New("unrecognized installation receipt")
+	}
+	seen := make(map[string]bool)
+	err = filepath.WalkDir(target, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(target, name)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == markerName {
+			return nil
+		}
+		want, ok := receipt.Files[rel]
+		if !ok || !entry.Type().IsRegular() {
+			return fmt.Errorf("unknown or non-regular file %s", rel)
+		}
+		if rel == "" || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
+			return fmt.Errorf("invalid receipt path %s", rel)
+		}
+		blob, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(blob)
+		if hex.EncodeToString(sum[:]) != want {
+			return fmt.Errorf("modified installation file %s", rel)
+		}
+		seen[rel] = true
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(seen) != len(receipt.Files) {
+		return errors.New("installation is missing files")
+	}
+	return nil
+}
+
+func uninstallFrom(target string, browsers browserOptions) error {
+	var err error
+	target, err = filepath.Abs(target)
+	if err != nil {
+		return err
+	}
+	if err := verifyInstalled(target); err != nil {
+		return fmt.Errorf("refusing to remove directory: %w", err)
+	}
+	selected := []string{}
+	for _, item := range []struct {
+		name    string
+		enabled bool
+	}{{"chrome", browsers.chrome}, {"edge", browsers.edge}, {"firefox", browsers.firefox}} {
+		if !item.enabled {
+			continue
+		}
+		owned, err := hostPointsTo(target, item.name)
+		if err != nil {
+			return err
+		}
+		if owned {
+			selected = append(selected, "-"+item.name)
+		}
+	}
+	if len(selected) > 0 {
+		args := append([]string{"-uninstall"}, selected...)
+		if out, err := exec.Command(filepath.Join(target, program("dexo-host-install")), args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("browser unregistration failed: %s: %w", out, err)
+		}
+	}
+	return os.RemoveAll(target)
+}
+
+func hostPointsTo(target, browser string) (bool, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false, err
+	}
+	var rel string
+	switch runtime.GOOS {
+	case "darwin":
+		rel = map[string]string{"chrome": "Library/Application Support/Google/Chrome/NativeMessagingHosts", "edge": "Library/Application Support/Microsoft Edge/NativeMessagingHosts", "firefox": "Library/Application Support/Mozilla/NativeMessagingHosts"}[browser]
+	case "linux":
+		rel = map[string]string{"chrome": ".config/google-chrome/NativeMessagingHosts", "edge": ".config/microsoft-edge/NativeMessagingHosts", "firefox": ".mozilla/native-messaging-hosts"}[browser]
+	case "windows":
+		rel = "AppData/Local/Dexo/NativeMessagingHosts/" + browser
+	default:
+		return false, errors.New("unsupported operating system")
+	}
+	manifest := filepath.Join(home, filepath.FromSlash(rel), "net.getdexo.bridge.json")
+	data, err := os.ReadFile(manifest)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var value struct {
+		Name string `json:"name"`
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(data, &value); err != nil {
+		return false, fmt.Errorf("refusing to replace unreadable browser registration %s", manifest)
+	}
+	if value.Name != "net.getdexo.bridge" || !samePath(value.Path, filepath.Join(target, program("dexo-native-host"))) {
+		return false, fmt.Errorf("browser registration %s points to another installation", manifest)
+	}
+	return true, nil
+}
+
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}

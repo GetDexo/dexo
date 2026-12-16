@@ -96,6 +96,18 @@ func (r fakeRegistry) QueryDefault(key string) (string, bool, error) {
 }
 func (r fakeRegistry) DeleteDefault(key string) error { delete(r, key); return nil }
 
+func TestWindowsInstallRefusesForeignRegistryValue(t *testing.T) {
+	destination := `C:\Users\Test\AppData\Local\Dexo\NativeMessagingHosts\chrome\net.getdexo.bridge.json`
+	registry := fakeRegistry{registryKey("chrome"): `C:\Other\net.getdexo.bridge.json`}
+	if err := checkRegistrationOwnership(registry, "chrome", destination); err == nil {
+		t.Fatal("accepted foreign registration")
+	}
+	registry[registryKey("chrome")] = destination
+	if err := checkRegistrationOwnership(registry, "chrome", destination); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWindowsUninstallChecksRegistryValue(t *testing.T) {
 	home := t.TempDir()
 	path := writeManifestForTest(t, home, "windows", "chrome")

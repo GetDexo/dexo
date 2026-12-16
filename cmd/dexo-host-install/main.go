@@ -98,6 +98,11 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		if runtime.GOOS == "windows" {
+			if err := checkRegistrationOwnership(commandRegistry{}, entry.browser, destination); err != nil {
+				return err
+			}
+		}
 		data, err := json.MarshalIndent(manifest, "", "  ")
 		if err != nil {
 			return err
@@ -175,6 +180,18 @@ func registryKey(browser string) string {
 type registryOps interface {
 	QueryDefault(key string) (string, bool, error)
 	DeleteDefault(key string) error
+}
+
+func checkRegistrationOwnership(registry registryOps, browser, destination string) error {
+	key := registryKey(browser)
+	value, found, err := registry.QueryDefault(key)
+	if err != nil {
+		return err
+	}
+	if found && !strings.EqualFold(filepath.Clean(value), filepath.Clean(destination)) {
+		return fmt.Errorf("refusing to replace registry value at %s: it points to %s", key, value)
+	}
+	return nil
 }
 
 type commandRegistry struct{}

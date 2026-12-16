@@ -1,6 +1,6 @@
 # Install Dexo from a release archive
 
-Dexo currently ships as portable archives. There is no signed installer, automatic update mechanism, or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
+Dexo currently ships as portable archives with a per-user installation helper. There is no signed system installer, automatic update mechanism, or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
 
 ## Verify the archive
 
@@ -8,9 +8,17 @@ On Linux, run `sha256sum -c SHA256SUMS`. On macOS, run `shasum -a 256 -c SHA256S
 
 ## macOS and Linux
 
-Extract `dexo-VERSION-OS-ARCH.tar.gz` into a stable directory you own, such as `~/Applications/Dexo` on macOS or `~/.local/share/dexo` on Linux. The archive contains `dxo`, `dexo-native-host`, and `dexo-host-install` in one folder. Keep those binaries together so the browser host can start the service.
+Extract `dexo-VERSION-OS-ARCH.tar.gz` into a temporary directory you own. From the extracted archive folder, run:
 
-Run `./dxo version` from the extracted folder, then `./dxo ui` to open the local control panel. To use `dxo` from any directory, add that folder to your shell's `PATH` or create a symlink to its `dxo` binary from a directory already on `PATH`.
+```sh
+./dexo-install install
+```
+
+The helper installs to `~/Applications/Dexo` on macOS or `~/.local/share/dexo` on Linux. To select a different location, pass `-to /absolute/path`. It copies the CLI, native host, host registration tool, installer, extension source, and docs together. It will upgrade an existing helper-managed installation only when all recorded files are unchanged. It refuses to replace a foreign directory, modified file, or symlink.
+
+If you already know the installed Chrome or Edge extension ID, use `./dexo-install install -chrome-id ID` or `-edge-id ID`; add `-firefox` to register Firefox. These options run the included native host registration tool with the installed host path. It refuses foreign browser manifests, and on Windows it also refuses foreign registry values. You can register the hosts later with `dexo-host-install` as shown below.
+
+Run `./dxo version` from the installed folder, then `./dxo ui` to open the local control panel. To use `dxo` from any directory, add the installed folder to your shell's `PATH` or create a symlink to its `dxo` binary from a directory already on `PATH`.
 
 For Chrome or Edge, first load the included unpacked extension and note its extension ID. Then register the host with the actual ID:
 
@@ -23,7 +31,9 @@ For Firefox, run `./dexo-host-install -host "$PWD/dexo-native-host" -firefox` af
 
 ## Windows
 
-Extract `dexo-VERSION-windows-ARCH.zip` to a stable directory, for example `%LOCALAPPDATA%\Dexo\bin`. Open PowerShell in that folder and run `./dxo.exe version` and `./dxo.exe ui`. Add the folder to your user `PATH` if you want to run `dxo` from any terminal. Keep all three `.exe` files together.
+Extract `dexo-VERSION-windows-ARCH.zip` to a temporary directory. Open PowerShell in the extracted archive folder and run `.\dexo-install.exe install`. The default destination is `%LOCALAPPDATA%\Dexo\app`; use `-to C:\path\to\folder` for another location. Run `.\dxo.exe version` and `.\dxo.exe ui` from the installed folder. Add that folder to your user `PATH` if you want to run `dxo` from any terminal. Keep the binaries together.
+
+The same `-chrome-id ID`, `-edge-id ID`, and `-firefox` install options register browser hosts after the files are copied. On Windows, the helper refuses to overwrite an unrelated browser registry value.
 
 After loading the included Chrome or Edge unpacked extension and finding its ID, register the native host:
 
@@ -37,7 +47,9 @@ Windows may warn that an unsigned early build is unrecognized. Verify its checks
 
 ## Upgrade and remove
 
-For an upgrade, stop the running Dexo service, replace the files in the same stable folder, and start `dxo` again. The service has no stop command yet; stop the `dxo serve` process through your operating system's process manager. Re-register browser hosts if the binary path changes. Jobs and the private API token live outside the installation folder in the per-user config directory (`DEXO_HOME` can override it).
+For an upgrade, stop the running Dexo service, extract the newer release, and run its `dexo-install install` command again. The service has no stop command yet; stop the `dxo serve` process through your operating system's process manager. Re-register browser hosts if the binary path changes. Jobs and the private API token live outside the installation folder in the per-user config directory (`DEXO_HOME` can override it).
+
+To remove a helper-managed installation, run `dexo-install uninstall` with the same `-to` path you used for installation (or omit `-to` for the default path). Pass `-chrome`, `-edge`, and/or `-firefox` to remove host registrations that point to this installation. It refuses to remove browser registrations pointing elsewhere. Run the uninstaller from an extracted release folder or a copy outside the installation folder on Windows, because Windows cannot remove a running executable. Stop any running Dexo process first.
 
 To remove Dexo, stop `dxo serve`, then unregister the browser hosts **before** removing the installation folder:
 
@@ -47,4 +59,4 @@ To remove Dexo, stop `dxo serve`, then unregister the browser hosts **before** r
 
 On Windows use `.\dexo-host-install.exe -uninstall -chrome -edge -firefox` in PowerShell. Select only the browsers you registered if you prefer. The command is safe to repeat: it removes only Dexo's matching per-user manifests. On Windows, it also removes a registry default value only if that value points to Dexo's expected manifest path; a different value is left in place and reported as an error.
 
-After unregistering, remove the installation folder and any `PATH` entry or symlink you added. You may retain the Dexo config directory to keep job history and resumable partial data, or delete it if you want that data removed. The application still has no full system installer or uninstaller.
+After unregistering, remove any `PATH` entry or symlink you added. You may retain the Dexo config directory to keep job history and resumable partial data, or delete it if you want that data removed. The helper never removes that data. Manual installations can still be removed by deleting their directory after unregistering browser hosts. The application still has no full system installer or uninstaller.
