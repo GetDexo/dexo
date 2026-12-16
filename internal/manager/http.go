@@ -112,6 +112,7 @@ func Handler(m *Manager, token string) http.Handler {
 			Parts          int    `json:"parts"`
 			SHA256         string `json:"sha256"`
 			BandwidthLimit int64  `json:"bandwidth_limit"`
+			ProxyURL       string `json:"proxy_url"`
 			Playlist       bool   `json:"playlist"`
 			Format         string `json:"format"`
 		}
@@ -128,22 +129,22 @@ func Handler(m *Manager, token string) http.Handler {
 		var err error
 		switch input.Type {
 		case "", "file":
-			j, err = m.AddFileWithLimit(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit)
+			j, err = m.AddFileWithProxy(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL)
 		case "ftp":
-			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 {
+			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("FTP jobs require one part, an output file, and no file or site options")
 			} else {
 				j, err = m.AddFTP(input.URL, input.Output)
 			}
 		case "sftp":
-			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 {
+			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("SFTP jobs require one part, an output file, and no file or site options")
 			} else {
 				j, err = m.AddSFTP(input.URL, input.Output)
 			}
 		case "site":
-			if input.BandwidthLimit != 0 {
-				http.Error(w, "bandwidth limit is available for file and metalink jobs only", http.StatusBadRequest)
+			if input.BandwidthLimit != 0 || input.ProxyURL != "" {
+				http.Error(w, "bandwidth limit and proxy are available for file and metalink jobs only", http.StatusBadRequest)
 				return
 			}
 			if input.Dir == "" {
@@ -154,7 +155,7 @@ func Handler(m *Manager, token string) http.Handler {
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
-			j, err = m.AddMetalinkWithLimit(r.Context(), input.URL, input.Dir, input.Parts, input.BandwidthLimit)
+			j, err = m.AddMetalinkWithProxy(r.Context(), input.URL, input.Dir, input.Parts, input.BandwidthLimit, input.ProxyURL)
 		default:
 			http.Error(w, "type must be file, ftp, sftp, site, or metalink", http.StatusBadRequest)
 			return

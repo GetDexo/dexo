@@ -17,6 +17,7 @@ import (
 
 	"github.com/GetDexo/dexo/internal/ftp"
 	"github.com/GetDexo/dexo/internal/metalink"
+	"github.com/GetDexo/dexo/internal/proxyhttp"
 	"github.com/GetDexo/dexo/internal/sftptransfer"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
@@ -41,6 +42,7 @@ type Job struct {
 	Parts          int             `json:"parts"`
 	SHA256         string          `json:"sha256,omitempty"`
 	BandwidthLimit int64           `json:"bandwidth_limit,omitempty"`
+	ProxyURL       string          `json:"proxy_url,omitempty"`
 	Metalink       []metalink.File `json:"metalink,omitempty"`
 	BytesDone      int64           `json:"bytes_done"`
 	TotalBytes     int64           `json:"total_bytes,omitempty"`
@@ -90,6 +92,12 @@ func Open(dir string) (*Manager, error) {
 		}
 		if j.Type == "" {
 			j.Type = "file"
+		}
+		if _, err := proxyhttp.Parse(j.ProxyURL); err != nil {
+			return nil, fmt.Errorf("read jobs: invalid proxy for job %s: %w", j.ID, err)
+		}
+		if j.ProxyURL != "" && j.Type != "file" && j.Type != "metalink" {
+			return nil, fmt.Errorf("read jobs: proxy is unsupported for %s job %s", j.Type, j.ID)
 		}
 		if j.State == Running {
 			j.State = Queued
@@ -149,6 +157,13 @@ func (m *Manager) AddWithSHA256(rawURL, output string, parts int, sha256 string)
 }
 
 func (m *Manager) AddFileWithLimit(rawURL, output string, parts int, sha256 string, bandwidthLimit int64) (Job, error) {
+	return m.AddFileWithProxy(rawURL, output, parts, sha256, bandwidthLimit, "")
+}
+
+func (m *Manager) AddFileWithProxy(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL string) (Job, error) {
+	if _, err := proxyhttp.Parse(proxyURL); err != nil {
+		return Job{}, err
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL")
@@ -178,7 +193,7 @@ func (m *Manager) AddFileWithLimit(rawURL, output string, parts int, sha256 stri
 	if err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit})
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL})
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
@@ -349,7 +364,13 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 			m.mu.Unlock()
 		}})
 	case "file":
-		err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, BandwidthLimit: job.BandwidthLimit, OnProgress: func(p transfer.Progress) {
+		client, closeClient, clientErr := proxyhttp.Client(m.client, job.ProxyURL)
+		if clientErr != nil {
+			err = clientErr
+			break
+		}
+		defer closeClient()
+		err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, BandwidthLimit: job.BandwidthLimit, OnProgress: func(p transfer.Progress) {
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
 				current.BytesDone, current.TotalBytes = p.Done, p.Total

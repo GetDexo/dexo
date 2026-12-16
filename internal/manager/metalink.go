@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/GetDexo/dexo/internal/metalink"
+	"github.com/GetDexo/dexo/internal/proxyhttp"
 	"github.com/GetDexo/dexo/internal/transfer"
 )
 
@@ -26,6 +27,13 @@ func (m *Manager) AddMetalink(ctx context.Context, rawURL, dir string, parts int
 }
 
 func (m *Manager) AddMetalinkWithLimit(ctx context.Context, rawURL, dir string, parts int, bandwidthLimit int64) (Job, error) {
+	return m.AddMetalinkWithProxy(ctx, rawURL, dir, parts, bandwidthLimit, "")
+}
+
+func (m *Manager) AddMetalinkWithProxy(ctx context.Context, rawURL, dir string, parts int, bandwidthLimit int64, proxyURL string) (Job, error) {
+	if _, err := proxyhttp.Parse(proxyURL); err != nil {
+		return Job{}, err
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
 		return Job{}, errors.New("Metalink URL must be an absolute HTTP or HTTPS URL")
@@ -51,6 +59,11 @@ func (m *Manager) AddMetalinkWithLimit(ctx context.Context, rawURL, dir string, 
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
+	client, closeClient, err := proxyhttp.Client(client, proxyURL)
+	if err != nil {
+		return Job{}, err
+	}
+	defer closeClient()
 	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, rawURL, nil)
@@ -81,7 +94,7 @@ func (m *Manager) AddMetalinkWithLimit(ctx context.Context, rawURL, dir string, 
 			return Job{}, err
 		}
 	}
-	return m.enqueue(Job{Type: "metalink", URL: rawURL, Output: dir, Parts: parts, Metalink: doc.Files, BandwidthLimit: bandwidthLimit})
+	return m.enqueue(Job{Type: "metalink", URL: rawURL, Output: dir, Parts: parts, Metalink: doc.Files, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL})
 }
 
 func metalinkPartialPath(j Job, index int) string {
@@ -89,6 +102,11 @@ func metalinkPartialPath(j Job, index int) string {
 }
 
 func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
+	client, closeClient, err := proxyhttp.Client(m.client, j.ProxyURL)
+	if err != nil {
+		return nil, err
+	}
+	defer closeClient()
 	limiter, err := transfer.NewBandwidthLimiter(j.BandwidthLimit)
 	if err != nil {
 		return nil, err
@@ -144,7 +162,7 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 					return nil, err
 				}
 				err := transfer.Download(ctx, transfer.Config{
-					URL: mirror.URL, Output: output, Parts: j.Parts, Client: m.client,
+					URL: mirror.URL, Output: output, Parts: j.Parts, Client: client,
 					ResumePath: metalinkPartialPath(j, index), ExpectedSHA256: file.SHA256,
 					ExpectedSize: file.Size, Limiter: limiter, OnProgress: func(p transfer.Progress) {
 						m.mu.Lock()
