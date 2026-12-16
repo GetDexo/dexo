@@ -1,0 +1,207 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type desktopLauncher struct {
+	path  string
+	files map[string][]byte // Empty relative path means the launcher is one file.
+}
+
+func launcherFor(target, home, goos string) (desktopLauncher, error) {
+	if strings.ContainsAny(target, "\r\n\x00") {
+		return desktopLauncher{}, errors.New("desktop launcher path contains a control character")
+	}
+	executable := filepath.Join(target, "dexo-desktop")
+	switch goos {
+	case "darwin":
+		wrapper := "#!/bin/sh\nexec '" + strings.ReplaceAll(executable, "'", "'\\''") + "' \"$@\"\n"
+		plist := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>net.getdexo.desktop</string>
+<key>CFBundleName</key><string>Dexo</string>
+<key>CFBundleDisplayName</key><string>Dexo</string>
+<key>CFBundleExecutable</key><string>Dexo</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+`
+		return desktopLauncher{path: filepath.Join(home, "Applications", "Dexo.app"), files: map[string][]byte{
+			"Contents/Info.plist": []byte(plist),
+			"Contents/MacOS/Dexo": []byte(wrapper),
+		}}, nil
+	case "linux":
+		base := os.Getenv("XDG_DATA_HOME")
+		if base == "" {
+			base = filepath.Join(home, ".local", "share")
+		}
+		if !filepath.IsAbs(base) {
+			return desktopLauncher{}, errors.New("XDG_DATA_HOME must be absolute")
+		}
+		// Desktop Entry Exec uses double quotes, with reserved characters escaped.
+		quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`", `%`, `%%`).Replace(executable)
+		content := "[Desktop Entry]\nType=Application\nName=Dexo\nComment=Download manager\nExec=\"" + quoted + "\"\nTerminal=false\nCategories=Network;FileTransfer;\n"
+		return desktopLauncher{path: filepath.Join(base, "applications", "dexo.desktop"), files: map[string][]byte{"": []byte(content)}}, nil
+	default:
+		return desktopLauncher{}, errors.New("per-user desktop launcher is available on macOS and Linux; Windows shortcut support is pending")
+	}
+}
+
+func desktopSpec(target, goos string) (desktopLauncher, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return desktopLauncher{}, err
+	}
+	spec, err := launcherFor(target, home, goos)
+	if err != nil {
+		return desktopLauncher{}, err
+	}
+	if pathWithin(target, spec.path) || pathWithin(spec.path, target) {
+		return desktopLauncher{}, errors.New("desktop launcher and installation directory must be separate")
+	}
+	return spec, nil
+}
+
+func pathWithin(path, parent string) bool {
+	path, parent = filepath.Clean(path), filepath.Clean(parent)
+	return path == parent || strings.HasPrefix(path, parent+string(os.PathSeparator))
+}
+
+// An absent launcher is available. An existing launcher must match exactly,
+// including its file inventory, before install, upgrade, or removal.
+func verifyDesktopLauncher(target, goos string) error {
+	spec, err := desktopSpec(target, goos)
+	if err != nil {
+		return err
+	}
+	info, err := os.Lstat(spec.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, single := spec.files[""]; single {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("refusing foreign desktop launcher %s", spec.path)
+		}
+		data, err := os.ReadFile(spec.path)
+		if err != nil {
+			return err
+		}
+		if string(data) != string(spec.files[""]) {
+			return fmt.Errorf("refusing modified desktop launcher %s", spec.path)
+		}
+		return nil
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing foreign desktop launcher %s", spec.path)
+	}
+	seen := make(map[string]bool)
+	err = filepath.WalkDir(spec.path, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(spec.path, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		want, ok := spec.files[rel]
+		if !ok || !entry.Type().IsRegular() {
+			return fmt.Errorf("refusing foreign desktop launcher file %s", path)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if string(got) != string(want) {
+			return fmt.Errorf("refusing modified desktop launcher file %s", path)
+		}
+		seen[rel] = true
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(seen) != len(spec.files) {
+		return fmt.Errorf("incomplete desktop launcher %s", spec.path)
+	}
+	return nil
+}
+
+func installDesktopLauncher(target, goos string) error {
+	if err := verifyDesktopLauncher(target, goos); err != nil {
+		return err
+	}
+	spec, err := desktopSpec(target, goos)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(spec.path); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(spec.path), 0700); err != nil {
+		return err
+	}
+	if data, single := spec.files[""]; single {
+		file, err := os.CreateTemp(filepath.Dir(spec.path), ".dexo-desktop-*")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(file.Name())
+		if _, err := file.Write(data); err != nil {
+			file.Close()
+			return err
+		}
+		if err := file.Chmod(0600); err != nil {
+			file.Close()
+			return err
+		}
+		if err := file.Close(); err != nil {
+			return err
+		}
+		return os.Rename(file.Name(), spec.path)
+	}
+	stage, err := os.MkdirTemp(filepath.Dir(spec.path), ".dexo-app-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	for rel, data := range spec.files {
+		path := filepath.Join(stage, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return err
+		}
+		mode := os.FileMode(0600)
+		if strings.HasPrefix(rel, "Contents/MacOS/") {
+			mode = 0700
+		}
+		if err := os.WriteFile(path, data, mode); err != nil {
+			return err
+		}
+	}
+	return os.Rename(stage, spec.path)
+}
+
+func removeDesktopLauncher(target, goos string) error {
+	if err := verifyDesktopLauncher(target, goos); err != nil {
+		return err
+	}
+	spec, err := desktopSpec(target, goos)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(spec.path)
+}

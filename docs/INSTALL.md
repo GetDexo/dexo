@@ -18,6 +18,8 @@ Extract `dexo-VERSION-OS-ARCH.tar.gz` into a temporary directory you own. From t
 
 The helper installs to `~/Applications/Dexo` on macOS or `~/.local/share/dexo` on Linux. To select a different location, pass `-to /absolute/path`. It copies the CLI, native host, host registration tool, installer, extension source, and docs together. It will upgrade an existing helper-managed installation only when all recorded files are unchanged. It refuses to replace a foreign directory, modified file, or symlink.
 
+Add `-desktop` to create a per-user launcher: `~/Applications/Dexo.app` on macOS or `dexo.desktop` in your XDG user applications directory on Linux. The launcher starts the installed `dexo-desktop` binary. Dexo checks the launcher before an upgrade or removal and refuses to overwrite foreign or modified files. An upgrade keeps an existing launcher even if you omit `-desktop` later.
+
 If you already know the installed Chrome or Edge extension ID, use `./dexo-install install -chrome-id ID` or `-edge-id ID`; add `-firefox` to register Firefox. These options run the included native host registration tool with the installed host path. It refuses foreign browser manifests, and on Windows it also refuses foreign registry values. You can register the hosts later with `dexo-host-install` as shown below.
 
 Run `./dxo version` from the installed folder, then `./dxo ui` to open the local control panel. Run `./dexo-desktop` for a separate app-style window when Chrome, Edge, or Chromium is installed; see [DESKTOP.md](DESKTOP.md). To use `dxo` from any directory, add the installed folder to your shell's `PATH` or create a symlink to its `dxo` binary from a directory already on `PATH`.
@@ -37,6 +39,8 @@ Extract `dexo-VERSION-windows-ARCH.zip` to a temporary directory. Open PowerShel
 
 The same `-chrome-id ID`, `-edge-id ID`, and `-firefox` install options register browser hosts after the files are copied. On Windows, the helper refuses to overwrite an unrelated browser registry value.
 
+The optional `-desktop` registration currently supports macOS and Linux. Windows users can launch `dexo-desktop.exe` directly; a Start Menu shortcut is pending.
+
 After loading the included Chrome or Edge unpacked extension and finding its ID, register the native host:
 
 ```powershell
@@ -52,6 +56,8 @@ Windows may warn that an unsigned early build is unrecognized. Verify its checks
 For an upgrade, run `dxo shutdown` and wait for it to report that the service stopped. Active downloads return to the saved queue and resume when the service starts again. Then extract the newer release and run its `dexo-install install` command. Re-register browser hosts if the binary path changes. Jobs and the private API token live outside the installation folder in the per-user config directory (`DEXO_HOME` can override it).
 
 To remove a helper-managed installation, run `dexo-install uninstall` with the same `-to` path you used for installation (or omit `-to` for the default path). Pass `-chrome`, `-edge`, and/or `-firefox` to remove host registrations that point to this installation. It refuses to remove browser registrations pointing elsewhere. Run the uninstaller from an extracted release folder or a copy outside the installation folder on Windows, because Windows cannot remove a running executable. Stop any running Dexo process first.
+
+If the installer created a desktop launcher, uninstall removes it automatically after verifying its contents. A modified or foreign launcher is left in place and reported as an error.
 
 For a manual installation, stop `dxo serve`, then unregister the browser hosts **before** removing the installation folder:
 

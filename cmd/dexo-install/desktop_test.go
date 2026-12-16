@@ -1,0 +1,160 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
+	home := t.TempDir()
+	target := filepath.Join(home, "Dexo's $ Apps", "app")
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Run(goos, func(t *testing.T) {
+			t.Setenv("XDG_DATA_HOME", "")
+			spec, err := launcherFor(target, home, goos)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if goos == "darwin" {
+				if spec.path != filepath.Join(home, "Applications", "Dexo.app") {
+					t.Fatalf("app path = %s", spec.path)
+				}
+				wrapper := string(spec.files["Contents/MacOS/Dexo"])
+				if !strings.Contains(wrapper, `Dexo'\''s $ Apps`) || !strings.Contains(wrapper, `"$@"`) {
+					t.Fatalf("unsafe app wrapper: %s", wrapper)
+				}
+			} else {
+				if spec.path != filepath.Join(home, ".local", "share", "applications", "dexo.desktop") {
+					t.Fatalf("desktop path = %s", spec.path)
+				}
+				content := string(spec.files[""])
+				if !strings.Contains(content, `Exec="`) || !strings.Contains(content, `\$ Apps`) || !strings.Contains(content, "Terminal=false") {
+					t.Fatalf("desktop entry = %s", content)
+				}
+			}
+		})
+	}
+}
+
+func TestDesktopInstallUpgradeAndUninstall(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("launcher available on macOS and Linux")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	source := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(source, target, browserOptions{desktop: true}); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := desktopSpec(target, runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyDesktopLauncher(target, runtime.GOOS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(spec.path); err != nil {
+		t.Fatal(err)
+	}
+	// The receipt keeps the launcher registered even when upgrade omits -desktop.
+	if err := installFrom(source, target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := readReceipt(target)
+	if err != nil || !receipt.Desktop {
+		t.Fatalf("desktop receipt = %+v, %v", receipt, err)
+	}
+	if err := uninstallFrom(target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(spec.path); !os.IsNotExist(err) {
+		t.Fatalf("launcher remained after uninstall: %v", err)
+	}
+}
+
+func TestDesktopRefusesForeignAndModifiedLauncher(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("launcher available on macOS and Linux")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	source := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	spec, err := desktopSpec(target, runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(spec.path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spec.path, []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := installFrom(source, target, browserOptions{desktop: true}); err == nil {
+		t.Fatal("overwrote foreign launcher")
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("installation was created after launcher refusal: %v", err)
+	}
+	if err := os.Remove(spec.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := installFrom(source, target, browserOptions{desktop: true}); err != nil {
+		t.Fatal(err)
+	}
+	modified := spec.path
+	if runtime.GOOS == "darwin" {
+		modified = filepath.Join(spec.path, "Contents", "Info.plist")
+	}
+	if err := os.WriteFile(modified, []byte("modified"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstallFrom(target, browserOptions{}); err == nil || !strings.Contains(err.Error(), "modified") {
+		t.Fatalf("removed modified launcher: %v", err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("installation lost after refusal: %v", err)
+	}
+}
+
+func TestDesktopRejectsSymlinkAndNestedTarget(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("launcher available on macOS and Linux")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	target := filepath.Join(t.TempDir(), "app")
+	spec, err := desktopSpec(target, runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(spec.path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	foreign := filepath.Join(t.TempDir(), "foreign")
+	if err := os.WriteFile(foreign, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(foreign, spec.path); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if err := verifyDesktopLauncher(target, runtime.GOOS); err == nil {
+		t.Fatal("accepted symlink launcher")
+	}
+	if err := removeDesktopLauncher(target, runtime.GOOS); err == nil {
+		t.Fatal("removed symlink launcher")
+	}
+	if data, err := os.ReadFile(foreign); err != nil || string(data) != "keep" {
+		t.Fatalf("foreign target changed: %q, %v", data, err)
+	}
+	if _, err := desktopSpec(filepath.Dir(spec.path), runtime.GOOS); err == nil {
+		t.Fatal("accepted nested installation and launcher")
+	}
+}

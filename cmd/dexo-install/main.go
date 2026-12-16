@@ -21,8 +21,9 @@ import (
 const markerName = ".dexo-install.json"
 
 type receipt struct {
-	Format int               `json:"format"`
-	Files  map[string]string `json:"files"`
+	Format  int               `json:"format"`
+	Files   map[string]string `json:"files"`
+	Desktop bool              `json:"desktop,omitempty"`
 }
 
 type browserOptions struct {
@@ -31,11 +32,12 @@ type browserOptions struct {
 	firefox  bool
 	chrome   bool
 	edge     bool
+	desktop  bool
 }
 
 func main() {
 	if len(os.Args) < 2 || (os.Args[1] != "install" && os.Args[1] != "uninstall") {
-		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-chrome] [-edge] [-firefox]"))
+		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-desktop] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-desktop] [-chrome] [-edge] [-firefox]"))
 	}
 	action := os.Args[1]
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
@@ -46,6 +48,7 @@ func main() {
 	chrome := flags.Bool("chrome", false, "unregister Chrome on uninstall")
 	edge := flags.Bool("edge", false, "unregister Edge on uninstall")
 	firefox := flags.Bool("firefox", false, "register or unregister Firefox native host")
+	desktop := flags.Bool("desktop", false, "install or remove a per-user desktop launcher")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		fail(err)
 	}
@@ -60,7 +63,7 @@ func main() {
 			fail(err)
 		}
 	}
-	options := browserOptions{*chromeID, *edgeID, *firefox, *chrome, *edge}
+	options := browserOptions{chromeID: *chromeID, edgeID: *edgeID, firefox: *firefox, chrome: *chrome, edge: *edge, desktop: *desktop}
 	if action == "install" {
 		if *chrome || *edge {
 			fail(errors.New("use -chrome and -edge only with uninstall"))
@@ -151,8 +154,18 @@ func installFrom(source, target string, browsers browserOptions) error {
 		if err := verifyInstalled(target); err != nil {
 			return fmt.Errorf("refusing to replace existing directory: %w", err)
 		}
+		oldReceipt, err := readReceipt(target)
+		if err != nil {
+			return err
+		}
+		browsers.desktop = browsers.desktop || oldReceipt.Desktop
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if browsers.desktop {
+		if err := verifyDesktopLauncher(target, runtime.GOOS); err != nil {
+			return err
+		}
 	}
 	stage, err := os.MkdirTemp(filepath.Dir(target), ".dexo-stage-*")
 	if err != nil {
@@ -163,7 +176,7 @@ func installFrom(source, target string, browsers browserOptions) error {
 	if err != nil {
 		return err
 	}
-	receipt := receipt{Format: 1, Files: make(map[string]string, len(files))}
+	receipt := receipt{Format: 1, Files: make(map[string]string, len(files)), Desktop: browsers.desktop}
 	for _, rel := range files {
 		from := filepath.Join(source, filepath.FromSlash(rel))
 		to := filepath.Join(stage, filepath.FromSlash(rel))
@@ -202,6 +215,11 @@ func installFrom(source, target string, browsers browserOptions) error {
 	if backup != "" {
 		if err := os.RemoveAll(backup); err != nil {
 			return fmt.Errorf("installed but could not remove old copy %s: %w", backup, err)
+		}
+	}
+	if browsers.desktop {
+		if err := installDesktopLauncher(target, runtime.GOOS); err != nil {
+			return fmt.Errorf("files installed, desktop launcher failed: %w", err)
 		}
 	}
 	if browsers.chromeID != "" || browsers.edgeID != "" || browsers.firefox {
@@ -325,12 +343,8 @@ func verifyInstalled(target string) error {
 	if err := rejectSymlink(target); err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(target, markerName))
+	receipt, err := readReceipt(target)
 	if err != nil {
-		return err
-	}
-	var receipt receipt
-	if err := json.Unmarshal(data, &receipt); err != nil {
 		return err
 	}
 	if receipt.Format != 1 || len(receipt.Files) == 0 {
@@ -379,6 +393,18 @@ func verifyInstalled(target string) error {
 	return nil
 }
 
+func readReceipt(target string) (receipt, error) {
+	data, err := os.ReadFile(filepath.Join(target, markerName))
+	if err != nil {
+		return receipt{}, err
+	}
+	var result receipt
+	if err := json.Unmarshal(data, &result); err != nil {
+		return receipt{}, err
+	}
+	return result, nil
+}
+
 func uninstallFrom(target string, browsers browserOptions) error {
 	var err error
 	target, err = filepath.Abs(target)
@@ -387,6 +413,16 @@ func uninstallFrom(target string, browsers browserOptions) error {
 	}
 	if err := verifyInstalled(target); err != nil {
 		return fmt.Errorf("refusing to remove directory: %w", err)
+	}
+	installedReceipt, err := readReceipt(target)
+	if err != nil {
+		return err
+	}
+	browsers.desktop = browsers.desktop || installedReceipt.Desktop
+	if browsers.desktop {
+		if err := verifyDesktopLauncher(target, runtime.GOOS); err != nil {
+			return err
+		}
 	}
 	selected := []string{}
 	for _, item := range []struct {
@@ -408,6 +444,11 @@ func uninstallFrom(target string, browsers browserOptions) error {
 		args := append([]string{"-uninstall"}, selected...)
 		if out, err := exec.Command(filepath.Join(target, program("dexo-host-install")), args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("browser unregistration failed: %s: %w", out, err)
+		}
+	}
+	if browsers.desktop {
+		if err := removeDesktopLauncher(target, runtime.GOOS); err != nil {
+			return err
 		}
 	}
 	return os.RemoveAll(target)
