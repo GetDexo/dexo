@@ -85,11 +85,11 @@ Start with “Download with Dexo” on a link and a toolbar action for the curre
 
 ## Milestones and acceptance gates
 
-1. **Reliable HTTP engine:** bounded parallel ranges, validated joining, single-stream fallback, verified resume, live progress, optional SHA-256 checks, and local test coverage. Next: retries, limits, and redirect/security tests.
+1. **Reliable HTTP engine:** bounded parallel ranges, validated joining, single-stream fallback, verified resume, live progress, bounded retries, speed limits, optional SHA-256 checks, and a real slow-server range test. Next: broaden changing and hostile server tests across platforms.
 2. **One product, two controls:** persistent job service and queue, CLI commands, and desktop UI all operating on the same jobs. Acceptance: add a job in the CLI, see it in the UI, pause there, and resume from the CLI after an app restart.
-3. **Expanded inputs and protocols:** batch URLs, HTTP file mirrors, Metalink with mirrors and verification, anonymous FTP, SSH-agent SFTP, and BitTorrent v1 magnet/local torrent jobs now use the shared queue. Torrent file selection and authenticated FTP/FTPS remain open; add the latter only with safe credential storage.
+3. **Expanded inputs and protocols:** batch URLs, HTTP file mirrors, Metalink with mirrors and verification, anonymous FTP, vault-backed implicit FTPS, SSH-agent SFTP, and BitTorrent v1 magnet/local torrent jobs use the shared queue. Local torrent file selection works in the CLI and UI; magnet selection and explicit AUTH TLS remain open.
 4. **Browser handoff:** Chrome and Edge first, then Firefox, then Safari/macOS. Installer registers native hosts. Confirm a user-selected URL arrives in the shared queue, downloads, and reports success or failure. Test fresh installation and uninstall.
-5. **Polish and beta:** scheduling, categories, per-host limits, proxy support, accessible UI, crash recovery, signed packages, auto-update, and privacy policy. Test slow, changing, misbehaving, authenticated, and range-free servers on each OS.
+5. **Polish and beta:** scheduling, categories, per-host limits, proxy support, accessible UI, crash recovery, opt-in per-user service autostart, and privacy policy are implemented. Signed packages and auto-update remain open. Test changing, misbehaving, authenticated, and range-free servers on each OS.
 6. **Open-source release:** ship source and reproducible build instructions under Apache-2.0. Add a contribution guide, issue templates, security disclosure path, and an optional donation link when an account is configured.
 
 Site media support is now an explicit adapter track. Its source maintenance stays with yt-dlp while the product owns job control and user experience. FTP and other protocols can follow user demand.
@@ -100,4 +100,4 @@ All download features are free: unlimited download count and size, resume, queue
 
 ## Immediate next build slice
 
-Validate real browser handoff on each supported browser and run installed-app tests on Windows, macOS, and Linux. Complete signed desktop and browser-store packaging, then add safe credential storage for future authenticated protocols. Check third-party notices before publishing a binary release. Local BitTorrent swarm tests and job-history removal are already implemented.
+Validate installed browser handoff on Firefox and Edge, and run installed-app tests on Windows, macOS, and Linux. Complete signed desktop and browser-store packaging, then add auto-update. Review third-party notices before publishing a binary release. Local torrent selection, a two-peer handoff test, vault-backed HTTPS Basic and implicit FTPS, and job-history removal are implemented.
