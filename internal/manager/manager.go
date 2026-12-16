@@ -66,20 +66,21 @@ type Job struct {
 }
 
 type Manager struct {
-	mu                 sync.Mutex
-	stopping           bool
-	path               string
-	jobs               map[string]*Job
-	cancel             map[string]context.CancelFunc
-	wake               chan struct{}
-	client             *http.Client
-	siteRun            func(context.Context, site.Config) ([]string, error)
-	torrentRun         func(context.Context, torrentadapter.Config) ([]string, error)
-	settings           Settings
-	settingsPath       string
-	globalLimiter      *transfer.BandwidthLimiter
-	secrets            *secretref.Store
-	pendingCredentials map[string]bool // true: captured; false: revoked after failed enqueue
+	mu                   sync.Mutex
+	stopping             bool
+	path                 string
+	jobs                 map[string]*Job
+	cancel               map[string]context.CancelFunc
+	wake                 chan struct{}
+	client               *http.Client
+	siteRun              func(context.Context, site.Config) ([]string, error)
+	torrentRun           func(context.Context, torrentadapter.Config) ([]string, error)
+	settings             Settings
+	settingsPath         string
+	globalLimiter        *transfer.BandwidthLimiter
+	secrets              *secretref.Store
+	pendingCredentials   map[string]pendingCredential
+	pendingCredentialTTL time.Duration
 }
 
 type storedJob struct {
@@ -91,7 +92,7 @@ func Open(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run, secrets: secretref.NativeStore(), pendingCredentials: make(map[string]bool)}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run, secrets: secretref.NativeStore(), pendingCredentials: make(map[string]pendingCredential), pendingCredentialTTL: pendingCredentialTTL}
 	m.globalLimiter, _ = transfer.NewDynamicBandwidthLimiter(0)
 	if err := m.loadSettings(); err != nil {
 		return nil, err
@@ -344,8 +345,8 @@ func (m *Manager) enqueue(j Job) (Job, error) {
 		return Job{}, errors.New("job ID collision")
 	}
 	if j.SecretRef != "" {
-		if pending, known := m.pendingCredentials[j.SecretRef]; known && !pending {
-			return Job{}, errors.New("credential reference is no longer available")
+		if pending, known := m.pendingCredentials[j.SecretRef]; known && (!pending.active || !time.Now().Before(pending.expiresAt)) {
+			return Job{}, errors.New("credential reference expired or is no longer available")
 		}
 	}
 	m.jobs[j.ID] = &j

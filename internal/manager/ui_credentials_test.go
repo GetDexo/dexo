@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GetDexo/dexo/internal/secretref"
 )
@@ -159,5 +160,76 @@ func TestUICredentialCaptureCleansFailedEnqueueButKeepsCommittedReference(t *tes
 	}
 	if _, err := m.secrets.Get(context.Background(), secretref.Ref(validRef)); err != nil {
 		t.Fatal("committed vault item was deleted")
+	}
+}
+
+func TestAbandonedUICredentialExpiresAndCannotBeReused(t *testing.T) {
+	vault := &memoryVault{values: map[secretref.Ref][]byte{}}
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.secrets = secretref.NewStore(vault)
+	m.pendingCredentialTTL = 25 * time.Millisecond
+	w := httptest.NewRecorder()
+	Handler(m, "test-token").ServeHTTP(w, credentialRequest(`{"username":"alice","password":"private-password"}`))
+	if w.Code != http.StatusCreated {
+		t.Fatalf("capture status %d", w.Code)
+	}
+	var result map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	ref := secretref.Ref(result["secret_ref"])
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := m.secrets.Get(context.Background(), ref); err == secretref.ErrNotFound {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := m.secrets.Get(context.Background(), ref); err != secretref.ErrNotFound {
+		t.Fatalf("abandoned item remains in vault: %v", err)
+	}
+	// Even if a vault implementation later returns the old item, the in-memory
+	// tombstone prevents a request already in flight from committing it.
+	data, _ := EncodeBasicCredential("alice", "private-password")
+	if err := vault.Put(context.Background(), ref, data); err != nil {
+		t.Fatal(err)
+	}
+	clear(data)
+	if _, err := m.addFileWithAuthAt("https://example.com/file", filepath.Join(t.TempDir(), "out"), 1, "", 0, "", "", nil, nil, string(ref)); err == nil {
+		t.Fatal("expired reference was accepted")
+	}
+}
+
+func TestCommittedUICredentialSurvivesOldExpiryTimer(t *testing.T) {
+	vault := &memoryVault{values: map[secretref.Ref][]byte{}}
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.secrets = secretref.NewStore(vault)
+	m.pendingCredentialTTL = 200 * time.Millisecond
+	w := httptest.NewRecorder()
+	Handler(m, "test-token").ServeHTTP(w, credentialRequest(`{"username":"alice","password":"private-password"}`))
+	if w.Code != http.StatusCreated {
+		t.Fatalf("capture status %d", w.Code)
+	}
+	var result map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	ref := secretref.Ref(result["secret_ref"])
+	job, err := m.addFileWithAuthAt("https://example.com/file", filepath.Join(t.TempDir(), "out"), 1, "", 0, "", "", nil, nil, string(ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if _, err := m.secrets.Get(context.Background(), ref); err != nil {
+		t.Fatalf("committed credential was deleted: %v", err)
+	}
+	if stored, err := m.Get(job.ID); err != nil || stored.State != Queued {
+		t.Fatalf("job changed after timer: %v, %v", stored, err)
 	}
 }
