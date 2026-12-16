@@ -22,14 +22,18 @@ const repository = path.resolve(sourceExtension, "../..");
 const extensionArchive = process.env.DEXO_EXTENSION_ARCHIVE;
 const captureQueue = process.argv.includes("--capture-store-assets");
 const capturePopupOnly = process.argv.includes("--capture-popup-only");
+const promptDownloadPermission = process.argv.includes("--prompt-download-permission");
 const captureStoreAssets = captureQueue || capturePopupOnly;
 if (edgeMode && captureStoreAssets) throw new Error("Store screenshot capture is supported only with Chrome for Testing.");
 if (extensionArchive && captureStoreAssets) throw new Error("Package smoke cannot capture store assets.");
+if (promptDownloadPermission && (!edgeMode || !extensionArchive || captureStoreAssets || !process.env.DISPLAY)) {
+  throw new Error("Edge permission prompt smoke requires an unmodified extension ZIP and a graphical X11 display.");
+}
 if (extensionArchive && (process.platform === "win32" || !path.isAbsolute(extensionArchive))) {
   throw new Error("DEXO_EXTENSION_ARCHIVE requires an absolute ZIP path on macOS or Linux.");
 }
-if ((captureQueue && capturePopupOnly) || process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-assets", "--capture-popup-only"].includes(argument))) {
-  throw new Error("Choose --capture-store-assets or --capture-popup-only.");
+if ((captureQueue && capturePopupOnly) || process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-assets", "--capture-popup-only", "--prompt-download-permission"].includes(argument))) {
+  throw new Error("Choose --capture-store-assets, --capture-popup-only, or --prompt-download-permission.");
 }
 // The smoke checks the missing-host path before installing an isolated host.
 // Avoid sending either request to a user's host if the browser resolves manifests outside HOME.
@@ -193,7 +197,8 @@ try {
     }
     if (request.url === "/browser.bin") response.setHeader("Content-Disposition", 'attachment; filename="browser-fixture.bin"');
     response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": request.url === "/browser.bin" ? browserBody.length : 18 });
-    if (request.url === "/browser.bin" && /HeadlessChrome/.test(request.headers["user-agent"] || "")) {
+    const browserAgent = request.headers["user-agent"] || "";
+    if (request.url === "/browser.bin" && (/HeadlessChrome/.test(browserAgent) || (promptDownloadPermission && /Edg\//.test(browserAgent)))) {
       // Keep the browser download in progress while the native host confirms
       // queueing. Dexo's own HTTP request receives the same bytes immediately.
       response.write(browserBody.subarray(0, 128 * 1024));
@@ -213,7 +218,8 @@ try {
     return reply.ok ? token : null;
   });
   chrome = spawn(browserBinary, [
-    "--headless=new", "--disable-gpu", "--disable-background-networking", "--no-proxy-server", "--use-mock-keychain", "--no-first-run",
+    ...(promptDownloadPermission ? ["--window-size=1280,800"] : ["--headless=new"]),
+    "--disable-gpu", "--disable-background-networking", "--no-proxy-server", "--use-mock-keychain", "--no-first-run",
     ...(process.env.DEXO_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),
     "--no-default-browser-check", `--user-data-dir=${profile}`, "--remote-debugging-port=0",
     `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "about:blank",
@@ -394,10 +400,31 @@ try {
     } else {
       console.log(`Captured actual Chrome popup screenshot in ${assets}.`);
     }
-  } else if (!extensionArchive) {
+  } else if (!extensionArchive || promptDownloadPermission) {
 
   // Probe a real page-owned browser download after an explicit opt-in.
-  await popup.evaluate('document.querySelector("#auto-handoff").click()');
+  if (promptDownloadPermission) {
+    assert.equal(await popup.evaluate('(async () => await new Promise(resolve => chrome.permissions.contains({permissions:["downloads"]}, resolve)))()'), false);
+    await root.call("Target.activateTarget", { targetId: popupTarget.id });
+    await popup.evaluate('document.querySelector("#auto-handoff").click()');
+    await until("pending Edge Downloads permission prompt", async () => popup.evaluate(`(async () =>
+      document.querySelector("#auto-handoff").disabled &&
+      !(await new Promise(resolve => chrome.permissions.contains({permissions:["downloads"]}, resolve))) &&
+      !(await chrome.storage.local.get({autoHandoff:false})).autoHandoff)()`));
+    await delay(300);
+    const screenshot = process.env.DEXO_PERMISSION_SCREENSHOT;
+    if (screenshot) {
+      const capture = spawnSync("import", ["-window", "root", "-silent", screenshot], { encoding: "utf8", timeout: 10000 });
+      if (capture.status !== 0) throw new Error(`Capturing Edge permission prompt failed: ${capture.stderr || capture.error}`);
+    }
+    const windows = spawnSync("xdotool", ["search", "--onlyvisible", "--pid", String(chrome.pid)], { encoding: "utf8", timeout: 5000 });
+    const windowID = windows.stdout.trim().split(/\s+/).filter(Boolean)[0];
+    if (windows.status !== 0 || !windowID) throw new Error(`Could not find Edge's disposable X11 window: ${windows.stderr || windows.error}`);
+    const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "key", "--clearmodifiers", "Return"], { encoding: "utf8", timeout: 5000 });
+    if (accept.status !== 0) throw new Error(`Could not accept Edge's permission prompt: ${accept.stderr || accept.error}`);
+  } else {
+    await popup.evaluate('document.querySelector("#auto-handoff").click()');
+  }
   const optIn = await until("downloads opt-in", async () => { const state = await popup.evaluate(`(async () => ({
     enabled:(await chrome.storage.local.get({autoHandoff:false})).autoHandoff,
     permission:await new Promise(resolve => chrome.permissions.contains({permissions:["downloads"]}, resolve)),
