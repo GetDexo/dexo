@@ -130,7 +130,12 @@ try {
   const { code } = await bootstrap.json();
   assert.match(code, /^[a-f0-9]{64}$/);
 
-  chrome = spawn(binary, ["--headless=new", "--disable-gpu", "--disable-background-networking", "--no-proxy-server",
+  // Hosted Ubuntu blocks unprivileged user namespaces for downloaded Chrome.
+  // Permit the sandbox override only when the smoke explicitly opts in; this
+  // browser sees only Dexo's disposable loopback service and fixture.
+  const sandboxOverride = process.platform === "linux" && process.env.GITHUB_ACTIONS === "true" &&
+    process.env.DEXO_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : [];
+  chrome = spawn(binary, ["--headless=new", ...sandboxOverride, "--disable-gpu", "--disable-background-networking", "--no-proxy-server",
     "--use-mock-keychain", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`,
     "--remote-debugging-port=0", "about:blank"], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
   chrome.stderr.on("data", (data) => { logs = (logs + data).slice(-4000); });

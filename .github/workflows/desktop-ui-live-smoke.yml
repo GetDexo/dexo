@@ -27,4 +27,6 @@ jobs:
       - name: Install official Chrome for Testing
         run: python scripts/download_chrome_for_testing.py
       - name: Exercise rendered UI controls and exact output bytes
+        env:
+          DEXO_CHROME_NO_SANDBOX: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: node scripts/desktop_ui_live_smoke.mjs

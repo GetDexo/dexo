@@ -22,7 +22,9 @@ Maintainers can run the same check on hosted Windows, macOS, and Linux through
 the manual [Desktop UI live smoke](../.github/workflows/desktop-ui-live-smoke.yml)
 workflow. It downloads the current Stable Chrome for Testing archive from
 Google's official availability JSON, installs Node 24 and Go, and runs the
-isolated fixture. This checks rendered controls on each host, not the signed
+isolated fixture. Hosted Ubuntu disables Chrome's user-namespace sandbox, so
+the workflow explicitly allows `--no-sandbox` only for this disposable Linux
+smoke browser. This checks rendered controls on each host, not the signed
 desktop launcher or browser-extension handoff.
 
 ## Native webview option later
