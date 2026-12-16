@@ -2,11 +2,44 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 )
+
+// Validate the installed Linux launcher with the desktop entry parser and
+// confirm that its icon points at a file copied by the installer.
+func TestNativeDesktopEntrySmoke(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux desktop entry only")
+	}
+	if _, err := exec.LookPath("desktop-file-validate"); err != nil {
+		t.Skipf("desktop-file-validate unavailable: %v", err)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	target := filepath.Join(home, "installed", "Dexo")
+	if err := installFrom(fixture(t), target, browserOptions{desktop: true}); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := desktopSpec(target, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output, err := exec.Command("desktop-file-validate", spec.path).CombinedOutput(); err != nil {
+		t.Fatalf("desktop-file-validate rejected Dexo launcher: %s: %v", output, err)
+	}
+	icon := filepath.Join(target, "extensions", "chromium", "icons", "dexo-128.png")
+	if _, err := os.Stat(icon); err != nil {
+		t.Fatalf("installed launcher icon missing: %v", err)
+	}
+	if err := uninstallFrom(target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
 	home := t.TempDir()
