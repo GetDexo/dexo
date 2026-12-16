@@ -62,7 +62,7 @@ button.secondary:hover:not(:disabled){background:var(--accent-soft);filter:none}
 .format-list{max-height:280px;overflow:auto;overflow-wrap:anywhere;white-space:pre;font:11px/1.6 'JetBrains Mono',ui-monospace,monospace;background:var(--soft);border:1px solid var(--line);padding:12px;color:var(--ink)}
 .batch-results{margin:12px 0 0;padding-left:20px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.batch-results li+li{margin-top:4px}
 .settings-card{padding:28px 32px;margin-top:18px}.settings-card h2{font-size:28px}.settings-card .parts{width:180px}.settings-card .form-row{flex-wrap:wrap}
-.update-card{padding:28px 32px;margin-top:18px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:38px;align-items:start}.update-card h2{font-size:28px}.update-card p{font-size:13px;line-height:1.65;margin:12px 0 0}.update-controls .message{margin:12px 0 0}.update-controls a{color:var(--aqua);font-size:12px;font-weight:800}
+.update-card{padding:28px 32px;margin-top:18px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:38px;align-items:start}.update-card h2{font-size:28px}.update-card p{font-size:13px;line-height:1.65;margin:12px 0 0}.update-controls .message{margin:12px 0 0;overflow-wrap:anywhere}.update-controls a{color:var(--aqua);font-size:12px;font-weight:800}.update-controls button+button{margin-left:10px}
 .downloads{margin-top:56px}.section-heading{margin-bottom:18px}.section-heading h2{font-size:42px}
 .queue-controls{display:flex;align-items:center;gap:12px}.queue-controls label{margin:0}.queue-controls select{width:auto;max-width:190px;margin:0}.queue-controls .check{font-size:12px}
 .queue-count{font:11px 'JetBrains Mono',ui-monospace,monospace;color:var(--subtle);margin:0 0 12px}

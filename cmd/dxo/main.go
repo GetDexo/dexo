@@ -30,6 +30,7 @@ import (
 	"github.com/GetDexo/dexo/internal/ui"
 	"github.com/GetDexo/dexo/internal/uibootstrap"
 	"github.com/GetDexo/dexo/internal/updatecheck"
+	"github.com/GetDexo/dexo/internal/updateprepare"
 )
 
 const address = "127.0.0.1:39009"
@@ -591,6 +592,14 @@ func serveOnListener(ctx context.Context, dir string, listener net.Listener) err
 	mux := http.NewServeMux()
 	mux.Handle("/v1/ui/", uibootstrap.New(token, "http://"+address).Handler())
 	mux.Handle("GET /v1/update/check", updateCheckHandler(token, version, updatecheck.Check))
+	mux.Handle("POST /v1/update/install", updateInstallHandler(token, version, updatecheck.Check, requireManagedInstall, updateprepare.Prepare, func(prepared updateprepare.Prepared, target string) (string, error) {
+		result, err := startUpdateInstaller(prepared, target)
+		return result.Path, err
+	}, func() {
+		m.BeginShutdown()
+		stopService()
+		<-runnerDone
+	}))
 	mux.Handle("/v1/", manager.Handler(m, token, func() {
 		stopService()
 		<-runnerDone

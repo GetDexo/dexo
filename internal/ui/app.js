@@ -11,8 +11,10 @@ const batchResults = document.getElementById("batch-results");
 const settingsForm = document.getElementById("settings-form");
 const settingsMessage = document.getElementById("settings-message");
 const checkUpdateButton = document.getElementById("check-update");
+const installUpdateButton = document.getElementById("install-update");
 const updateMessage = document.getElementById("update-message");
 const updateRelease = document.getElementById("update-release");
+let checkedUpdateVersion = "";
 let refreshSerial = 0;
 let renderedJobs = "";
 const torrentMessage = document.getElementById("torrent-files-message");
@@ -57,6 +59,7 @@ function setConnected(connected) {
   document.getElementById("list-formats").disabled = !mediaSite;
   document.getElementById("refresh").disabled = !connected;
   checkUpdateButton.disabled = !connected;
+  installUpdateButton.disabled = !connected;
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
   document.getElementById("category-filter").disabled = !connected;
   document.getElementById("show-all").disabled = !connected;
@@ -498,12 +501,18 @@ settingsForm.addEventListener("submit", async (event) => {
 checkUpdateButton.addEventListener("click", async () => {
   const restoreFocus = document.activeElement === checkUpdateButton;
   checkUpdateButton.disabled = true;
+  checkedUpdateVersion = "";
+  installUpdateButton.classList.add("hidden");
   updateRelease.classList.add("hidden");
   setMessage(updateMessage, "Checking the latest public release…");
   try {
     const result = await api("/v1/update/check");
     switch (result.status) {
-      case "update_available": setMessage(updateMessage, `Dexo ${result.latest_version} is available. Installed: ${result.current_version}.`); break;
+      case "update_available":
+        checkedUpdateVersion = result.latest_version;
+        installUpdateButton.classList.remove("hidden");
+        setMessage(updateMessage, `Dexo ${result.latest_version} is available. Installed: ${result.current_version}. Installing will stop the service and return active downloads to the saved queue.`);
+        break;
       case "up_to_date": setMessage(updateMessage, `Dexo ${result.current_version} is up to date.`); break;
       case "ahead": setMessage(updateMessage, `Installed Dexo ${result.current_version} is newer than the latest public release ${result.latest_version}.`); break;
       case "unknown": setMessage(updateMessage, `Installed build ${result.current_version} cannot be compared with the latest public release ${result.latest_version}.`); break;
@@ -516,6 +525,26 @@ checkUpdateButton.addEventListener("click", async () => {
     }
   } catch (error) { setMessage(updateMessage, error.message, true); }
   finally { checkUpdateButton.disabled = !token; restoreButtonFocus(checkUpdateButton, restoreFocus); }
+});
+installUpdateButton.addEventListener("click", async () => {
+  const releaseVersion = checkedUpdateVersion;
+  if (!releaseVersion || !window.confirm(`Install Dexo ${releaseVersion}? Dexo will stop, and active downloads will return to the saved queue. After the updater finishes, restart Dexo and inspect the update result file.`)) return;
+  installUpdateButton.disabled = true;
+  checkUpdateButton.disabled = true;
+  setMessage(updateMessage, `Downloading and verifying Dexo ${releaseVersion}… Keep this window open until the updater starts.`);
+  try {
+    const result = await api("/v1/update/install", { method: "POST", body: { version: releaseVersion } });
+    checkedUpdateVersion = "";
+    installUpdateButton.classList.add("hidden");
+    setMessage(updateMessage, `The verified Dexo ${result.version} updater started. The service will stop and active downloads will stay queued. Check ${result.result_path} for “installed” or an error, then restart Dexo.`);
+    updateMessage.tabIndex = -1;
+    updateMessage.focus();
+  } catch (error) {
+    checkedUpdateVersion = "";
+    installUpdateButton.classList.add("hidden");
+    setMessage(updateMessage, error.message, true);
+    checkUpdateButton.disabled = !token;
+  }
 });
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("show-all").addEventListener("change", refresh);

@@ -109,6 +109,18 @@ func installedTarget() (string, error) {
 	return filepath.Dir(self), nil
 }
 
+func requireManagedInstall() error {
+	target, err := installedTarget()
+	if err != nil {
+		return err
+	}
+	marker, err := os.Lstat(filepath.Join(target, ".dexo-install.json"))
+	if err != nil || !marker.Mode().IsRegular() {
+		return errors.New("in-app update requires a helper-managed Dexo installation; use Homebrew, Scoop, or your original installation method")
+	}
+	return nil
+}
+
 func requireStoppedService(ctx context.Context) error {
 	dir, err := stateDir()
 	if err != nil {
@@ -134,16 +146,30 @@ func requireStoppedService(ctx context.Context) error {
 }
 
 func launchUpdateInstaller(prepared updateprepare.Prepared, target string, out io.Writer) error {
+	result, err := startUpdateInstaller(prepared, target)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "Verified Dexo %s. The updater will replace %s after this command exits.\nCheck %s for the result.\n", prepared.Version, result.Target, result.Path)
+	return err
+}
+
+type updateInstallerResult struct {
+	Path   string
+	Target string
+}
+
+func startUpdateInstaller(prepared updateprepare.Prepared, target string) (updateInstallerResult, error) {
 	if target == "" {
 		var err error
 		target, err = installedTarget()
 		if err != nil {
-			return err
+			return updateInstallerResult{}, err
 		}
 	}
 	target, err := filepath.Abs(target)
 	if err != nil {
-		return err
+		return updateInstallerResult{}, err
 	}
 	// The verified new installer lives outside the target. On Windows the
 	// parent CLI must exit before this child replaces the old executables.
@@ -151,16 +177,16 @@ func launchUpdateInstaller(prepared updateprepare.Prepared, target string, out i
 	cmd := exec.Command(prepared.Installer, "apply-update", "-from", prepared.Directory, "-to", target, "-wait-pid", strconv.Itoa(os.Getpid()), "-result", result)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return updateInstallerResult{}, err
 	}
 	log, err := os.OpenFile(filepath.Join(filepath.Dir(prepared.Directory), "update-log.txt"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return err
+		return updateInstallerResult{}, err
 	}
 	cmd.Stderr = log
 	if err := cmd.Start(); err != nil {
 		_ = log.Close()
-		return err
+		return updateInstallerResult{}, err
 	}
 	readyCh := make(chan string, 1)
 	go func() {
@@ -176,12 +202,11 @@ func launchUpdateInstaller(prepared updateprepare.Prepared, target string, out i
 	if strings.TrimSpace(ready) != "READY" {
 		_ = cmd.Wait()
 		_ = log.Close()
-		return errors.New("update helper did not start; inspect update-log.txt in the prepared directory")
+		return updateInstallerResult{}, errors.New("update helper did not start; inspect update-log.txt in the prepared directory")
 	}
 	_ = cmd.Process.Release()
 	_ = log.Close()
-	_, err = fmt.Fprintf(out, "Verified Dexo %s. The updater will replace %s after this command exits.\nCheck %s for the result.\n", prepared.Version, target, result)
-	return err
+	return updateInstallerResult{Path: result, Target: target}, nil
 }
 
 func shellQuote(value string) string {

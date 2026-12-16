@@ -103,9 +103,10 @@
         </form>
       </section>
       <section class="card update-card" aria-labelledby="update-title">
-        <div><h2 id="update-title">Dexo updates</h2><p>Check the latest public release when you choose. Dexo does not check automatically.</p></div>
+        <div><h2 id="update-title">Dexo updates</h2><p>Check the latest public release when you choose. Dexo does not check automatically. In-app installation is for helper-managed installs; use Homebrew or Scoop to update package-managed installs.</p></div>
         <div class="update-controls">
           <button type="button" id="check-update" class="secondary">Check for updates</button>
+          <button type="button" id="install-update" class="hidden">Install verified update</button>
           <p id="update-message" class="message" role="status" aria-live="polite"></p>
           <a id="update-release" class="hidden" href="https://github.com/GetDexo/dexo/releases" target="_blank" rel="noopener noreferrer">View release on GitHub</a>
         </div>
