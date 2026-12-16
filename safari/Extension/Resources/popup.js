@@ -79,6 +79,7 @@ async function refresh() {
 
 async function submit(url, type, button) {
   if (!validURL(url)) return notice("Enter an HTTP or HTTPS URL.", true);
+  const restoreFocus = document.activeElement === button;
   button.disabled = true;
   notice("Sending to Dexo…");
   try {
@@ -92,7 +93,10 @@ async function submit(url, type, button) {
     notice(`Queued ${kind.toLowerCase()} job ${reply.job_id}.`);
     await refresh();
   } catch (error) { notice(error.message, true); }
-  finally { button.disabled = false; }
+  finally {
+    button.disabled = false;
+    if (restoreFocus && document.activeElement === document.body) button.focus();
+  }
 }
 
 pageButton.addEventListener("click", async () => {
