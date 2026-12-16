@@ -85,6 +85,9 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if cfg.ID == "" || cfg.Dir == "" || cfg.StateDir == "" {
 		return nil, errors.New("torrent job ID, output directory and state directory are required")
 	}
+	if cfg.ID == "." || cfg.ID == ".." || filepath.Base(cfg.ID) != cfg.ID {
+		return nil, errors.New("invalid torrent job ID")
+	}
 	if cfg.SelectedFiles != nil && (len(cfg.SelectedFiles) == 0 || IsMagnet(cfg.Source)) {
 		return nil, errors.New("experimental file selection requires a nonempty list and a local .torrent file")
 	}
@@ -102,6 +105,33 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if cfg.SelectedFiles == nil && selectionErr == nil {
 		return nil, errors.New("torrent resume requires its original file selection")
 	}
+	if cfg.SelectedFiles != nil {
+		// The selected torrent owns a private job root. A preexisting directory
+		// on first run could contain unrelated user data or link targets.
+		absolute, err := filepath.Abs(cfg.Dir)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(absolute, 0700); err != nil {
+			return nil, err
+		}
+		canonical, err := filepath.EvalSymlinks(absolute)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Dir = canonical
+		jobRoot := filepath.Join(canonical, cfg.ID)
+		if dbErr != nil {
+			if err := os.Mkdir(jobRoot, 0700); err != nil {
+				return nil, fmt.Errorf("create private torrent output: %w", err)
+			}
+		} else {
+			st, err := os.Lstat(jobRoot)
+			if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+				return nil, errors.New("selected torrent resume requires its private real output directory")
+			}
+		}
+	}
 	c := torrent.DefaultConfig
 	c.Database = databasePath(cfg.StateDir, cfg.ID)
 	c.DataDir = cfg.Dir
@@ -115,6 +145,9 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	}
 	c.MaxOpenFiles = 0
 	c.SpeedLimitDownload = cfg.DownloadKBps
+	if cfg.SelectedFiles != nil {
+		c.FilePermissions = 0700
+	}
 	s, err := torrent.NewSession(c)
 	if err != nil {
 		return nil, fmt.Errorf("start torrent session: %w", err)

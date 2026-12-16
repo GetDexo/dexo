@@ -107,12 +107,13 @@ func (t *Torrent) ConfigureSelection(files, pieces []bool, scratchDir string) er
 	}
 	inner.storage = newSelectionStorage(inner.storage, inner.info.Files, files, scratchDir)
 	inner.wantedPieces = append([]bool(nil), pieces...)
+	inner.selectedFiles = append([]bool(nil), files...)
 	inner.selectionCompleteC = make(chan struct{})
 	return nil
 }
 
-// SelectionProgress counts verified wanted pieces. For a nil plan, Rain's
-// ordinary whole-torrent Stats remains authoritative.
+// SelectionProgress counts selected-file bytes covered by verified pieces.
+// A shared boundary piece contributes only its selected-file overlap.
 func (t *Torrent) SelectionProgress() (completed, total int64) {
 	inner := t.torrent
 	if inner.info == nil || inner.wantedPieces == nil {
@@ -120,17 +121,27 @@ func (t *Torrent) SelectionProgress() (completed, total int64) {
 	}
 	inner.mBitfield.RLock()
 	defer inner.mBitfield.RUnlock()
-	for i, wanted := range inner.wantedPieces {
-		if !wanted {
+	var offset int64
+	pieceLength := int64(inner.info.PieceLength)
+	for i, file := range inner.info.Files {
+		start, end := offset, offset+file.Length
+		offset = end
+		if !inner.selectedFiles[i] || file.Length == 0 {
 			continue
 		}
-		length := int64(inner.info.PieceLength)
-		if remaining := inner.info.Length - int64(i)*length; remaining < length {
-			length = remaining
-		}
-		total += length
-		if inner.bitfield != nil && inner.bitfield.Test(uint32(i)) {
-			completed += length
+		total += file.Length
+		for piece := start / pieceLength; piece <= (end-1)/pieceLength; piece++ {
+			if inner.bitfield == nil || !inner.bitfield.Test(uint32(piece)) {
+				continue
+			}
+			lo, hi := piece*pieceLength, (piece+1)*pieceLength
+			if lo < start {
+				lo = start
+			}
+			if hi > end {
+				hi = end
+			}
+			completed += hi - lo
 		}
 	}
 	return completed, total

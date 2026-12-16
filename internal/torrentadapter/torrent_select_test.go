@@ -126,6 +126,13 @@ func selectionConfig(t *testing.T, meta []byte) Config {
 func TestSelectiveLocalTorrentExactBytes(t *testing.T) {
 	meta, want, uploaded := localSelectionSeeder(t)
 	cfg := selectionConfig(t, meta)
+	var sawTotal bool
+	cfg.OnProgress = func(done, total int64) {
+		if total != int64(len(want)) || done < 0 || done > total {
+			t.Errorf("selected-byte progress = %d/%d, want total %d", done, total, len(want))
+		}
+		sawTotal = true
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	files, err := Run(ctx, cfg)
@@ -134,6 +141,9 @@ func TestSelectiveLocalTorrentExactBytes(t *testing.T) {
 	}
 	if len(files) != 1 || filepath.Base(files[0]) != "middle.bin" {
 		t.Fatalf("selected files: %v", files)
+	}
+	if !sawTotal {
+		t.Fatal("selected-byte progress was never reported")
 	}
 	got, err := os.ReadFile(files[0])
 	if err != nil {
@@ -152,6 +162,37 @@ func TestSelectiveLocalTorrentExactBytes(t *testing.T) {
 	}
 	if sent := uploaded(); sent > 3*(16<<10) {
 		t.Fatalf("seeder uploaded %d bytes; selection needs only three pieces", sent)
+	}
+}
+
+func TestPreviewLocalIsBoundedAndMatchesSelectionPaths(t *testing.T) {
+	meta, middle, _ := localSelectionSeeder(t)
+	path := filepath.Join(t.TempDir(), "sample.torrent")
+	if err := os.WriteFile(path, meta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := PreviewLocal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.InfoHash == "" || preview.PieceLength != 16<<10 || len(preview.Files) != 3 ||
+		preview.Files[1].Path != "bundle/middle.bin" || preview.Files[1].Length != int64(len(middle)) {
+		t.Fatalf("incorrect offline preview: %+v", preview)
+	}
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{
+		{"empty", nil}, {"malformed", []byte("not bencode")}, {"oversized", make([]byte, MaxTorrentFile+1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(path, tc.data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := PreviewLocal(path); err == nil {
+				t.Fatal("invalid metadata accepted")
+			}
+		})
 	}
 }
 

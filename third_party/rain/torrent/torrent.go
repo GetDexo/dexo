@@ -83,6 +83,7 @@ type torrent struct {
 	piecePicker *piecepicker.PiecePicker
 	// Dexo's optional, pre-start file plan. nil keeps Rain's full-torrent behavior.
 	wantedPieces       []bool
+	selectedFiles      []bool
 	selectionCompleteC chan struct{}
 	selectionCompleted bool
 

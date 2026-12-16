@@ -34,10 +34,7 @@ func (s *selectionStorage) RootDir() string { return s.base.RootDir() }
 func (s *selectionStorage) Open(name string, size int64) (storage.File, bool, error) {
 	i, scratch := s.unselected[name]
 	if !scratch {
-		if err := rejectExistingSymlinks(s.base.RootDir(), name); err != nil {
-			return nil, false, err
-		}
-		return s.base.Open(name, size)
+		return openSelectedFile(s.base, name, size)
 	}
 	path := filepath.Join(s.scratchDir, fmt.Sprintf("file-%d", i))
 	info, err := os.Lstat(path)
@@ -58,9 +55,7 @@ func (s *selectionStorage) Open(name string, size int64) (storage.File, bool, er
 	return f, info != nil, nil
 }
 
-// rejectExistingSymlinks prevents selected paths from following preexisting
-// links outside the job directory. This check is not atomic with base.Open;
-// callers must not expose selection to untrusted local writers yet.
+// rejectExistingSymlinks is the fallback check on platforms without openat.
 func rejectExistingSymlinks(root, name string) error {
 	if filepath.IsAbs(name) || name == "." || name == ".." || filepath.Clean(name) != name || strings.HasPrefix(name, ".."+string(os.PathSeparator)) {
 		return fmt.Errorf("unsafe selected file path %q", name)
