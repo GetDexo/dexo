@@ -200,14 +200,13 @@ try {
       return job && item?.state === "interrupted" ? { job, item } : null;
     }, 30000);
     assert.equal(handoff.item.error, "USER_CANCELED");
-    await until("completed browser-handoff Dexo job", () => {
+    const completedJob = await until("completed browser-handoff Dexo job", () => {
       const jobs = JSON.parse(run(executable("dxo"), ["ps", "-a", "-json"], env, 10000));
       return jobs.find((item) => item.id === handoff.job.id && item.state === "completed");
     });
-    const browserFiles = await readdir(path.join(home, "Downloads"));
-    const transferred = browserFiles.find((name) => name.startsWith(`browser-dexo-${handoff.job.id.slice(0, 8)}`) && name.endsWith(".bin"));
-    assert.ok(transferred, `missing Dexo browser-handoff file in ${browserFiles.join(", ")}`);
-    assert.deepEqual(await readFile(path.join(home, "Downloads", transferred)), browserBody);
+    assert.equal(path.dirname(completedJob.output), path.join(home, "Downloads"));
+    assert.match(path.basename(completedJob.output), /^browser-dexo-[0-9a-f]{8}\.bin$/);
+    assert.deepEqual(await readFile(completedJob.output), browserBody);
     console.log(`Firefox Downloads permission accepted; browser download ${handoff.item.id} canceled after Dexo queued ${handoff.job.id} and completed exact bytes.`);
   }
   if (captureStoreAsset) {
