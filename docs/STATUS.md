@@ -18,6 +18,6 @@ The [v0.2.6 CI run](https://github.com/GetDexo/dexo/actions/runs/49837032660) pa
 
 Public v0.2.6 updater evidence: [Windows smoke](https://github.com/GetDexo/dexo/actions/runs/49839184973) and [Linux and macOS smoke](https://github.com/GetDexo/dexo/actions/runs/49839186615) all passed. The local macOS smoke passed separately.
 
-Development on `main` now includes explicit subtitle downloads for one selected language and bounded metadata-only JSON exports. Both were added after v0.2.6 and are not in that release. New local HTTP fixture tests cover changing validators, malformed ranges, and range-free fallback. A vault-stub integration test covers a failed HTTPS Basic job while locked and recovery after restart; live native-vault behavior still needs platform checks.
+Development on `main` now includes explicit subtitle downloads for one selected language, bounded metadata-only JSON exports, and a failed-job `retry` action in the CLI and UI. These were added after v0.2.6 and are not in that release. New local HTTP fixture tests cover changing validators, malformed ranges, and range-free fallback. A vault-stub integration test covers a failed HTTPS Basic job while locked and recovery after restart; live native-vault behavior still needs platform checks.
 
 All features remain free. Donations are optional and do not affect the download queue or recovery.
