@@ -24,6 +24,9 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./...
+      - name: Exercise native Windows Start Menu shortcut lifecycle
+        if: matrix.os == 'windows-latest'
+        run: go test ./cmd/dexo-install -run 'TestDesktop(InstallUpgradeAndUninstall|RefusesForeignAndModifiedLauncher)$' -count=1 -v
       - run: go vet ./...
       - run: go build ./cmd/dxo
       - name: Smoke installed archive

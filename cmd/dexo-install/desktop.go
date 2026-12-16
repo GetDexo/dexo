@@ -48,8 +48,17 @@ func launcherFor(target, home, goos string) (desktopLauncher, error) {
 		quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`", `%`, `%%`).Replace(executable)
 		content := "[Desktop Entry]\nType=Application\nName=Dexo\nComment=Download manager\nExec=\"" + quoted + "\"\nTerminal=false\nCategories=Network;FileTransfer;\n"
 		return desktopLauncher{path: filepath.Join(base, "applications", "dexo.desktop"), files: map[string][]byte{"": []byte(content)}}, nil
+	case "windows":
+		base := os.Getenv("APPDATA")
+		if base == "" {
+			base = filepath.Join(home, "AppData", "Roaming")
+		}
+		if !filepath.IsAbs(base) {
+			return desktopLauncher{}, errors.New("APPDATA must be absolute")
+		}
+		return desktopLauncher{path: filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "Dexo.lnk")}, nil
 	default:
-		return desktopLauncher{}, errors.New("per-user desktop launcher is available on macOS and Linux; Windows shortcut support is pending")
+		return desktopLauncher{}, errors.New("unsupported desktop launcher platform")
 	}
 }
 
@@ -62,7 +71,11 @@ func desktopSpec(target, goos string) (desktopLauncher, error) {
 	if err != nil {
 		return desktopLauncher{}, err
 	}
-	if pathWithin(target, spec.path) || pathWithin(spec.path, target) {
+	checkTarget, checkLauncher := target, spec.path
+	if goos == "windows" {
+		checkTarget, checkLauncher = strings.ToLower(target), strings.ToLower(spec.path)
+	}
+	if pathWithin(checkTarget, checkLauncher) || pathWithin(checkLauncher, checkTarget) {
 		return desktopLauncher{}, errors.New("desktop launcher and installation directory must be separate")
 	}
 	return spec, nil
@@ -79,6 +92,9 @@ func verifyDesktopLauncher(target, goos string) error {
 	spec, err := desktopSpec(target, goos)
 	if err != nil {
 		return err
+	}
+	if goos == "windows" {
+		return verifyWindowsShortcut(target, spec.path)
 	}
 	info, err := os.Lstat(spec.path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -154,6 +170,9 @@ func installDesktopLauncher(target, goos string) error {
 	}
 	if err := os.MkdirAll(filepath.Dir(spec.path), 0700); err != nil {
 		return err
+	}
+	if goos == "windows" {
+		return createWindowsShortcut(spec.path, filepath.Join(target, "dexo-desktop.exe"))
 	}
 	if data, single := spec.files[""]; single {
 		file, err := os.CreateTemp(filepath.Dir(spec.path), ".dexo-desktop-*")

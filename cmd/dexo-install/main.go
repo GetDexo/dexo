@@ -21,9 +21,10 @@ import (
 const markerName = ".dexo-install.json"
 
 type receipt struct {
-	Format  int               `json:"format"`
-	Files   map[string]string `json:"files"`
-	Desktop bool              `json:"desktop,omitempty"`
+	Format        int               `json:"format"`
+	Files         map[string]string `json:"files"`
+	Desktop       bool              `json:"desktop,omitempty"`
+	DesktopSHA256 string            `json:"desktop_sha256,omitempty"`
 }
 
 type browserOptions struct {
@@ -149,12 +150,13 @@ func installFrom(source, target string, browsers browserOptions) error {
 		return err
 	}
 	oldExists := false
+	var oldReceipt receipt
 	if _, err := os.Lstat(target); err == nil {
 		oldExists = true
 		if err := verifyInstalled(target); err != nil {
 			return fmt.Errorf("refusing to replace existing directory: %w", err)
 		}
-		oldReceipt, err := readReceipt(target)
+		oldReceipt, err = readReceipt(target)
 		if err != nil {
 			return err
 		}
@@ -176,7 +178,7 @@ func installFrom(source, target string, browsers browserOptions) error {
 	if err != nil {
 		return err
 	}
-	receipt := receipt{Format: 1, Files: make(map[string]string, len(files)), Desktop: browsers.desktop}
+	receipt := receipt{Format: 1, Files: make(map[string]string, len(files)), Desktop: browsers.desktop, DesktopSHA256: oldReceipt.DesktopSHA256}
 	for _, rel := range files {
 		from := filepath.Join(source, filepath.FromSlash(rel))
 		to := filepath.Join(stage, filepath.FromSlash(rel))
@@ -220,6 +222,11 @@ func installFrom(source, target string, browsers browserOptions) error {
 	if browsers.desktop {
 		if err := installDesktopLauncher(target, runtime.GOOS); err != nil {
 			return fmt.Errorf("files installed, desktop launcher failed: %w", err)
+		}
+		if runtime.GOOS == "windows" {
+			if err := recordWindowsShortcutHash(target); err != nil {
+				return fmt.Errorf("files installed, shortcut receipt failed: %w", err)
+			}
 		}
 	}
 	if browsers.chromeID != "" || browsers.edgeID != "" || browsers.firefox {
