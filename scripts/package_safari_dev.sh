@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a certificate-free Safari containing app for local development only.
+# Archive a certificate-free Safari containing app for local development only.
 set -euo pipefail
 
 if [[ $# -lt 1 || $# -gt 2 || ! "$1" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -30,13 +30,23 @@ xcodebuild \
   -sdk macosx \
   -destination 'generic/platform=macOS' \
   -derivedDataPath "$build_root/derived" \
+  -archivePath "$build_root/DexoSafari.xcarchive" \
   CODE_SIGNING_ALLOWED=NO \
   MARKETING_VERSION="$version" \
   CURRENT_PROJECT_VERSION=1 \
-  build -quiet
+  archive -quiet
 
-app="$build_root/derived/Build/Products/Release/DexoSafari.app"
+archive_root="$build_root/DexoSafari.xcarchive"
+app="$archive_root/Products/Applications/DexoSafari.app"
 extension="$app/Contents/PlugIns/DexoSafariExtension.appex"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:ApplicationPath' "$archive_root/Info.plist")" == Applications/DexoSafari.app ]] || {
+  echo "Xcode archive does not contain the expected installable app" >&2
+  exit 1
+}
+[[ "$(find "$archive_root/Products" -type d -name '*.app' | wc -l | tr -d ' ')" == 1 ]] || {
+  echo "Xcode archive must contain exactly one app" >&2
+  exit 1
+}
 test -x "$app/Contents/MacOS/DexoSafari"
 test -x "$extension/Contents/MacOS/DexoSafariExtension"
 for executable in "$app/Contents/MacOS/DexoSafari" "$extension/Contents/MacOS/DexoSafariExtension"; do
