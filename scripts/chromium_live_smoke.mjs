@@ -252,7 +252,10 @@ try {
     return targets.find((entry) => entry.type === "page" && entry.url === `chrome-extension://${extensionID}/popup.html`);
   });
   popup = await DevTools.connect(popupTarget.webSocketDebuggerUrl);
-  await until("Dexo popup document", async () => (await popup.evaluate("document.title")) === "Dexo");
+  // The title is parsed before popup.js attaches its submit handler. A fresh
+  // Chrome for Testing process can expose the target while scripts still load.
+  await until("Dexo popup scripts", async () => (await popup.evaluate("document.readyState")) === "complete");
+  assert.equal(await popup.evaluate("document.title"), "Dexo");
   assert.equal(await popup.evaluate("(async () => (await chrome.storage.local.get({recentJobs:[],autoHandoff:false})).autoHandoff)()"), false);
 
   // The isolated profile has no native host. Explicit submission must show an
