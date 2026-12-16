@@ -1,13 +1,13 @@
 package manager
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,13 +112,17 @@ func TestTorrentAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		body   string
+		url    string
 		status int
 	}{
-		{`{"type":"torrent","url":"` + testMagnet + `","dir":"` + output + `"}`, http.StatusCreated},
-		{`{"type":"torrent","url":"magnet:?dn=bad","dir":"` + output + `"}`, http.StatusBadRequest},
+		{testMagnet, http.StatusCreated},
+		{"magnet:?dn=bad", http.StatusBadRequest},
 	} {
-		req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewBufferString(tc.body))
+		body, err := json.Marshal(map[string]string{"type": "torrent", "url": tc.url, "dir": output})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/v1/jobs", strings.NewReader(string(body)))
 		req.Header.Set("Authorization", "Bearer secret")
 		res := httptest.NewRecorder()
 		Handler(m, "secret").ServeHTTP(res, req)

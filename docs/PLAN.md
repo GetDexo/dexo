@@ -100,4 +100,4 @@ All download features are free: unlimited download count and size, resume, queue
 
 ## Immediate next build slice
 
-Add site progress, per-host scheduling, and safe credential storage for future authenticated protocols. Complete signed browser and desktop packaging, then expand protocols against the same queue.
+Validate a local BitTorrent swarm and real browser handoff on each supported browser. Complete signed desktop and browser-store packaging, then add job-history controls and safe credential storage for future authenticated protocols. Check third-party notices before publishing a binary release.

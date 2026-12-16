@@ -72,7 +72,7 @@ function jobCard(job) {
   const row = textElement("article", "job", "");
   const content = document.createElement("div");
   const title = textElement("div", "job-title", "");
-  const filename = job.type === "site" ? (new URL(job.url)).hostname : job.type === "metalink" ? ((new URL(job.url)).pathname.split("/").pop() || "Metalink") : (job.output.split(/[\\/]/).pop() || job.output);
+  const filename = job.type === "site" ? (new URL(job.url)).hostname : job.type === "metalink" ? ((new URL(job.url)).pathname.split("/").pop() || "Metalink") : job.type === "torrent" ? (job.url.startsWith("magnet:") ? (new URL(job.url)).searchParams.get("dn") || "Magnet download" : job.url.split(/[\\/]/).pop() || "Torrent") : (job.output.split(/[\\/]/).pop() || job.output);
   title.append(textElement("strong", "", filename));
   title.append(textElement("span", `badge ${job.state}`, job.state));
   content.append(title);
