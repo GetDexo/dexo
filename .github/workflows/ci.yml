@@ -62,12 +62,15 @@ jobs:
         run: |
           command -v plutil
           go test ./cmd/dexo-install -run '^TestNativeAutostartEntrySmoke$' -count=1 -v
+      - name: Exercise macOS LaunchAgent service startup
+        if: matrix.os == 'macos-latest'
+        run: bash scripts/release/autostart_live_smoke.sh "$RUNNER_TEMP/dexo-installed-archive"
       - name: Exercise Linux Secret Service
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dbus-user-session gnome-keyring libsecret-tools desktop-file-utils
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dbus-user-session gnome-keyring libsecret-tools desktop-file-utils dex
           dbus-run-session -- bash -euo pipefail -c '
             printf "\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
             DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref -run "^TestLinuxSecretServiceRoundTrip$" -count=1
@@ -77,6 +80,9 @@ jobs:
         run: |
           command -v desktop-file-validate
           go test ./cmd/dexo-install -run '^TestNativeAutostartEntrySmoke$' -count=1 -v
+      - name: Exercise Linux XDG autostart service startup
+        if: matrix.os == 'ubuntu-latest'
+        run: bash scripts/release/autostart_live_smoke.sh "$RUNNER_TEMP/dexo-installed-archive"
       - name: Validate installed Linux desktop launcher and icon
         if: matrix.os == 'ubuntu-latest'
         run: go test ./cmd/dexo-install -run '^TestNativeDesktopEntrySmoke$' -count=1 -v
