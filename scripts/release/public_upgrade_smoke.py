@@ -130,7 +130,7 @@ def smoke(root, old, new):
         if probe.connect_ex(("127.0.0.1", 39009)) == 0:
             raise RuntimeError("Dexo port 39009 is occupied; refusing to touch an existing service")
     old_bundle = release_archive(root, old, system, arch)
-    release_archive(root, new, system, arch)
+    new_bundle = release_archive(root, new, system, arch)
     home = root / "home"
     home.mkdir()
     env = os.environ.copy()
@@ -186,7 +186,8 @@ def smoke(root, old, new):
                 raise AssertionError(f"queue history did not survive upgrade: {job}")
             run(env, str(cli), "shutdown")
             service_active = False
-            run(env, str(target / ("dexo-install" + suffix)), "uninstall", "-to", str(target))
+            # Windows cannot unlink a running executable inside the target.
+            run(env, str(new_bundle / ("dexo-install" + suffix)), "uninstall", "-to", str(target))
             receipt(env, str(old_installer), target, "not_installed")
             if output.read_bytes() != Fixture.payload:
                 raise AssertionError("uninstall changed downloaded file")
