@@ -11,6 +11,6 @@ This tracks the first public desktop release. A feature is done only when its CL
 | Browser extensions | Chrome, Edge, Firefox explicit handoff built | Installer registration, browser store release, Safari macOS container and packaging |
 | Other inputs | Planned | Batch URLs, mirrors, FTP/SFTP, Metalink; BitTorrent and magnets after core stability |
 | Installation | Cross-platform CI builds and portable archives | Signed installers, service registration, extension native host registration, clean uninstall |
-| Open-source project | Apache-2.0 selected; public repository | Contribution guide, security process, optional donation link, release notes and privacy policy |
+| Open-source project | Public Apache-2.0 repository, contribution guide, private security reporting | Optional donation link, release notes and privacy policy |
 
 All features remain free. Donations are optional and do not affect the download queue or recovery.
