@@ -14,6 +14,14 @@ To include real audio extraction, place `ffmpeg` and `ffprobe` on `PATH` as well
 go run ./scripts/site_live_smoke -audio
 ```
 
+To check a second extractor, add `-peertube` (with or without `-audio`):
+
+```sh
+go run ./scripts/site_live_smoke -peertube
+```
+
+This also checks metadata, a direct download, and a queued download for a small [Blender PeerTube clip](https://video.blender.org/w/4f9qYWd4X5gE1Ffr2knZGL). It selects the 480p MP4 format, verifies a bounded MP4 file inside each disposable output directory, and compares the two files byte for byte. The clip is publicly accessible on Blender's own site; its yt-dlp metadata reports the license as unknown, so this smoke downloads it only for a temporary compatibility check and does not redistribute it.
+
 The audio option downloads the same tiny fixture as WAV through both `dxo site` and a queued `dxo add -type site` job. It checks both resulting paths are inside disposable output directories, have a WAV header and a decodable PCM stream according to `ffprobe`, and contain identical bytes. All dependencies are invoked from `PATH`; the smoke does not install them.
 
 The command builds a disposable `dxo`, checks that port `127.0.0.1:39009` is free, and creates a temporary `DEXO_HOME` and output directories. It tests a metadata-only site command, a direct WebM download, a queued job that fails because the test service cannot find `yt-dlp`, and a retry of that same job after restarting the service with `yt-dlp` on `PATH`. It compares the direct and queued WebM bytes, checks the file header and size, and shuts down the temporary service before removing its files. It refuses to run if another Dexo service already owns the port; stop that service deliberately before retrying. It does not use the default Dexo home, browser profile, or an account.
@@ -29,3 +37,5 @@ The `-audio` run also passed on 2026-12-16 with FFmpeg `9.1` built in a disposab
 The [hosted Linux audio run](https://github.com/GetDexo/dexo/actions/runs/49854050055) passed on 2026-12-16 with yt-dlp `2026.12.12` and Ubuntu FFmpeg `8.0.1`. Its direct and queued paths produced the same decodable 1,788,238-byte WAV; the WebM, metadata, missing-tool, and retry checks also passed.
 
 The [hosted Linux and Windows audio run](https://github.com/GetDexo/dexo/actions/runs/49854806631) passed on 2026-12-16 with yt-dlp `2026.12.12`. Both runners produced the same decodable 1,788,238-byte WAV through direct and queued paths, and each verified the 15,558-byte WebM, metadata, missing-tool failure, and retry. The Windows runner used FFmpeg `9.1` from its Chocolatey installation; the Ubuntu runner used FFmpeg `8.0.1`.
+
+On 2026-12-16, the optional PeerTube check passed locally on macOS arm64 with yt-dlp `2026.12.12`. Dexo reported the `PeerTube` extractor for Blender's page; direct and queued 480p MP4 files were identical at 1,548,471 bytes. This is one additional public host, not broad PeerTube compatibility proof.

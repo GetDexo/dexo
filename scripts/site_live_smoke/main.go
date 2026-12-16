@@ -1,7 +1,7 @@
 // Command site_live_smoke checks Dexo's site adapter against a small public
 // Wikimedia Commons fixture using an externally installed yt-dlp. The -audio
-// option also checks FFmpeg extraction. It is opt-in because it depends on a
-// live website and never belongs in ordinary CI.
+// option also checks FFmpeg extraction; -peertube checks a second extractor.
+// It is opt-in because it depends on live websites and never belongs in ordinary CI.
 package main
 
 import (
@@ -21,6 +21,8 @@ import (
 
 const fixtureURL = "https://commons.wikimedia.org/wiki/File:Test-webM.webm"
 
+const peerTubeURL = "https://video.blender.org/w/4f9qYWd4X5gE1Ffr2knZGL"
+
 type job struct {
 	ID    string   `json:"id"`
 	State string   `json:"state"`
@@ -29,11 +31,18 @@ type job struct {
 }
 
 func main() {
-	withAudio := len(os.Args) == 2 && os.Args[1] == "-audio"
-	if len(os.Args) != 1 && !withAudio {
-		fail(errors.New("run from the repository root: go run ./scripts/site_live_smoke [-audio]"))
+	var withAudio, withPeerTube bool
+	for _, arg := range os.Args[1:] {
+		switch arg {
+		case "-audio":
+			withAudio = true
+		case "-peertube":
+			withPeerTube = true
+		default:
+			fail(errors.New("run from the repository root: go run ./scripts/site_live_smoke [-audio] [-peertube]"))
+		}
 	}
-	if err := smoke(withAudio); err != nil {
+	if err := smoke(withAudio, withPeerTube); err != nil {
 		fail(err)
 	}
 }
@@ -43,7 +52,7 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-func smoke(withAudio bool) error {
+func smoke(withAudio, withPeerTube bool) error {
 	if _, err := exec.LookPath("yt-dlp"); err != nil {
 		return errors.New("yt-dlp must be installed on PATH; run dxo doctor first")
 	}
@@ -162,7 +171,69 @@ func smoke(withAudio bool) error {
 			return err
 		}
 	}
+	if withPeerTube {
+		if err := smokePeerTube(temp, goodEnv, cli); err != nil {
+			return err
+		}
+	}
 	fmt.Printf("verified live Wikimedia metadata, direct WebM, failed queued job, and retry with yt-dlp %s (%d bytes)\n", strings.TrimSpace(string(version)), len(media))
+	return nil
+}
+
+func smokePeerTube(temp string, env []string, cli string) error {
+	metadataDir := filepath.Join(temp, "peertube-metadata")
+	directDir := filepath.Join(temp, "peertube-direct")
+	queueDir := filepath.Join(temp, "peertube-queue")
+	for _, dir := range []string{metadataDir, directDir, queueDir} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
+	}
+	metaOut, err := command(env, cli, "site", "-metadata-only", "-dir", metadataDir, peerTubeURL)
+	if err != nil {
+		return fmt.Errorf("PeerTube metadata: %s: %w", metaOut, err)
+	}
+	metaPath := strings.TrimSpace(string(metaOut))
+	if err := containedFile(metadataDir, metaPath); err != nil {
+		return fmt.Errorf("PeerTube metadata: %w", err)
+	}
+	metaBytes, err := os.ReadFile(metaPath)
+	if err != nil || len(metaBytes) == 0 || len(metaBytes) > 16<<20 {
+		return fmt.Errorf("PeerTube metadata size/read: %d bytes: %w", len(metaBytes), err)
+	}
+	var info struct {
+		ID           string `json:"id"`
+		Title        string `json:"title"`
+		ExtractorKey string `json:"extractor_key"`
+	}
+	if err := json.Unmarshal(metaBytes, &info); err != nil || info.ID != "4f9qYWd4X5gE1Ffr2knZGL" || info.Title == "" || info.ExtractorKey != "PeerTube" {
+		return fmt.Errorf("unexpected Blender PeerTube metadata: %+v: %w", info, err)
+	}
+	directOut, err := command(env, cli, "site", "-format", "480p", "-dir", directDir, peerTubeURL)
+	if err != nil {
+		return fmt.Errorf("direct PeerTube media: %s: %w", directOut, err)
+	}
+	direct, err := readSmallMP4(directDir, strings.TrimSpace(string(directOut)))
+	if err != nil {
+		return fmt.Errorf("direct PeerTube media: %w", err)
+	}
+	added, err := command(env, cli, "add", "-json", "-type", "site", "-format", "480p", "-dir", queueDir, peerTubeURL)
+	if err != nil {
+		return fmt.Errorf("queued PeerTube media: %s: %w", added, err)
+	}
+	var queued job
+	if err := json.Unmarshal(added, &queued); err != nil || queued.ID == "" {
+		return fmt.Errorf("invalid queued PeerTube job: %s: %w", added, err)
+	}
+	completed, err := awaitJob(env, cli, queued.ID, "completed")
+	if err != nil || len(completed.Files) != 1 {
+		return fmt.Errorf("queued PeerTube media: %+v: %w", completed, err)
+	}
+	queuedMedia, err := readSmallMP4(queueDir, completed.Files[0])
+	if err != nil || !bytes.Equal(direct, queuedMedia) {
+		return fmt.Errorf("queued PeerTube media differs from direct (%d versus %d bytes): %w", len(queuedMedia), len(direct), err)
+	}
+	fmt.Printf("verified Blender PeerTube metadata, direct and queued 480p MP4 (%d bytes)\n", len(direct))
 	return nil
 }
 
@@ -268,6 +339,20 @@ func readWAV(dir, path string) ([]byte, error) {
 	}
 	if strings.TrimSpace(string(codec)) != "pcm_s16le" {
 		return nil, fmt.Errorf("expected decodable PCM audio, got ffprobe codec %q", strings.TrimSpace(string(codec)))
+	}
+	return data, nil
+}
+
+func readSmallMP4(dir, path string) ([]byte, error) {
+	if err := containedFile(dir, path); err != nil {
+		return nil, err
+	}
+	if filepath.Ext(path) != ".mp4" {
+		return nil, fmt.Errorf("expected an MP4 path, got %q", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) < 1024 || len(data) > 8<<20 || !bytes.Equal(data[4:8], []byte("ftyp")) {
+		return nil, fmt.Errorf("expected a small MP4 file, got %d bytes at %q: %w", len(data), path, err)
 	}
 	return data, nil
 }
