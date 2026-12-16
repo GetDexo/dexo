@@ -18,6 +18,7 @@ const (
 	cfStringEncodingUTF8    = 0x08000100
 	errSecItemNotFound      = -25300
 	errSecDuplicateItem     = -25299
+	keychainUnlocked        = 1 // kSecUnlockStateStatus from SecKeychain.h
 )
 
 type keychainAPI struct {
@@ -37,6 +38,7 @@ type keychainAPI struct {
 	secKeychainOpen      func(*byte, *uintptr) int32
 	secKeychainLock      func(uintptr) int32
 	secKeychainUnlock    func(uintptr, uint32, *byte, bool) int32
+	secKeychainGetStatus func(uintptr, *uint32) int32
 	keyCallbacks         uintptr
 	valueCallbacks       uintptr
 	arrayCallbacks       uintptr
@@ -184,6 +186,7 @@ func loadKeychainAPI() (*keychainAPI, error) {
 		{sec, "SecKeychainOpen", &a.secKeychainOpen},
 		{sec, "SecKeychainLock", &a.secKeychainLock},
 		{sec, "SecKeychainUnlock", &a.secKeychainUnlock},
+		{sec, "SecKeychainGetStatus", &a.secKeychainGetStatus},
 	}
 	for _, function := range functions {
 		sym, err := purego.Dlsym(function.handle, function.name)
@@ -306,7 +309,27 @@ func keychainStatus(operation string, status int32) error {
 	return fmt.Errorf("macOS Keychain %s failed (OSStatus %d)", operation, status)
 }
 
+// SecItemCopyMatching may block in the Security Server while a file-based
+// keychain is locked, even with kSecUseAuthenticationUIFail. Check its status
+// first for explicitly scoped keychains, so a locked vault fails closed.
+func (d macKeychainDriver) available() error {
+	if d.keychain == 0 {
+		return nil
+	}
+	var status uint32
+	if code := d.api.secKeychainGetStatus(d.keychain, &status); code != 0 {
+		return fmt.Errorf("%w: macOS Keychain status failed (OSStatus %d)", ErrUnavailable, code)
+	}
+	if status&keychainUnlocked == 0 {
+		return ErrUnavailable
+	}
+	return nil
+}
+
 func (d macKeychainDriver) write(target string, secret []byte) error {
+	if err := d.available(); err != nil {
+		return err
+	}
 	a := d.api
 	query, err := d.query(target, false)
 	if err != nil {
@@ -352,6 +375,9 @@ func (d macKeychainDriver) write(target string, secret []byte) error {
 }
 
 func (d macKeychainDriver) read(target string) ([]byte, error) {
+	if err := d.available(); err != nil {
+		return nil, err
+	}
 	a := d.api
 	query, err := d.query(target, true)
 	if err != nil {
@@ -384,6 +410,9 @@ func (d macKeychainDriver) read(target string) ([]byte, error) {
 }
 
 func (d macKeychainDriver) delete(target string) error {
+	if err := d.available(); err != nil {
+		return err
+	}
 	query, err := d.query(target, false)
 	if err != nil {
 		return err

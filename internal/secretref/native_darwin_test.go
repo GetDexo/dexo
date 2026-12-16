@@ -56,6 +56,36 @@ func TestMacScopedQueryUsesOnlyExplicitKeychain(t *testing.T) {
 	}
 }
 
+func TestMacScopedReadFailsBeforeItemQueryWhenLocked(t *testing.T) {
+	const keychain = uintptr(41)
+	var copied bool
+	d := macKeychainDriver{
+		keychain: keychain,
+		api: &keychainAPI{
+			secKeychainGetStatus: func(got uintptr, status *uint32) int32 {
+				if got != keychain {
+					t.Fatalf("status checked keychain %d, want %d", got, keychain)
+				}
+				*status = 0
+				return 0
+			},
+			secItemCopyMatching: func(uintptr, *uintptr) int32 { copied = true; return 0 },
+		},
+	}
+	if _, err := d.read("temporary-account"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("locked read = %v, want ErrUnavailable", err)
+	}
+	if copied {
+		t.Fatal("SecItemCopyMatching ran against a locked keychain")
+	}
+	if err := d.write("temporary-account", []byte("temporary-secret")); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("locked write = %v, want ErrUnavailable", err)
+	}
+	if err := d.delete("temporary-account"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("locked delete = %v, want ErrUnavailable", err)
+	}
+}
+
 // Set DEXO_TEST_NATIVE_VAULT=1 on a macOS desktop to exercise the user's
 // Keychain. The random account is deleted before the test returns.
 func TestMacKeychainRoundTrip(t *testing.T) {
