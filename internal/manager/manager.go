@@ -97,12 +97,14 @@ func Open(dir string) (*Manager, error) {
 	if err := json.Unmarshal(data, &jobs); err != nil {
 		return nil, fmt.Errorf("read jobs: %w", err)
 	}
+	dirty := false
 	for _, j := range jobs {
 		if j == nil || j.ID == "" {
 			return nil, errors.New("read jobs: invalid job record")
 		}
 		if j.Type == "" {
 			j.Type = "file"
+			dirty = true
 		}
 		if _, err := proxyhttp.Parse(j.ProxyURL); err != nil {
 			return nil, fmt.Errorf("read jobs: invalid proxy for job %s: %w", j.ID, err)
@@ -122,10 +124,14 @@ func Open(dir string) (*Manager, error) {
 			j.State = Queued
 			j.Error = ""
 			j.BytesDone, j.TotalBytes = 0, 0
+			dirty = true
 		}
 		m.jobs[j.ID] = j
 	}
-	return m, m.saveLocked()
+	if dirty {
+		return m, m.saveLocked()
+	}
+	return m, nil
 }
 
 func (m *Manager) saveLocked() error {
