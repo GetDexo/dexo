@@ -101,16 +101,17 @@ python3 scripts/package_extensions.py --output dist/extensions
 ```
 
 The build writes deterministic unsigned `dexo-chrome.zip`, `dexo-edge.zip`,
-and `dexo-firefox.xpi` archives. The same Chromium source is packaged under
-two names; each store applies its own signing. The script rejects missing or
+and `dexo-firefox.xpi` archives plus `EXTENSION_SHA256SUMS`. The same Chromium
+source is packaged under two names; each store applies its own signing. The script rejects missing or
 malformed icon assets and symlinks. Re-run
 `python3 scripts/generate_extension_icons.py` only when changing the mark,
 then review and commit the resulting assets.
 
 On a Git tag release, the release workflow packages the same unsigned archives
 with `--version "$GITHUB_REF_NAME"` and attaches them to the draft alongside the
-portable app archives. This changes only the manifest inside each package; the
-source manifests remain at their development version. The artifacts make manual
+portable app archives. This changes only the packaged manifest; the source
+manifests remain at their development version. The extension checksum file is
+separate from the desktop archive `SHA256SUMS`. The artifacts make manual
 store uploads and development testing easier, but are not signed or published
 by GitHub. The store publisher must upload and submit each package separately.
 

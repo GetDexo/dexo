@@ -2,6 +2,7 @@
 """Create reproducible, unsigned browser extension archives from the source trees."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -64,6 +65,16 @@ def package(source: Path, destination: Path, version: Optional[str] = None) -> N
             archive.writestr(item, data)
 
 
+def write_checksums(output: Path) -> Path:
+    lines = []
+    for _, name in TARGETS:
+        digest = hashlib.sha256((output / name).read_bytes()).hexdigest()
+        lines.append(f"{digest}  {name}\n")
+    path = output / "EXTENSION_SHA256SUMS"
+    path.write_text("".join(lines), encoding="ascii")
+    return path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "extensions")
@@ -75,6 +86,7 @@ def main() -> None:
         output = args.output / name
         package(ROOT / "extensions" / directory, output, args.version)
         print(output)
+    print(write_checksums(args.output))
 
 
 if __name__ == "__main__":

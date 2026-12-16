@@ -6,11 +6,22 @@ import unittest
 import zipfile
 import shutil
 
-from package_extensions import ROOT, TARGETS, extension_version, package
+from package_extensions import ROOT, TARGETS, extension_version, package, write_checksums
 from generate_extension_icons import png
 
 
 class PackageTests(unittest.TestCase):
+    def test_extension_checksums_match_all_packages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            for directory, name in TARGETS:
+                package(ROOT / "extensions" / directory, output / name, "v0.2.0")
+            checksum_file = write_checksums(output)
+            lines = checksum_file.read_text(encoding="ascii").splitlines()
+            self.assertEqual(len(lines), len(TARGETS))
+            for line, (_, name) in zip(lines, TARGETS):
+                self.assertEqual(line, f"{hashlib.sha256((output / name).read_bytes()).hexdigest()}  {name}")
+
     def test_release_tag_sets_packaged_manifest_version_only(self):
         source = ROOT / "extensions/firefox"
         original = (source / "manifest.json").read_bytes()
