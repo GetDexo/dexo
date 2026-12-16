@@ -28,6 +28,12 @@ h1, h2, p { margin-top: 0; }
 h1 { margin: 9px 0 8px; font: 500 32px/1.02 Newsreader, Georgia, serif; letter-spacing: -.045em; }
 .intro > p:last-child { max-width: 31ch; margin: 0; color: var(--muted); }
 .task { padding: 16px 0 17px; border-bottom: 1px solid var(--line); }
+.setup { margin: 14px 0 0; padding: 15px; border: 1px solid var(--line); background: var(--soft); }
+.setup .hint { margin-bottom: 8px; }
+.setup-id { margin: 0 0 9px; font-size: 11px; color: var(--muted); }
+.setup-id code { display: block; margin-top: 3px; color: var(--ink); font: 600 11px/1.45 "JetBrains Mono", ui-monospace, monospace; user-select: all; overflow-wrap: anywhere; }
+.setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 15px; }
+.setup-actions a { color: var(--accent); font-size: 11px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 h2 { margin: 4px 0 6px; font: 500 22px/1.12 Newsreader, Georgia, serif; letter-spacing: -.025em; }
 .hint { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .primary { min-height: 40px; width: 100%; display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; background: var(--accent); color: var(--accent-text); border: 1px solid var(--accent); font-size: 13px; font-weight: 800; text-align: left; }

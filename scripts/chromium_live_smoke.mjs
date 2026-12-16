@@ -263,6 +263,19 @@ try {
   await until("Dexo popup scripts", async () => (await popup.evaluate("document.readyState")) === "complete");
   assert.equal(await popup.evaluate("document.title"), "Dexo");
   assert.equal(await popup.evaluate("(async () => (await chrome.storage.local.get({recentJobs:[],autoHandoff:false})).autoHandoff)()"), false);
+  if (!extensionArchive) {
+    try {
+      await until("native host setup panel", async () => popup.evaluate(`(() => {
+        const panel = document.querySelector("#connection-setup");
+        return panel && !panel.hidden && document.querySelector("#extension-id").textContent === ${JSON.stringify(extensionID)};
+      })()`));
+    } catch (error) {
+      const state = await popup.evaluate(`({ panel: document.querySelector("#connection-setup")?.hidden,
+        id: document.querySelector("#extension-id")?.textContent,
+        status: document.querySelector("#connection-status")?.textContent })`);
+      throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+    }
+  }
 
   // The isolated profile has no native host. Explicit submission must show an
   // error and must not record a job as queued.
@@ -323,6 +336,7 @@ try {
     return recentJobs?.[0]?.id === job.id && recentJobs[0].state === "completed";
   });
   console.log(`Native host queued Dexo job ${job.id}; Dexo downloaded the local HTTP fixture and popup refreshed its completed status.`);
+  if (!extensionArchive) assert.equal(await popup.evaluate('document.querySelector("#connection-setup").hidden'), true);
 
   if (captureStoreAssets) {
     const assets = path.join(repository, "store/assets");

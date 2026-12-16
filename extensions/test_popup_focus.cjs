@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-function popupFixture(source, firefox = false) {
+function popupFixture(source, firefox = false, initialPingAvailable = true) {
   const listeners = new Map();
   const state = { recentJobs: [], autoHandoff: false };
   const body = {};
@@ -24,13 +24,23 @@ function popupFixture(source, firefox = false) {
       },
     };
   };
-  const nodes = new Map(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#auto-handoff", "#handoff-message"]
+  const nodes = new Map(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#auto-handoff", "#handoff-message", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id-row", "#extension-id"]
     .map((selector) => [selector, element(selector.slice(1))]));
+  nodes.get("#connection-setup").hidden = true;
   const button = element("submit");
   nodes.get("#link-form").querySelector = () => button;
   document.querySelector = (selector) => nodes.get(selector);
   let resolveNative;
+  let pingAvailable = initialPingAvailable;
+  const runtime = { id: "abcdefghijklmnop", sendNativeMessage: null };
   const sendNativeMessage = (_host, request, callback) => {
+    if (request.type === "ping") {
+      if (firefox) return pingAvailable ? Promise.resolve({ ok: true }) : Promise.reject(new Error("Specified native messaging host not found."));
+      if (!pingAvailable) runtime.lastError = { message: "Specified native messaging host not found." };
+      callback(pingAvailable ? { ok: true } : undefined);
+      delete runtime.lastError;
+      return;
+    }
     if (request.type === "status") {
       if (firefox) return Promise.resolve({ ok: true, job_id: request.id, state: "queued" });
       callback({ ok: true, job_id: request.id, state: "queued" });
@@ -58,14 +68,36 @@ function popupFixture(source, firefox = false) {
     request(_query, callback) { if (firefox) return Promise.resolve(true); callback(true); },
     remove(_query, callback) { if (firefox) return Promise.resolve(true); callback(true); },
   };
-  const api = { runtime: { sendNativeMessage }, storage: { local: storage }, permissions, tabs: { query(_query, callback) {
+  runtime.sendNativeMessage = sendNativeMessage;
+  const api = { runtime, storage: { local: storage }, permissions, tabs: { query(_query, callback) {
     const tabs = [{ url: "https://example.com/" }];
     return firefox ? Promise.resolve(tabs) : callback(tabs);
   } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, source), "utf8"), {
     document, URL, ...(firefox ? { browser: api } : { chrome: api }),
   });
-  return { document, nodes, button, listeners, reply: (value) => resolveNative(value) };
+  return { document, nodes, button, listeners, reply: (value) => resolveNative(value), setPingAvailable: (value) => { pingAvailable = value; } };
+}
+
+for (const [name, source, firefox] of [
+  ["Chromium", "chromium/popup.js", false],
+  ["Firefox", "firefox/popup.js", true],
+]) {
+  test(`${name} popup shows setup and recovers when the native host is installed`, async () => {
+    const popup = popupFixture(source, firefox, false);
+    await new Promise(setImmediate);
+    assert.equal(popup.nodes.get("#connection-setup").hidden, false);
+    assert.match(popup.nodes.get("#connection-status").textContent, /native-host setup/);
+    if (!firefox) assert.equal(popup.nodes.get("#extension-id").textContent, "abcdefghijklmnop");
+    const retry = popup.nodes.get("#retry-connection");
+    retry.focus();
+    await popup.listeners.get("retry-connection:click")();
+    assert.equal(popup.document.activeElement, retry);
+    popup.setPingAvailable(true);
+    await popup.listeners.get("retry-connection:click")();
+    assert.equal(popup.nodes.get("#connection-setup").hidden, true);
+    assert.equal(popup.document.activeElement, popup.nodes.get("#page"));
+  });
 }
 
 for (const [name, source, firefox] of [

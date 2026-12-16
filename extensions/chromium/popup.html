@@ -17,6 +17,14 @@
       <h1 id="popup-title">Download with Dexo.</h1>
       <p>Send a page or file to your local queue. Nothing is captured until you choose to send it.</p>
     </section>
+    <section id="connection-setup" class="task setup" aria-labelledby="setup-title" hidden>
+      <p class="eyebrow">SETUP / LOCAL BRIDGE</p>
+      <h2 id="setup-title">Connect Dexo.</h2>
+      <p class="hint">Install the Dexo app and register its native host for this browser. Then retry the connection.</p>
+      <p id="extension-id-row" class="setup-id">This extension ID: <code id="extension-id"></code></p>
+      <div class="setup-actions"><button id="retry-connection" class="quiet" type="button">Retry connection</button><a href="https://getdexo.net/download/" target="_blank" rel="noopener noreferrer">Get Dexo ↗</a><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md" target="_blank" rel="noopener noreferrer">Setup guide ↗</a></div>
+      <p id="connection-status" class="message" role="status" aria-live="polite"></p>
+    </section>
     <section class="task" aria-labelledby="page-title">
       <p class="eyebrow">PAGE</p>
       <h2 id="page-title">Find media</h2>

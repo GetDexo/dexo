@@ -8,14 +8,46 @@ const linkForm = document.querySelector("#link-form");
 const urlInput = document.querySelector("#url");
 const handoffToggle = document.querySelector("#auto-handoff");
 const handoffMessage = document.querySelector("#handoff-message");
+const connectionSetup = document.querySelector("#connection-setup");
+const connectionStatus = document.querySelector("#connection-status");
+const retryConnection = document.querySelector("#retry-connection");
+document.querySelector("#extension-id").textContent = api.runtime.id || globalThis.chrome?.runtime?.id || "Unavailable";
 
-function native(request) {
-  if (isFirefox) return api.runtime.sendNativeMessage(HOST, request);
-  return new Promise((resolve, reject) => api.runtime.sendNativeMessage(HOST, request, (response) => {
-    const error = api.runtime.lastError;
-    if (error) reject(new Error(error.message));
-    else resolve(response);
-  }));
+function showConnectionSetup() {
+  connectionSetup.hidden = false;
+  connectionStatus.textContent = "The browser cannot reach Dexo's local bridge. Check the native-host setup, then retry.";
+}
+
+function hideConnectionSetup() {
+  connectionSetup.hidden = true;
+  connectionStatus.textContent = "";
+}
+
+async function native(request) {
+  try {
+    const reply = isFirefox ? await api.runtime.sendNativeMessage(HOST, request) : await new Promise((resolve, reject) => api.runtime.sendNativeMessage(HOST, request, (response) => {
+      const error = api.runtime.lastError;
+      if (error) reject(new Error(error.message));
+      else resolve(response);
+    }));
+    if (request.type === "ping" && !reply?.ok) throw new Error("Dexo's native host did not answer.");
+    hideConnectionSetup();
+    return reply;
+  } catch (error) {
+    showConnectionSetup();
+    throw error;
+  }
+}
+
+async function checkConnection() {
+  const restoreFocus = document.activeElement === retryConnection;
+  retryConnection.disabled = true;
+  try { await native({ type: "ping" }); }
+  catch { /* The setup panel gives recovery steps. */ }
+  finally {
+    retryConnection.disabled = false;
+    if (restoreFocus && document.activeElement === document.body) (connectionSetup.hidden ? pageButton : retryConnection).focus();
+  }
 }
 
 function storageGet() {
@@ -113,7 +145,7 @@ async function submit(url, type, button) {
     await storageSet({ recentJobs: [{ id: reply.job_id, kind, url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });
     notice(`Queued ${kind.toLowerCase()} job ${reply.job_id}.`);
     await refresh();
-  } catch (error) { notice(error.message, true); }
+  } catch (error) { notice(connectionSetup.hidden ? error.message : "Dexo is not connected. Follow the setup steps above.", true); }
   finally {
     button.disabled = false;
     if (restoreFocus && document.activeElement === document.body) button.focus();
@@ -165,3 +197,5 @@ async function initHandoff() {
 
 initHandoff().catch((error) => { handoffToggle.checked = false; handoffMessage.textContent = error.message; });
 refresh().catch((error) => notice(error.message, true));
+retryConnection.addEventListener("click", checkConnection);
+checkConnection();
