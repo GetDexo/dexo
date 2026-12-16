@@ -38,8 +38,8 @@ type resource struct {
 
 func Download(ctx context.Context, cfg Config) error {
 	u, err := url.Parse(cfg.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errors.New("URL must be an absolute HTTP or HTTPS URL")
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.Fragment != "" {
+		return errors.New("URL must be an absolute HTTP or HTTPS URL without embedded credentials or fragment")
 	}
 	if cfg.Output == "" || cfg.Parts < 1 || cfg.Parts > 32 {
 		return errors.New("output is required and parts must be between 1 and 32")

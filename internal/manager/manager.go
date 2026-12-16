@@ -198,8 +198,8 @@ func (m *Manager) addFileWithProxyAt(rawURL, output string, parts int, sha256 st
 		return Job{}, err
 	}
 	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL")
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.Fragment != "" {
+		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL without embedded credentials or fragment")
 	}
 	if err := validateFileMirrors(rawURL, mirrors); err != nil {
 		return Job{}, err
