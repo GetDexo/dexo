@@ -16,7 +16,7 @@ CHROME_FOR_TESTING=/absolute/path/to/chrome node scripts/desktop_ui_live_smoke.m
 
 The opt-in smoke refuses to run if another Dexo service occupies `127.0.0.1:39009`. It builds a disposable `dxo`, starts it with a temporary `DEXO_HOME`, and opens the real UI in a temporary headless Chrome profile. It exchanges a one-time launch code, submits a paced local HTTP file through the rendered form, clicks the rendered Pause and Resume buttons while the transfer is in flight, then checks the completed job and exact output bytes. It shuts down its service and removes its temporary files; it does not use a normal browser profile or Dexo installation. This exercises the Chrome-rendered local UI on the host where it runs, not a signed desktop launcher or browser extension.
 
-On 2026-12-16 the smoke passed on macOS arm64 with Chrome for Testing and a 2,097,152-byte fixture. Cross-platform graphical UI checks remain a release gate.
+On 2026-12-16 the smoke passed on macOS arm64 with Chrome for Testing and a 2,097,152-byte fixture. The [hosted Windows, macOS, and Linux run](https://github.com/GetDexo/dexo/actions/runs/49865670592) then passed the same rendered add, pause, resume, and exact-byte checks on all three systems. Installed desktop packaging remains a separate release gate.
 
 Maintainers can run the same check on hosted Windows, macOS, and Linux through
 the manual [Desktop UI live smoke](../.github/workflows/desktop-ui-live-smoke.yml)
