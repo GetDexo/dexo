@@ -10,6 +10,7 @@ Requires Go 1.23 or newer.
 go build -o dxo ./cmd/dxo
 ./dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
 ./dxo add -type site -dir ./downloads 'https://example.com/watch?v=123'
+./dxo batch -dir ./downloads urls.txt
 ./dxo ps
 ./dxo inspect JOB_ID
 ./dxo pause JOB_ID
@@ -48,4 +49,4 @@ go vet ./...
 
 See the [product and engineering plan](docs/PLAN.md) for browser integrations and the protocol roadmap.
 
-Portable build and browser setup instructions are in [INSTALL.md](docs/INSTALL.md) and [BROWSER.md](docs/BROWSER.md). Contributions are welcome under [CONTRIBUTING.md](CONTRIBUTING.md); report security issues through [SECURITY.md](SECURITY.md).
+Portable build and browser setup instructions are in [INSTALL.md](docs/INSTALL.md) and [BROWSER.md](docs/BROWSER.md). Read the [privacy note](PRIVACY.md) before use. Contributions are welcome under [CONTRIBUTING.md](CONTRIBUTING.md); report security issues through [SECURITY.md](SECURITY.md).

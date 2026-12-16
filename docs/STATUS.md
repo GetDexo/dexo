@@ -9,8 +9,8 @@ This tracks the first public desktop release. A feature is done only when its CL
 | Desktop UI | Local control panel with live HTTP progress, checksum input, and queue controls | Accessibility review and desktop packaging |
 | Site downloads | yt-dlp jobs share queue and CLI/UI controls | Format selection, progress, dependency setup, site testing |
 | Browser extensions | Chrome, Edge, Firefox explicit handoff built | Installer registration, browser store release, Safari macOS container and packaging |
-| Other inputs | Bounded batch URL and Metalink v4 parsers exist | Wire parsers into the queue; mirrors, FTP/SFTP; BitTorrent and magnets after core stability |
+| Other inputs | Bounded batch URLs are queued by `dxo batch`; Metalink v4 parser exists | Wire Metalink into the queue; mirrors, FTP/SFTP; BitTorrent and magnets after core stability |
 | Installation | Cross-platform CI builds and portable archives; native host install and safe uninstall | Signed installers, service registration, browser store releases, Safari packaging |
-| Open-source project | Public Apache-2.0 repository, contribution guide, private security reporting | Optional donation link, release notes and privacy policy |
+| Open-source project | Public Apache-2.0 repository, contribution guide, privacy note, private security reporting | Optional donation link and release notes |
 
 All features remain free. Donations are optional and do not affect the download queue or recovery.

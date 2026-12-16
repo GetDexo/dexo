@@ -4,4 +4,6 @@
 
 The parser trims surrounding whitespace, rejects whitespace within a URL and embedded URL credentials, and returns a line-numbered error for a bad URL or a line that exceeds its limit. Input is bounded by default to 1,000 URLs, 1 MiB total, and 4,096 bytes per line. Callers can set limits explicitly. An invalid batch returns no partial URL list.
 
-The package is a parser, not a queue command yet. A future `dxo batch FILE` integration should parse the entire file before creating jobs, then enqueue URLs in order using the same validation and destination rules as `dxo add`. The integration should detect output path collisions before submission and report each queued job ID. It should not silently deduplicate entries or extract browser credentials.
+Use `dxo batch -dir ./downloads URLs.txt` or pipe input to `dxo batch -dir ./downloads -`. The directory must already exist. `-parts N` sets the HTTP connection limit per job, and `-json` emits one JSON job record per line. Each destination gets a numbered filename derived from the URL path, such as `0001-archive.zip`; query strings are excluded. Duplicate URLs remain separate jobs.
+
+The CLI parses the entire list and checks destination collisions before submitting any job. It then enqueues URLs in order through the same service as `dxo add`, printing each job ID. If service submission fails partway through, earlier queued jobs remain and the error reports how many were accepted. The command does not extract browser credentials.

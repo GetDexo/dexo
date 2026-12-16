@@ -118,6 +118,8 @@ func run(ctx context.Context, args []string) error {
 			return json.NewEncoder(os.Stdout).Encode(j)
 		}
 		fmt.Printf("%s\t%s\t%s\n", j.ID, j.State, j.Output)
+	case "batch":
+		return runBatch(ctx, dir, args[1:])
 	case "ps":
 		f := flag.NewFlagSet("ps", flag.ContinueOnError)
 		all := f.Bool("a", false, "include finished jobs")
@@ -363,4 +365,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] | -type site [-dir DIR] [-playlist]] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] URL | site URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] | -type site [-dir DIR] [-playlist]] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | ui | get -o FILE [-sha256 HEX] URL | site URL | serve | version"

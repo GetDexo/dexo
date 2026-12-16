@@ -1,0 +1,23 @@
+# Dexo privacy
+
+Dexo runs on your computer. The current build has no Dexo account, cloud sync, analytics, advertising, or telemetry. It does not send download history to GetDexo. Source code and issue reports are hosted on GitHub, which has its own privacy terms.
+
+## Data on your computer
+
+The local service saves job URLs, destination paths, states, errors, and progress in `jobs.json` under your user config directory (`dexo`, or `DEXO_HOME` when set). It also stores a private service token there. Temporary download parts and recovery data may remain until a job finishes or you remove them. Anyone with access to these files may be able to see your download history; keep the token private.
+
+The service listens on `127.0.0.1:39009` and requires that token for its API. The CLI, local UI, and browser native messaging host use the same service. The current UI is a local browser page served by Dexo. Do not expose the service port or token to other machines.
+
+## Browser handoff
+
+The browser extensions act only when you select a link command or toolbar action. They submit the selected link or current page URL to the native host. They do not read cookies, page contents, or browser download history, and they do not automatically intercept downloads. The native host forwards the URL to the local service.
+
+## Network requests
+
+For direct files, Dexo contacts the supplied download URL and may follow redirects. The destination server and intermediaries can observe the usual request metadata, such as your IP address. For site jobs, Dexo invokes an optional, separately installed `yt-dlp` executable with the URL; yt-dlp and any helper it uses may contact the site and other services. Dexo does not add browser cookies or authorization headers to these requests in the current build.
+
+## Your control
+
+Use `dxo ps -a` to inspect saved jobs. Job deletion and automatic retention settings are not yet available; you can stop Dexo and remove its state directory to erase local job history and token. This also removes recovery metadata and means paused jobs cannot be resumed. Removing downloaded files is a separate action. If you installed a browser native host, unregister it with `dexo-host-install -uninstall -chrome -edge -firefox` before deleting its binaries.
+
+For a security issue, follow [SECURITY.md](SECURITY.md). For a privacy question, open a [GitHub issue](https://github.com/GetDexo/dexo/issues) without including private URLs or tokens.
