@@ -423,8 +423,10 @@ try {
     console.log(`${browserName} X11 window ${windowID}; screen ${spawnSync("xdpyinfo", [], { encoding: "utf8", timeout: 5000 }).stdout?.match(/dimensions:\s+[^\n]+/)?.[0] || "unknown"}`);
     // The Xvfb screen is fixed at 1280x800. Chromium focuses Deny by default,
     // and keyboard Tab does not reliably move to Allow in its browser-owned
-    // modal. Click the Allow control at the position captured above instead.
-    const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "mousemove", "--sync", "827", "290", "click", "1"], { encoding: "utf8", timeout: 5000 });
+    // modal. The actual Edge and Chrome for Testing screenshots show their
+    // Allow buttons at different positions in this fixed-size screen.
+    const [allowX, allowY] = edgeMode ? [827, 290] : [818, 266];
+    const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "mousemove", "--sync", String(allowX), String(allowY), "click", "1"], { encoding: "utf8", timeout: 5000 });
     if (accept.status !== 0) throw new Error(`Could not accept ${browserName}'s permission prompt: ${accept.stderr || accept.error}`);
     // The first pointer event only activates the browser-owned permission
     // modal under Xvfb; a second click presses the now-hovered Allow button.
