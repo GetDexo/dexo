@@ -18,6 +18,13 @@ The opt-in smoke refuses to run if another Dexo service occupies `127.0.0.1:3900
 
 On 2026-12-16 the smoke passed on macOS arm64 with Chrome for Testing and a 2,097,152-byte fixture. Cross-platform graphical UI checks remain a release gate.
 
+Maintainers can run the same check on hosted Windows, macOS, and Linux through
+the manual [Desktop UI live smoke](../.github/workflows/desktop-ui-live-smoke.yml)
+workflow. It downloads the current Stable Chrome for Testing archive from
+Google's official availability JSON, installs Node 24 and Go, and runs the
+isolated fixture. This checks rendered controls on each host, not the signed
+desktop launcher or browser-extension handoff.
+
 ## Native webview option later
 
 An embedded webview could remove the installed-browser requirement and support platform icons and installer integration. [Wails](https://wails.io/faq/) uses WebView2 on Windows, WebKit on macOS, and WebKitGTK on Linux. Its [cross-platform build guide](https://wails.io/guides/build/cross-platform/) describes additional native toolchains and runtime packages. That is a larger packaging and test matrix than Dexo's current Go 1.23 portable archives. [WebView2 distribution](https://developer.microsoft.com/microsoft-edge/webview2/) also has runtime installation choices. A native webview should be considered with signed installers and per-platform UI testing, while continuing to call the same local service.
