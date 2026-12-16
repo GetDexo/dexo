@@ -46,6 +46,35 @@ submitting to a store. A public GitHub permalink to `PRIVACY.md` is a fallback.
 **License:** Apache-2.0. **Price:** Free. Optional donations are outside the
 extension and are not required for any listed functionality.
 
+### Publisher dashboard fields
+
+Use these answers as a starting point, then confirm the exact questions shown
+by each dashboard before submission:
+
+- **Single purpose:** Send an explicitly selected link or page URL, or a new
+  browser download URL after opt-in, to the locally installed Dexo download
+  manager.
+- **Remote code:** No. The extension executes only scripts packaged in its
+  ZIP/XPI; the native Dexo host is a separately installed local application.
+- **Data use:** Disclose browsing activity because URLs are sent to the local
+  native host and up to ten recent submitted URLs are stored in extension-local
+  storage. The extension has no Dexo server, account, analytics, advertising,
+  or data sale. Do not mark this as “no data collected” merely because the
+  destination is local: Mozilla's policy counts native messaging as data
+  transmission outside the add-on.
+- **Required permissions:** `activeTab` reads the current page URL after the
+  popup action; `contextMenus` offers the selected-link action;
+  `nativeMessaging` sends that URL to the installed local host; `storage`
+  remembers the opt-in switch, appearance choice, and recent submissions.
+- **Optional `downloads` permission:** Observe only new downloads after the
+  user enables handoff, and cancel the browser copy only when Dexo confirms
+  that it accepted the URL. The switch can be turned off again.
+
+For Edge, paste the full listing description above into the **Description**
+field: Microsoft currently requires 250–10,000 characters there. The short
+description is taken from the packaged manifest and is already present.
+Chrome and Edge require these privacy answers to match the public policy.
+
 ## Privacy questionnaire and reviewer notes
 
 - Disclose **page/link URLs** as browsing activity or web history: the user
@@ -143,13 +172,16 @@ separate from the desktop archive `SHA256SUMS`. The artifacts make manual
 store uploads and development testing easier, but are not signed or published
 by GitHub. The store publisher must upload and submit each package separately.
 
-The exact v0.2.5 Firefox XPI passed `web-ext lint` with zero errors and one
+The exact v0.2.14 Firefox XPI contents passed `web-ext` 10.10.0 lint with zero
+errors and one
 `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning. Dexo targets desktop
 Firefox and does not declare `gecko_android`; [Mozilla's manifest reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings)
 says that omitting it leaves the extension available only on desktop Firefox.
 Do not advertise Android compatibility or raise the desktop minimum version
-solely to silence this warning. Re-run the linter and review AMO's response
-when submitting a newer package.
+solely to silence this warning. This check used the deterministic package built
+with `--version v0.2.14` and extracted to a temporary directory before running
+`pnpm dlx web-ext lint --source-dir DIR --output json`. Re-run the linter and
+review AMO's response when submitting a newer package.
 
 ### Reproduce the Chrome/Edge screenshots
 

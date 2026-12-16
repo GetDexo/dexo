@@ -58,6 +58,21 @@ class StoreUploadPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "required permissions changed"):
             verify(self.archives, "v0.2.12", self.assets)
 
+    def test_rejects_overlong_chrome_description_before_store_upload(self):
+        for name in ("dexo-chrome.zip", "dexo-edge.zip"):
+            path = self.archives / name
+            with zipfile.ZipFile(path) as archive:
+                files = {entry: archive.read(entry) for entry in archive.namelist()}
+            manifest = json.loads(files["manifest.json"])
+            manifest["description"] = "x" * 133
+            files["manifest.json"] = json.dumps(manifest).encode()
+            with zipfile.ZipFile(path, "w") as archive:
+                for entry, data in files.items():
+                    archive.writestr(entry, data)
+        write_checksums(self.archives)
+        with self.assertRaisesRegex(ValueError, "store description must be 1 to 132 characters"):
+            verify(self.archives, "v0.2.12", self.assets)
+
     def test_rejects_corrupt_listing_screenshot(self):
         screenshot = self.assets / "chrome-extension-popup-1280x800.png"
         screenshot.write_bytes(screenshot.read_bytes()[:-8])

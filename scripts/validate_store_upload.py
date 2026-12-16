@@ -19,6 +19,7 @@ SCREENSHOTS = {
     "chrome-dexo-queue-1280x800.png": (1280, 800),
     "firefox-extension-popup-1280x800.png": (1280, 800),
     "dexo-300.png": (300, 300),
+    "dexo-300-dark.png": (300, 300),
 }
 REQUIRED_PERMISSIONS = {"activeTab", "contextMenus", "nativeMessaging", "storage"}
 
@@ -86,6 +87,12 @@ def verify_archive(path: Path, version: str, target: str) -> bytes:
         manifest = json.loads(archive.read("manifest.json"))
         if manifest.get("manifest_version") != 3 or manifest.get("version") != version:
             raise ValueError(f"{path}: manifest version must be {version} (Manifest V3)")
+        name = manifest.get("name")
+        description = manifest.get("description")
+        if not isinstance(name, str) or not 1 <= len(name) <= 75:
+            raise ValueError(f"{path}: store name must be 1 to 75 characters")
+        if not isinstance(description, str) or not 1 <= len(description) <= 132:
+            raise ValueError(f"{path}: store description must be 1 to 132 characters")
         if set(manifest.get("permissions", [])) != REQUIRED_PERMISSIONS:
             raise ValueError(f"{path}: required permissions changed; review store disclosures")
         if set(manifest.get("optional_permissions", [])) != {"downloads"}:
