@@ -2,6 +2,12 @@ name: Live site adapter smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      youtube:
+        description: Check the public YouTube fixture (cloud runners may face a bot challenge)
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -79,6 +85,7 @@ jobs:
         run: go run ./scripts/site_live_smoke -archiveorg-only
 
   site-youtube:
+    if: ${{ inputs.youtube }}
     strategy:
       fail-fast: false
       matrix:

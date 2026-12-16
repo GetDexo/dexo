@@ -46,7 +46,13 @@ The fixture is a live external site. A failed run may mean Commons changed or is
 
 Maintainers can also dispatch the [manual Linux and Windows workflow](../.github/workflows/site-live-smoke.yml) from GitHub Actions. It installs a current yt-dlp and FFmpeg on disposable runners, then executes the smoke with `-audio -peertube`; it never changes a developer's local installation.
 
-The same workflow runs the independent Archive.org check as separate Linux and Windows jobs, and the YouTube check as separate Linux, macOS, and Windows jobs, so a Commons or PeerTube outage does not hide those results.
+The same workflow runs the independent Archive.org check as separate Linux and Windows jobs. The YouTube check is separately opt-in because shared hosted runner IPs can trigger YouTube's bot challenge. To request its Linux, macOS, and Windows jobs, choose the `youtube` checkbox when dispatching the workflow, or run:
+
+```sh
+gh workflow run site-live-smoke.yml -R GetDexo/dexo --ref main -f youtube=true
+```
+
+When requested, YouTube transfer failures remain failures in the workflow; the opt-in does not suppress them. A Commons or PeerTube outage does not hide the independent Archive.org and YouTube job results.
 
 On 2026-12-16, the smoke passed on macOS arm64 with the official yt-dlp `2026.12.12` binary, whose published SHA-256 checksum was verified. It saved a 15,558-byte WebM through the direct and queued paths and exercised failed-job retry after a missing-tool error. This is one site and one host, not evidence that every site or desktop platform works.
 
@@ -64,4 +70,6 @@ On 2026-12-17, the independent Archive.org smoke passed locally on macOS arm64 w
 
 The [hosted Linux and Windows Archive.org jobs](https://github.com/GetDexo/dexo/actions/runs/49883947401) also passed with yt-dlp `2026.12.12`, each matching the same 4,330,426-byte direct and queued MP4. The existing Commons and PeerTube jobs passed in that workflow too. This checks one item per extractor and does not establish broad site compatibility.
 
-On 2026-12-17, the independent YouTube smoke passed locally on macOS arm64 with the official yt-dlp `2026.12.12` binary (published SHA-256 verified). Its `Youtube` metadata identified the ten-second test clip; direct and queued format `160` MP4 files matched at 26,022 bytes. This is one specific public video and a video-only format, not broad YouTube support. Hosted cross-platform results are pending the first manual workflow dispatch after this check is merged.
+On 2026-12-17, the independent YouTube smoke passed locally on macOS arm64 with the official yt-dlp `2026.12.12` binary (published SHA-256 verified). Its `Youtube` metadata identified the ten-second test clip; direct and queued format `160` MP4 files matched at 26,022 bytes. This is one specific public video and a video-only format, not broad YouTube support.
+
+The first [hosted YouTube matrix](https://github.com/GetDexo/dexo/actions/runs/49923802928) failed on an overly strict smoke assertion: the hosted yt-dlp metadata had the correct `Youtube` ID and title, while the decoded duration was zero. After removing that assertion, the [rerun](https://github.com/GetDexo/dexo/actions/runs/49924359147) reached the direct media step on Linux and Windows, where yt-dlp reported YouTube's “Sign in to confirm you’re not a bot” challenge. The macOS job was still queued when this note was written. This is an access restriction on those shared runner IPs; it does not prove the Dexo adapter fails on an ordinary user's machine, nor does the local pass prove general YouTube compatibility. The other three public site fixtures are independent of this check.
