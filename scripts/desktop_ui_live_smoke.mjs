@@ -1,0 +1,203 @@
+// Opt-in browser smoke for the real Dexo queue UI. Requires Node 24+, Go,
+// and CHROME_FOR_TESTING pointing at a Chrome for Testing executable.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
+import { connect } from "node:net";
+import { access, mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const binary = process.env.CHROME_FOR_TESTING;
+if (!binary) throw new Error("Set CHROME_FOR_TESTING to a Chrome for Testing executable.");
+await access(binary);
+if (typeof WebSocket !== "function") throw new Error("Node 24+ with built-in WebSocket is required.");
+
+const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const temporary = await mkdtemp(path.join(os.tmpdir(), "dexo-ui-live-"));
+const home = path.join(temporary, "home");
+const profile = path.join(temporary, "chrome-profile");
+const state = path.join(temporary, "state");
+const output = path.join(temporary, "download.bin");
+const dxo = path.join(temporary, process.platform === "win32" ? "dxo.exe" : "dxo");
+const moduleCache = spawnSync("go", ["env", "GOMODCACHE"], { encoding: "utf8" }).stdout.trim();
+const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"),
+  DEXO_HOME: state, GOCACHE: path.join(temporary, "go-cache"), GOMODCACHE: moduleCache };
+if (process.platform === "darwin") env.CFFIXED_USER_HOME = home;
+const origin = "http://127.0.0.1:39009";
+const fixtureBytes = Buffer.alloc(2 * 1024 * 1024);
+for (let index = 0; index < fixtureBytes.length; index++) fixtureBytes[index] = index % 251;
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(label, read, timeout = 30000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    try {
+      const value = await read();
+      if (value) return value;
+    } catch { /* A child may still be starting or a fetch may be in flight. */ }
+    await delay(100);
+  }
+  throw new Error(`Timed out waiting for ${label}`);
+}
+
+async function portFree() {
+  await new Promise((resolve, reject) => {
+    const socket = connect({ host: "127.0.0.1", port: 39009 });
+    socket.setTimeout(500);
+    socket.once("connect", () => { socket.destroy(); reject(new Error("Dexo port 39009 is occupied; refusing to use an existing service.")); });
+    socket.once("error", (error) => { socket.destroy(); error.code === "ECONNREFUSED" ? resolve() : reject(error); });
+    socket.once("timeout", () => { socket.destroy(); reject(new Error("Could not confirm Dexo port 39009 is free.")); });
+  });
+}
+
+class DevTools {
+  constructor(socket) {
+    this.socket = socket;
+    this.nextID = 1;
+    this.pending = new Map();
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      const pending = this.pending.get(message.id);
+      if (!pending) return;
+      this.pending.delete(message.id);
+      clearTimeout(pending.timer);
+      message.error ? pending.reject(new Error(message.error.message)) : pending.resolve(message.result);
+    });
+  }
+  static async connect(url) {
+    const socket = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
+    return new DevTools(socket);
+  }
+  call(method, params = {}) {
+    const id = this.nextID++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`DevTools timeout: ${method}`)); }, 10000);
+      this.pending.set(id, { resolve, reject, timer });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async evaluate(expression) {
+    const value = await this.call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || value.exceptionDetails.text);
+    return value.result.value;
+  }
+  close() { this.socket.close(); }
+}
+
+let fixture;
+let service;
+let chrome;
+let root;
+let page;
+let logs = "";
+try {
+  await portFree();
+  await mkdir(home, { recursive: true });
+  const build = spawnSync("go", ["build", "-o", dxo, "./cmd/dxo"], { cwd: repository, env, encoding: "utf8", timeout: 120000 });
+  if (build.status !== 0) throw new Error(`Building disposable dxo failed: ${build.stderr || build.error}`);
+
+  fixture = createServer((request, response) => {
+    response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": fixtureBytes.length, "Cache-Control": "no-store" });
+    if (request.method === "HEAD") { response.end(); return; }
+    let offset = 0;
+    const timer = setInterval(() => {
+      if (response.destroyed) { clearInterval(timer); return; }
+      const next = Math.min(offset + 32 * 1024, fixtureBytes.length);
+      response.write(fixtureBytes.subarray(offset, next));
+      offset = next;
+      if (offset === fixtureBytes.length) { clearInterval(timer); response.end(); }
+    }, 80);
+    response.once("close", () => clearInterval(timer));
+  });
+  await new Promise((resolve) => fixture.listen(0, "127.0.0.1", resolve));
+  const fixtureURL = `http://127.0.0.1:${fixture.address().port}/slow.bin`;
+
+  service = spawn(dxo, ["serve"], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  service.stderr.on("data", (data) => { logs = (logs + data).slice(-4000); });
+  const token = await until("isolated Dexo service", async () => {
+    const token = (await readFile(path.join(state, "token"), "utf8")).trim();
+    const response = await fetch(`${origin}/v1/jobs`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(500) });
+    return response.ok ? token : null;
+  });
+  const bootstrap = await fetch(`${origin}/v1/ui/bootstrap`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(bootstrap.status, 200);
+  const { code } = await bootstrap.json();
+  assert.match(code, /^[a-f0-9]{64}$/);
+
+  chrome = spawn(binary, ["--headless=new", "--disable-gpu", "--disable-background-networking", "--no-proxy-server",
+    "--use-mock-keychain", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`,
+    "--remote-debugging-port=0", "about:blank"], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  chrome.stderr.on("data", (data) => { logs = (logs + data).slice(-4000); });
+  chrome.on("error", (error) => { logs += `\n${error.message}`; });
+  const port = await until("Chrome DevTools port", async () => Number((await readFile(path.join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]) || null);
+  const endpoint = `http://127.0.0.1:${port}`;
+  root = await DevTools.connect((await (await fetch(`${endpoint}/json/version`)).json()).webSocketDebuggerUrl);
+  const url = `${origin}/ui/#code=${code}`;
+  await root.call("Target.createTarget", { url });
+  const target = await until("Dexo UI tab", async () => (await (await fetch(`${endpoint}/json/list`)).json()).find((entry) => entry.type === "page" && entry.url.startsWith(`${origin}/ui/`)));
+  page = await DevTools.connect(target.webSocketDebuggerUrl);
+  await until("authenticated Dexo UI", async () => page.evaluate(`document.querySelector("#auth-message")?.classList.contains("hidden") && sessionStorage.getItem("dexoToken") === ${JSON.stringify(token)} && !location.hash`));
+
+  await page.evaluate(`(() => {
+    const form = document.querySelector("#add-form");
+    form.elements.url.value = ${JSON.stringify(fixtureURL)};
+    form.elements.output.value = ${JSON.stringify(output)};
+    form.elements.parts.value = "1";
+    form.requestSubmit();
+  })()`);
+  const id = await until("job added through UI", async () => {
+    const message = await page.evaluate("document.querySelector('#form-message').textContent");
+    return /^Added [a-f0-9]{12}$/.test(message) ? message.slice(6) : null;
+  });
+  const readJob = async () => {
+    const response = await fetch(`${origin}/v1/jobs/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  await until("in-flight transfer", async () => { const job = await readJob(); return job.state === "running" && job.bytes_done > 0; });
+  await until("Pause button in rendered UI", async () => page.evaluate(`Boolean(document.querySelector('[data-job-id="${id}"] [data-job-action="pause"]'))`));
+  await page.evaluate(`document.querySelector('[data-job-id="${id}"] [data-job-action="pause"]').click()`);
+  await until("paused job in service and UI", async () => {
+    const job = await readJob();
+    const badge = await page.evaluate(`document.querySelector('[data-job-id="${id}"] .badge')?.textContent`);
+    return job.state === "paused" && badge === "paused";
+  });
+  await until("Resume button in rendered UI", async () => page.evaluate(`Boolean(document.querySelector('[data-job-id="${id}"] [data-job-action="resume"]'))`));
+  await page.evaluate(`document.querySelector('[data-job-id="${id}"] [data-job-action="resume"]').click()`);
+  await until("completed job in service and UI", async () => {
+    const job = await readJob();
+    const badge = await page.evaluate(`document.querySelector('[data-job-id="${id}"] .badge')?.textContent`);
+    return job.state === "completed" && badge === "completed";
+  }, 45000);
+  const downloaded = await readFile(output);
+  assert.deepEqual(downloaded, fixtureBytes);
+  console.log(`Chrome UI added, paused, resumed, and completed ${id} (${downloaded.length} exact bytes) through isolated Dexo service`);
+} catch (error) {
+  console.error(`Dexo UI live smoke failed: ${error.stack || error}\n${logs}`);
+  process.exitCode = 1;
+} finally {
+  page?.close();
+  root?.close();
+  if (service) spawnSync(dxo, ["shutdown"], { env, encoding: "utf8", timeout: 10000 });
+  for (const child of [chrome, service]) {
+    if (!child?.pid) continue;
+    try {
+      if (process.platform === "win32") child.kill("SIGTERM");
+      else process.kill(-child.pid, "SIGTERM");
+    } catch { /* Already exited. */ }
+  }
+  await delay(300);
+  for (const child of [chrome, service]) {
+    if (!child?.pid || process.platform === "win32") continue;
+    try { process.kill(-child.pid, "SIGKILL"); } catch { /* Already exited. */ }
+  }
+  fixture?.closeAllConnections();
+  if (fixture) await new Promise((resolve) => fixture.close(resolve));
+  await rm(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}

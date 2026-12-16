@@ -6,6 +6,18 @@ The launcher is a portable Go executable included in the macOS, Linux, and Windo
 
 The launch URL contains a one-minute, one-time code in its fragment rather than the persistent service token. The UI removes the fragment and exchanges the code with the loopback service, then keeps the token in browser session storage for reloads. The service binds to `127.0.0.1`, checks the API token on ordinary calls, and requires the UI origin for code exchange.
 
+## Live UI control smoke
+
+From the repository root, with Go, Node 24+, and [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) installed, run:
+
+```sh
+CHROME_FOR_TESTING=/absolute/path/to/chrome node scripts/desktop_ui_live_smoke.mjs
+```
+
+The opt-in smoke refuses to run if another Dexo service occupies `127.0.0.1:39009`. It builds a disposable `dxo`, starts it with a temporary `DEXO_HOME`, and opens the real UI in a temporary headless Chrome profile. It exchanges a one-time launch code, submits a paced local HTTP file through the rendered form, clicks the rendered Pause and Resume buttons while the transfer is in flight, then checks the completed job and exact output bytes. It shuts down its service and removes its temporary files; it does not use a normal browser profile or Dexo installation. This exercises the Chrome-rendered local UI on the host where it runs, not a signed desktop launcher or browser extension.
+
+On 2026-12-16 the smoke passed on macOS arm64 with Chrome for Testing and a 2,097,152-byte fixture. Cross-platform graphical UI checks remain a release gate.
+
 ## Native webview option later
 
 An embedded webview could remove the installed-browser requirement and support platform icons and installer integration. [Wails](https://wails.io/faq/) uses WebView2 on Windows, WebKit on macOS, and WebKitGTK on Linux. Its [cross-platform build guide](https://wails.io/guides/build/cross-platform/) describes additional native toolchains and runtime packages. That is a larger packaging and test matrix than Dexo's current Go 1.23 portable archives. [WebView2 distribution](https://developer.microsoft.com/microsoft-edge/webview2/) also has runtime installation choices. A native webview should be considered with signed installers and per-platform UI testing, while continuing to call the same local service.
