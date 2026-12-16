@@ -6,6 +6,8 @@ const jobs = document.querySelector("#jobs");
 const pageButton = document.querySelector("#page");
 const linkForm = document.querySelector("#link-form");
 const urlInput = document.querySelector("#url");
+const handoffToggle = document.querySelector("#auto-handoff");
+const handoffMessage = document.querySelector("#handoff-message");
 
 function native(request) {
   if (isFirefox) return api.runtime.sendNativeMessage(HOST, request);
@@ -17,8 +19,8 @@ function native(request) {
 }
 
 function storageGet() {
-  if (isFirefox) return api.storage.local.get({ recentJobs: [] });
-  return new Promise((resolve) => api.storage.local.get({ recentJobs: [] }, resolve));
+  if (isFirefox) return api.storage.local.get({ recentJobs: [], autoHandoff: false });
+  return new Promise((resolve) => api.storage.local.get({ recentJobs: [], autoHandoff: false }, resolve));
 }
 
 function storageSet(value) {
@@ -29,6 +31,28 @@ function storageSet(value) {
 function activeTab() {
   if (isFirefox) return api.tabs.query({ active: true, currentWindow: true }).then((tabs) => tabs[0]);
   return new Promise((resolve) => api.tabs.query({ active: true, currentWindow: true }, (tabs) => resolve(tabs[0])));
+}
+
+function permissionRequest() {
+  const permissions = { permissions: ["downloads"] };
+  if (isFirefox) return api.permissions.request(permissions);
+  return new Promise((resolve, reject) => api.permissions.request(permissions, (granted) => {
+    const error = api.runtime.lastError;
+    if (error) reject(new Error(error.message));
+    else resolve(granted);
+  }));
+}
+
+function permissionContains() {
+  const permissions = { permissions: ["downloads"] };
+  if (isFirefox) return api.permissions.contains(permissions);
+  return new Promise((resolve) => api.permissions.contains(permissions, resolve));
+}
+
+function permissionRemove() {
+  const permissions = { permissions: ["downloads"] };
+  if (isFirefox) return api.permissions.remove(permissions);
+  return new Promise((resolve) => api.permissions.remove(permissions, resolve));
 }
 
 function notice(text, error = false) {
@@ -102,4 +126,34 @@ linkForm.addEventListener("submit", async (event) => {
   await submit(urlInput.value.trim(), "enqueue", linkForm.querySelector("button"));
 });
 document.querySelector("#refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message, true)));
+handoffToggle.addEventListener("change", async () => {
+  handoffToggle.disabled = true;
+  try {
+    if (handoffToggle.checked) {
+      // Request the optional permission directly from this user gesture.
+      const granted = await permissionRequest();
+      if (!granted) throw new Error("Downloads permission was not granted; browser downloads continue normally.");
+      await storageSet({ autoHandoff: true });
+      handoffMessage.textContent = "New browser downloads will be sent to Dexo.";
+    } else {
+      await storageSet({ autoHandoff: false });
+      await permissionRemove();
+      handoffMessage.textContent = "Browser download handoff is off.";
+    }
+  } catch (error) {
+    handoffToggle.checked = false;
+    await storageSet({ autoHandoff: false });
+    await permissionRemove();
+    handoffMessage.textContent = error.message;
+  } finally { handoffToggle.disabled = false; }
+});
+
+async function initHandoff() {
+  const { autoHandoff = false } = await storageGet();
+  const granted = await permissionContains();
+  handoffToggle.checked = Boolean(autoHandoff && granted);
+  if (autoHandoff && !granted) await storageSet({ autoHandoff: false });
+}
+
+initHandoff().catch((error) => { handoffToggle.checked = false; handoffMessage.textContent = error.message; });
 refresh().catch((error) => notice(error.message, true));

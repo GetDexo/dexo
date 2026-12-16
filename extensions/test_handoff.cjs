@@ -1,0 +1,118 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+const item = { id: 7, state: "in_progress", danger: "safe", url: "https://example.com/archive.zip" };
+const queued = { ok: true, job_id: "abc123abc123", state: "queued" };
+
+function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress" } = {}) {
+  const calls = { native: [], canceled: [], badges: [] };
+  const state = { autoHandoff: enabled, recentJobs: [] };
+  let onCreated;
+  let onAdded;
+  let searches = 0;
+  const chrome = {
+    runtime: { onInstalled: { addListener() {} }, sendNativeMessage(_host, request, callback) { calls.native.push(request); callback(reply); } },
+    contextMenus: { create() {}, onClicked: { addListener() {} } },
+    action: { setBadgeText(value) { calls.badges.push(value.text); }, setBadgeBackgroundColor() {}, setTitle() {} },
+    storage: { local: {
+      get(defaults, callback) { callback({ ...defaults, ...state }); },
+      set(value) { Object.assign(state, value); },
+    } },
+    permissions: { contains(_query, callback) { callback(granted); }, onAdded: { addListener(listener) { onAdded = listener; } } },
+    downloads: apiAvailable ? {
+      onCreated: { hasListener(listener) { return onCreated === listener; }, addListener(listener) { onCreated = listener; }, fire(candidate) { onCreated(candidate); } },
+      search(_query, callback) { searches++; callback([{ state: searches > 1 ? afterState : "in_progress", danger: "safe" }]); },
+      cancel(id, callback) { calls.canceled.push(id); callback(); },
+    } : undefined,
+  };
+  const source = fs.readFileSync(path.join(__dirname, "chromium/background.js"), "utf8");
+  vm.runInNewContext(source, { chrome, URL });
+  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, chrome };
+}
+
+function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress" } = {}) {
+  const calls = { native: [], canceled: [], badges: [] };
+  const state = { autoHandoff: enabled, recentJobs: [] };
+  let onCreated;
+  let onAdded;
+  let searches = 0;
+  const browser = {
+    runtime: { onInstalled: { addListener() {} }, async sendNativeMessage(_host, request) { calls.native.push(request); return reply; } },
+    contextMenus: { create() {}, onClicked: { addListener() {} } },
+    action: { async setBadgeText(value) { calls.badges.push(value.text); }, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    storage: { local: {
+      async get(defaults) { return { ...defaults, ...state }; },
+      async set(value) { Object.assign(state, value); },
+    } },
+    permissions: { async contains() { return granted; }, onAdded: { addListener(listener) { onAdded = listener; } } },
+    downloads: apiAvailable ? {
+      onCreated: { hasListener(listener) { return onCreated === listener; }, addListener(listener) { onCreated = listener; }, fire(candidate) { onCreated(candidate); } },
+      async search() { searches++; return [{ state: searches > 1 ? afterState : "in_progress", danger: "safe" }]; },
+      async cancel(id) { calls.canceled.push(id); },
+    } : undefined,
+  };
+  const source = fs.readFileSync(path.join(__dirname, "firefox/background.js"), "utf8");
+  vm.runInNewContext(source, { browser, URL });
+  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, browser };
+}
+
+for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefoxFixture]]) {
+  test(`${name}: default-off behavior leaves browser download alone`, async () => {
+    const app = fixture({ enabled: false });
+    app.onCreated(item);
+    await tick();
+    assert.equal(app.calls.native.length, 0);
+    assert.equal(app.calls.canceled.length, 0);
+  });
+
+  test(`${name}: failed native handoff never cancels browser download`, async () => {
+    const app = fixture({ reply: { ok: false, error: "service unavailable" } });
+    app.onCreated(item);
+    await tick();
+    assert.equal(app.calls.native.length, 1);
+    assert.equal(app.calls.canceled.length, 0);
+    assert.equal(app.calls.badges.at(-1), "ERR");
+  });
+
+  test(`${name}: confirmed job cancels only the matching browser download`, async () => {
+    const app = fixture();
+    app.onCreated(item);
+    await tick();
+    assert.deepEqual(app.calls.canceled, [7]);
+    assert.equal(app.calls.native[0].type, "enqueue");
+    assert.deepEqual(Object.keys(app.calls.native[0]).sort(), ["type", "url"]);
+    assert.equal(app.state.recentJobs[0].id, queued.job_id);
+  });
+
+  test(`${name}: completed browser download is not canceled after Dexo queues`, async () => {
+    const app = fixture({ afterState: "complete" });
+    app.onCreated(item);
+    await tick();
+    assert.equal(app.calls.native.length, 1);
+    assert.equal(app.calls.canceled.length, 0);
+  });
+
+  test(`${name}: skips private, credential, and unsupported downloads`, async () => {
+    const app = fixture();
+    for (const candidate of [{ ...item, incognito: true }, { ...item, url: "https://u:p@example.com/file" }, { ...item, url: "blob:https://example.com/file" }]) app.onCreated(candidate);
+    await tick();
+    assert.equal(app.calls.native.length, 0);
+    assert.equal(app.calls.canceled.length, 0);
+  });
+
+  test(`${name}: starts without optional API and registers when permission is added`, async () => {
+    const app = fixture({ apiAvailable: false });
+    const api = app[name === "Chromium" ? "chrome" : "browser"];
+    const ready = fixture();
+    api.downloads = ready[name === "Chromium" ? "chrome" : "browser"].downloads;
+    app.onAdded({ permissions: ["downloads"] });
+    api.downloads.onCreated.fire(item);
+    await tick();
+    assert.equal(app.calls.native.length, 1);
+    assert.deepEqual(ready.calls.canceled, [item.id]);
+  });
+}

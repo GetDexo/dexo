@@ -1,8 +1,14 @@
 # Browser handoff (early build)
 
-The Chrome and Edge extension is in `extensions/chromium`; the Firefox extension is in `extensions/firefox`. The toolbar popup offers **Find media on this page**, which submits the current page as a queued `yt-dlp` site job, and a field to submit a pasted HTTP(S) link as a file job. Right-clicking a link and choosing **Download link with Dexo** also submits a file job. All actions are explicit. There is no automatic interception, cookie reading, or page scraping.
+The Chrome and Edge extension is in `extensions/chromium`; the Firefox extension is in `extensions/firefox`. The toolbar popup offers **Find media on this page**, which submits the current page as a queued `yt-dlp` site job, and a field to submit a pasted HTTP(S) link as a file job. Right-clicking a link and choosing **Download link with Dexo** also submits a file job. These actions remain available without enabling download-event handoff. There is no cookie reading or page scraping.
 
-The popup shows the last 10 jobs submitted from that browser. **Refresh** asks the local Dexo service for each job's current state. This is a recent-submissions view, not the entire queue; use `dxo ps -a` or the desktop UI for the full queue. The extension stores those job IDs and URLs in browser-local extension storage. Its permissions are `activeTab`, `contextMenus`, `nativeMessaging`, and `storage`; it does not request host-wide browsing access.
+The popup shows the last 10 jobs submitted from that browser. **Refresh** asks the local Dexo service for each job's current state. This is a recent-submissions view, not the entire queue; use `dxo ps -a` or the desktop UI for the full queue. The extension stores those job IDs and URLs in browser-local extension storage. Its required permissions are `activeTab`, `contextMenus`, `nativeMessaging`, and `storage`; it does not request host-wide browsing access.
+
+## Optional new-download handoff
+
+The popup switch **Send new browser downloads to Dexo** is off by default. Enabling it requests the optional `downloads` permission from the browser. Once enabled, the extension observes new download events and sends eligible HTTP(S) URLs to the native host. It does not send cookies, request headers, file contents, or download history. Private-window downloads, downloads started by another extension, and URLs with embedded credentials are skipped. Browser danger flags other than `safe` are skipped.
+
+The browser download is canceled **only after** the native host confirms a queued or running Dexo job with an ID. If the native host is unavailable or rejects the URL, the browser download continues. A fast browser download can finish while Dexo is queueing; in that race, both copies may exist and the badge reports the duplicate. A cancellation error can also leave both copies. Turning the switch off stops handoff and removes the optional permission. The browser's security checks for its own downloads may not apply to the separate Dexo transfer; keep the switch off if you want the browser to handle downloads normally.
 
 ## Package extensions
 

@@ -23,6 +23,9 @@ class PackageTests(unittest.TestCase):
                     self.assertTrue({"manifest.json", "background.js", "popup.html", "popup.css", "popup.js"}.issubset(archive.namelist()))
                     manifest = json.loads(archive.read("manifest.json"))
                     self.assertIn("nativeMessaging", manifest["permissions"])
+                    self.assertNotIn("downloads", manifest["permissions"])
+                    self.assertIn("downloads", manifest["optional_permissions"])
+                    self.assertNotIn("cookies", manifest["permissions"])
                     self.assertNotIn("<all_urls>", manifest.get("host_permissions", []))
 
 

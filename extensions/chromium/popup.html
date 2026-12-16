@@ -20,6 +20,11 @@
       <p id="message" role="status" aria-live="polite"></p>
     </section>
     <section>
+      <label class="toggle" for="auto-handoff"><input id="auto-handoff" type="checkbox"> Send new browser downloads to Dexo</label>
+      <p class="hint">Optional. Dexo receives the download URL only. The browser continues unless Dexo confirms it queued the file.</p>
+      <p id="handoff-message" role="status" aria-live="polite"></p>
+    </section>
+    <section>
       <div class="row"><h2>Recent submissions</h2><button id="refresh" class="quiet" type="button">Refresh</button></div>
       <p class="hint">Last 10 jobs sent from this browser.</p>
       <ul id="jobs"></ul>

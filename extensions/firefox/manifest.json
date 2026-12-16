@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "Send a link as a file download or the current page as a media job to Dexo.",
   "permissions": ["activeTab", "contextMenus", "nativeMessaging", "storage"],
+  "optional_permissions": ["downloads"],
   "background": { "scripts": ["background.js"] },
   "action": { "default_title": "Open Dexo", "default_popup": "popup.html" },
   "browser_specific_settings": {

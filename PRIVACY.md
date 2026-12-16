@@ -10,7 +10,7 @@ The service listens on `127.0.0.1:39009` and requires that token for its API. Th
 
 ## Browser handoff
 
-The browser extensions act only when you select a link command or popup action. They submit the selected link, pasted URL, or current page URL to the native host. They do not read cookies, page contents, or browser download history, and they do not automatically intercept downloads. The native host forwards the URL to the local service. The popup keeps the last 10 jobs submitted from that browser, including their URLs and job IDs, in browser-local extension storage so it can refresh their status. Removing the extension clears that browser's copy according to the browser's storage behavior.
+The browser extensions submit a selected link, pasted URL, or current page URL when you use a link command or popup action. An optional switch can also hand off new browser downloads; it is off by default and requests the browser's `downloads` permission when enabled. With that switch on, the extension sees each new download's URL and state and forwards eligible HTTP(S) URLs to the local native host. It skips private-window downloads, downloads started by other extensions, and URLs with embedded credentials. It does not read cookies, request headers, or page contents, and it does not scan past download history. The browser download is canceled only if Dexo confirms a queued job; if handoff fails, the browser continues. The popup keeps the last 10 jobs submitted from that browser, including their URLs and job IDs, in browser-local extension storage so it can refresh their status. Removing the extension clears that browser's copy according to the browser's storage behavior.
 
 ## Network requests
 

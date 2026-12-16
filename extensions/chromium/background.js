@@ -32,3 +32,70 @@ function enqueue(tabId, url, type) {
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_ID) enqueue(tab?.id, info.linkUrl, "enqueue");
 });
+
+function handoffURL(item) {
+  if (!Number.isInteger(item.id) || item.incognito || item.byExtensionId || item.state !== "in_progress" || (item.danger && item.danger !== "safe")) return null;
+  try {
+    const raw = item.finalUrl || item.url;
+    const parsed = new URL(raw);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+    return raw;
+  } catch { return null; }
+}
+
+const storage = (defaults) => new Promise((resolve) => chrome.storage.local.get(defaults, resolve));
+const hasDownloadPermission = () => new Promise((resolve) => chrome.permissions.contains({ permissions: ["downloads"] }, resolve));
+const currentDownload = (id) => new Promise((resolve) => chrome.downloads.search({ id }, (items) => resolve(items?.[0])));
+const nativeFile = (url) => new Promise((resolve, reject) => chrome.runtime.sendNativeMessage(HOST, { type: "enqueue", url }, (reply) => {
+  const error = chrome.runtime.lastError;
+  if (error) reject(new Error(error.message));
+  else resolve(reply);
+}));
+const cancelBrowserDownload = (id) => new Promise((resolve, reject) => chrome.downloads.cancel(id, () => {
+  const error = chrome.runtime.lastError;
+  if (error) reject(new Error(error.message));
+  else resolve();
+}));
+
+async function handoffDownload(item) {
+  const url = handoffURL(item);
+  if (!url || !(await storage({ autoHandoff: false })).autoHandoff || !(await hasDownloadPermission())) return;
+  const before = await currentDownload(item.id);
+  if (before?.state !== "in_progress" || (before.danger && before.danger !== "safe")) return;
+  let reply;
+  try { reply = await nativeFile(url); }
+  catch (error) { showResult(null, null, `Browser download continues: ${error.message}`, "file"); return; }
+  if (!reply?.ok || !/^[0-9a-f]{12}$/.test(reply.job_id || "") || !["queued", "running"].includes(reply.state)) {
+    showResult(null, null, `Browser download continues: ${reply?.error || "Dexo did not confirm a queued job"}`, "file");
+    return;
+  }
+  reply.url = url;
+  showResult(null, reply, null, "file");
+  if (!(await storage({ autoHandoff: false })).autoHandoff) {
+    showResult(null, null, "Browser download continued because handoff was turned off; Dexo also queued a copy", "file");
+    return;
+  }
+  const current = await currentDownload(item.id);
+  if (current?.state !== "in_progress" || (current.danger && current.danger !== "safe")) {
+    showResult(null, null, "Browser download already finished; Dexo also queued a copy", "file");
+    return;
+  }
+  try { await cancelBrowserDownload(item.id); }
+  catch (error) { showResult(null, null, `Browser download may continue; Dexo also queued a copy: ${error.message}`, "file"); }
+}
+
+function onDownloadCreated(item) {
+  handoffDownload(item).catch((error) => showResult(null, null, `Browser download continues: ${error.message}`, "file"));
+}
+
+function registerDownloadListener() {
+  const event = chrome.downloads?.onCreated;
+  if (event && !event.hasListener(onDownloadCreated)) event.addListener(onDownloadCreated);
+}
+
+// Register synchronously when available so a restarted MV3 worker receives events.
+registerDownloadListener();
+// An optional permission can expose the API only after the user grants it.
+chrome.permissions.onAdded.addListener((grant) => {
+  if (grant.permissions?.includes("downloads")) registerDownloadListener();
+});
