@@ -68,3 +68,13 @@ jobs:
           go build -o dexo-install-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-install
           go build -o dexo-host-install-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-host-install
           go build -o dexo-native-host-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }} ./cmd/dexo-native-host
+
+  safari-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build unsigned Safari container
+        run: xcodebuild -project safari/DexoSafari.xcodeproj -target DexoSafari -configuration Debug -sdk macosx CODE_SIGNING_ALLOWED=NO -quiet build
