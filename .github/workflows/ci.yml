@@ -78,6 +78,9 @@ jobs:
           node --check safari/Extension/Resources/popup.js
           node --test internal/ui/batch.test.cjs internal/ui/mirrors.test.cjs internal/ui/auth.test.cjs internal/ui/torrent.test.cjs internal/ui/bootstrap.test.cjs extensions/test_handoff.cjs safari/tests/*.test.cjs
           python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
+      - name: Verify Firefox native handoff against isolated service
+        if: matrix.os == 'ubuntu-latest'
+        run: node extensions/firefox_integration_smoke.cjs
       - name: Verify portable release archive
         if: matrix.os == 'ubuntu-latest'
         run: |
