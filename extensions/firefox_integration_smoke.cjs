@@ -84,7 +84,7 @@ async function main() {
     const calls = { canceled: [], badges: [], native: [] };
     let menuClick, downloadCreated;
     const browser = {
-      runtime: { onInstalled: { addListener() {} }, async sendNativeMessage(name, message) {
+      runtime: { id: "bridge@getdexo.net", onInstalled: { addListener() {} }, async sendNativeMessage(name, message) {
         assert.equal(name, "net.getdexo.bridge");
         calls.native.push(message);
         return nativeMessage(host, env, message);
@@ -146,13 +146,22 @@ async function main() {
         querySelector() { return element(); },
       };
     }
-    const selectors = new Map(["#message", "#jobs", "#page", "#link-form", "#url", "#auto-handoff", "#handoff-message", "#refresh"].map((selector) => [selector, element()]));
+    const selectors = new Map(["#message", "#jobs", "#page", "#link-form", "#url", "#auto-handoff", "#handoff-message", "#refresh", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id"].map((selector) => [selector, element()]));
+    selectors.get("#connection-setup").hidden = true;
     const document = { querySelector(selector) { assert.ok(selectors.has(selector), `unexpected popup selector ${selector}`); return selectors.get(selector); }, createElement: element };
     browser.tabs = { async query() { return []; } };
     browser.permissions.request = async () => true;
     browser.permissions.remove = async () => true;
     vm.runInNewContext(await fs.readFile(path.join(__dirname, "firefox/popup.js"), "utf8"), { browser, document, URL });
-    await until("popup initial recent jobs", () => selectors.get("#jobs").children.length === 2);
+    await until("popup initial recent jobs and host connection", () => selectors.get("#jobs").children.length === 2 && selectors.get("#connection-setup").hidden);
+    assert.equal(selectors.get("#extension-id").textContent, "bridge@getdexo.net");
+    browser.runtime.sendNativeMessage = async () => { throw new Error("host unavailable"); };
+    await selectors.get("#retry-connection").fire("click");
+    assert.equal(selectors.get("#connection-setup").hidden, false);
+    assert.match(selectors.get("#connection-status").textContent, /native-host setup/);
+    browser.runtime.sendNativeMessage = realNative;
+    await selectors.get("#retry-connection").fire("click");
+    assert.equal(selectors.get("#connection-setup").hidden, true);
     selectors.get("#url").value = url;
     await selectors.get("#link-form").fire("submit", { preventDefault() {} });
     const popupJob = state.recentJobs[0];
