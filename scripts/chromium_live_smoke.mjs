@@ -420,11 +420,19 @@ try {
     const windows = spawnSync("xdotool", ["search", "--onlyvisible", "--pid", String(chrome.pid)], { encoding: "utf8", timeout: 5000 });
     const windowID = windows.stdout.trim().split(/\s+/).filter(Boolean)[0];
     if (windows.status !== 0 || !windowID) throw new Error(`Could not find Edge's disposable X11 window: ${windows.stderr || windows.error}`);
+    console.log(`Edge X11 window ${windowID}; screen ${spawnSync("xdpyinfo", [], { encoding: "utf8", timeout: 5000 }).stdout?.match(/dimensions:\s+[^\n]+/)?.[0] || "unknown"}`);
     // The Xvfb screen is fixed at 1280x800. Edge focuses Deny by default, and
     // keyboard Tab does not reliably move to Allow in its browser-owned modal.
     // Click the Allow control at the position captured above instead.
-    const accept = spawnSync("xdotool", ["mousemove", "--sync", "827", "290", "click", "1"], { encoding: "utf8", timeout: 5000 });
+    const accept = spawnSync("xdotool", ["windowactivate", "--sync", windowID, "mousemove", "--sync", "827", "290", "click", "1"], { encoding: "utf8", timeout: 5000 });
     if (accept.status !== 0) throw new Error(`Could not accept Edge's permission prompt: ${accept.stderr || accept.error}`);
+    console.log(`Edge prompt click: active window ${spawnSync("xdotool", ["getactivewindow"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}, ${spawnSync("xdotool", ["getmouselocation"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}`);
+    await delay(300);
+    if (screenshot) {
+      const after = screenshot.replace(/\.png$/, "-after.png");
+      const capture = spawnSync("import", ["-window", "root", "-silent", after], { encoding: "utf8", timeout: 10000 });
+      if (capture.status !== 0) throw new Error(`Capturing Edge permission result failed: ${capture.stderr || capture.error}`);
+    }
   } else {
     await popup.evaluate('document.querySelector("#auto-handoff").click()');
   }

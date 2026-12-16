@@ -57,5 +57,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: dexo-edge-permission-prompt
-          path: ${{ runner.temp }}/dexo-edge-permission-prompt.png
+          path: ${{ runner.temp }}/dexo-edge-permission-prompt*.png
           if-no-files-found: warn
