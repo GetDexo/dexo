@@ -39,12 +39,12 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             send(context, method: "POST", path: "/v1/jobs", token: config.token, payload: payload)
         case "status":
             guard let id = message["id"] as? String,
-                  id.count == 12,
-                  id.unicodeScalars.allSatisfy({ ("0"..."9").contains(String($0)) || ("a"..."f").contains(String($0)) }) else {
+                  DexoBridgeProtocol.validJobID(id) else {
                 respond(context, ["ok": false, "error": "Invalid job ID."])
                 return
             }
-            send(context, method: "GET", path: "/v1/jobs/\(id)", token: config.token, payload: nil)
+            send(context, method: "GET", path: "/v1/jobs/\(id)", token: config.token,
+                 payload: nil, expectedID: id)
         default:
             respond(context, ["ok": false, "error": "Unknown Dexo request."])
         }
@@ -72,29 +72,23 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     }
 
     private func send(_ context: NSExtensionContext, method: String, path: String,
-                      token: String, payload: [String: Any]?) {
+                      token: String, payload: [String: Any]?, expectedID: String? = nil) {
         var request = URLRequest(url: service.appendingPathComponent(path))
         request.httpMethod = method
+        request.timeoutInterval = 10
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let payload {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
         }
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-            guard let self else { return }
+        URLSession.shared.dataTask(with: request) { data, response, error in
             if let error {
                 self.respond(context, ["ok": false, "error": "Dexo service unavailable: \(error.localizedDescription)"])
                 return
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(status), let data,
-                  let job = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let id = job["id"] as? String else {
-                self.respond(context, ["ok": false, "error": "Dexo could not \(method == "POST" ? "queue this URL" : "read this job")."])
-                return
-            }
-            self.respond(context, ["ok": true, "job_id": id,
-                                   "state": job["state"] as? String ?? "unknown"])
+            self.respond(context, DexoBridgeProtocol.reply(status: status, data: data,
+                                                            method: method, expectedID: expectedID))
         }.resume()
     }
 
@@ -102,5 +96,30 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let item = NSExtensionItem()
         item.userInfo = [SFExtensionMessageKey: message]
         context.completeRequest(returningItems: [item], completionHandler: nil)
+    }
+}
+
+enum DexoBridgeProtocol {
+    static func validJobID(_ id: String) -> Bool {
+        id.count == 12 && id.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
+    }
+
+    static func reply(status: Int, data: Data?, method: String, expectedID: String?) -> [String: Any] {
+        if status == 401 || status == 403 {
+            return ["ok": false, "error": "Dexo authorization expired. Open Dexo for Safari and choose Reconnect."]
+        }
+        guard (200..<300).contains(status), let data, data.count <= 64 * 1024,
+              let job = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = job["id"] as? String, validJobID(id),
+              let state = job["state"] as? String else {
+            return ["ok": false, "error": "Dexo could not \(method == "POST" ? "queue this URL" : "read this job")."]
+        }
+        let validStates: Set<String> = ["queued", "running", "paused", "completed", "failed", "canceled"]
+        guard validStates.contains(state),
+              (method != "POST" || state == "queued" || state == "running"),
+              (expectedID == nil || expectedID == id) else {
+            return ["ok": false, "error": "Dexo returned an invalid job confirmation."]
+        }
+        return ["ok": true, "job_id": id, "state": state]
     }
 }

@@ -12,7 +12,9 @@ async function enqueue(tabId, url) {
   try {
     if (!/^https?:\/\//i.test(url || "")) throw new Error("Only HTTP and HTTPS links are supported");
     response = await browser.runtime.sendNativeMessage(HOST, { type: "enqueue", url });
-    if (!response?.ok) throw new Error(response?.error || "No response");
+    if (!response?.ok || !/^[0-9a-f]{12}$/.test(response.job_id || "") || !["queued", "running"].includes(response.state)) {
+      throw new Error(response?.error || "Dexo did not confirm a queued job.");
+    }
     const { recentJobs = [] } = await browser.storage.local.get({ recentJobs: [] });
     const job = { id: response.job_id, kind: "File", url, state: response.state || "queued" };
     await browser.storage.local.set({ recentJobs: [job, ...recentJobs.filter((entry) => entry.id !== job.id)].slice(0, 10) });

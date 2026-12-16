@@ -50,3 +50,23 @@ test("Safari popup sends explicit site and file requests and refreshes status", 
   assert.equal(recentJobs[0].state, "completed");
   assert.match(elements["#message"].textContent, /Queued file job/);
 });
+
+test("Safari popup rejects an unconfirmed native queue reply", async () => {
+  const elements = Object.fromEntries(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh"].map((id) => [id, element()]));
+  elements["#link-form"].button = element();
+  let recentJobs = [];
+  const browser = {
+    runtime: { async sendNativeMessage() { return { ok: true, state: "queued" }; } },
+    tabs: { async query() { return [{ url: "https://video.example/watch" }]; } },
+    storage: { local: {
+      async get() { return { recentJobs }; },
+      async set(value) { recentJobs = value.recentJobs; },
+    } },
+  };
+  const document = { querySelector(id) { return elements[id]; }, createElement() { return element(); } };
+  vm.runInNewContext(source, { browser, document, URL });
+  await new Promise((resolve) => setImmediate(resolve));
+  await elements["#page"].listeners.click();
+  assert.deepEqual(recentJobs, []);
+  assert.match(elements["#message"].textContent, /did not confirm a queued job/);
+});

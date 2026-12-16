@@ -66,7 +66,8 @@ async function refresh() {
   const updated = await Promise.all(recentJobs.map(async (job) => {
     try {
       const reply = await native({ type: "status", id: job.id });
-      return reply?.ok ? { ...job, state: reply.state } : job;
+      return reply?.ok && reply.job_id === job.id && ["queued", "running", "paused", "completed", "failed", "canceled"].includes(reply.state)
+        ? { ...job, state: reply.state } : job;
     } catch { return job; }
   }));
   const latest = (await storageGet()).recentJobs || [];
@@ -82,7 +83,9 @@ async function submit(url, type, button) {
   notice("Sending to Dexo…");
   try {
     const reply = await native({ type, url });
-    if (!reply?.ok) throw new Error(reply?.error || "Dexo did not respond.");
+    if (!reply?.ok || !/^[0-9a-f]{12}$/.test(reply.job_id || "") || !["queued", "running"].includes(reply.state)) {
+      throw new Error(reply?.error || "Dexo did not confirm a queued job.");
+    }
     const kind = type === "enqueue_site" ? "Site media" : "File";
     const { recentJobs = [] } = await storageGet();
     await storageSet({ recentJobs: [{ id: reply.job_id, kind, url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });

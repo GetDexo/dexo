@@ -14,8 +14,14 @@ private enum DexoSetup {
         process.arguments = ["ps"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
         try process.run()
-        process.waitUntilExit()
+        guard finished.wait(timeout: .now() + 15) == .success else {
+            if process.isRunning { process.terminate() }
+            throw NSError(domain: "DexoSafari", code: 5,
+                          userInfo: [NSLocalizedDescriptionKey: "Dexo did not respond within 15 seconds. Check the service and choose Reconnect."])
+        }
         guard process.terminationStatus == 0 else {
             throw NSError(domain: "DexoSafari", code: 2, userInfo: [NSLocalizedDescriptionKey: "Dexo's local service did not start."])
         }
@@ -53,7 +59,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         title.font = .boldSystemFont(ofSize: 20)
         title.frame = NSRect(x: 24, y: 126, width: 410, height: 28)
         status = NSTextField(labelWithString: "Connecting to Dexo…")
-        status.frame = NSRect(x: 24, y: 92, width: 410, height: 22)
+        status.frame = NSRect(x: 24, y: 88, width: 410, height: 36)
+        status.lineBreakMode = .byWordWrapping
+        status.maximumNumberOfLines = 2
         let hint = NSTextField(labelWithString: "Enable the extension in Safari Settings → Extensions.")
         hint.frame = NSRect(x: 24, y: 67, width: 410, height: 22)
         let reconnect = NSButton(title: "Reconnect", target: self, action: #selector(connect))
