@@ -61,10 +61,11 @@ func TestDoctorRejectsUntrustedVersionAndManifest(t *testing.T) {
 	env, root := doctorTestEnv(t, "linux")
 	env.version = func(context.Context, string) (string, error) { return "2026.12\nSECRET=value", nil }
 	manifest := doctorManifestPath("linux", root, "chrome")
+	missingHost := filepath.Join(root, "missing", "secret")
 	if err := os.MkdirAll(filepath.Dir(manifest), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(manifest, []byte(`{"name":"net.getdexo.bridge","type":"stdio","path":"/missing/secret","allowed_origins":["chrome-extension://abc/"]}`), 0600); err != nil {
+	if err := os.WriteFile(manifest, []byte(`{"name":"net.getdexo.bridge","type":"stdio","path":`+quoteJSON(missingHost)+`,"allowed_origins":["chrome-extension://abc/"]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
@@ -72,7 +73,7 @@ func TestDoctorRejectsUntrustedVersionAndManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := output.String()
-	if strings.Contains(got, "SECRET") || strings.Contains(got, "/missing/secret") {
+	if strings.Contains(got, "SECRET") || strings.Contains(got, missingHost) {
 		t.Fatal("untrusted diagnostic data leaked")
 	}
 	if !strings.Contains(got, "version check failed") || !strings.Contains(got, "host binary missing") {

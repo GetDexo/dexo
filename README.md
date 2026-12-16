@@ -4,7 +4,7 @@ Dexo is a free, open-source cross-platform download manager built in Go and lice
 
 ## Build and run
 
-Requires Go 1.23 or newer.
+Requires Go 1.23 or newer. CI uses Go 1.27.5; use that version to reproduce CI builds, especially on current macOS releases.
 
 ```sh
 go build -o dxo ./cmd/dxo

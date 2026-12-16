@@ -6,7 +6,7 @@ Before a larger change, open an issue describing the user problem and proposed b
 
 ## Local checks
 
-Use Go 1.23 or newer. Before opening a pull request, run:
+Use Go 1.27.5 to reproduce CI builds. The module declares Go 1.23 as its minimum, but older Go linkers can fail on current macOS releases. Before opening a pull request, run:
 
 ```sh
 go test ./...
