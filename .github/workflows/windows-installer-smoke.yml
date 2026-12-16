@@ -1,0 +1,60 @@
+name: Windows installer smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-and-uninstall:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Build and verify portable Windows payload
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'dexo-archive'
+          go run ./scripts/release -version v0.0.0-ci -targets windows/amd64 -out $output
+          if ($LASTEXITCODE -ne 0) { throw 'Portable release build failed.' }
+          go run ./scripts/release/verify -version v0.0.0-ci -targets windows/amd64 -dir $output
+          if ($LASTEXITCODE -ne 0) { throw 'Portable release verification failed.' }
+      - name: Ensure NSIS compiler
+        shell: pwsh
+        run: |
+          $compiler = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed.' }
+          }
+          if (-not (Test-Path -LiteralPath $compiler)) { throw 'makensis.exe was not installed.' }
+          "DEXO_MAKENSIS=$compiler" >> $env:GITHUB_ENV
+      - name: Build and exercise per-user installer
+        shell: pwsh
+        run: |
+          $archiveDir = Join-Path $env:RUNNER_TEMP 'dexo-archive'
+          $archive = Join-Path $archiveDir 'dexo-v0.0.0-ci-windows-amd64.zip'
+          $installer = Join-Path $env:RUNNER_TEMP 'Dexo-v0.0.0-ci-windows-amd64-setup.exe'
+          $app = Join-Path $env:LOCALAPPDATA 'Dexo\app'
+          $uninstaller = Join-Path $env:LOCALAPPDATA 'Dexo\Uninstall.exe'
+          if (Test-Path -LiteralPath $app) { throw 'Runner already has a Dexo installation.' }
+          & ./scripts/windows_installer/build.ps1 -Version v0.0.0-ci -Archive $archive -Checksums (Join-Path $archiveDir 'SHA256SUMS') -Output $installer -Makensis $env:DEXO_MAKENSIS
+          $result = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer exited $($result.ExitCode)." }
+          if (-not (Test-Path -LiteralPath $uninstaller)) { throw 'Uninstaller was not registered.' }
+          & (Join-Path $app 'dxo.exe') version
+          if ($LASTEXITCODE -ne 0) { throw 'Installed CLI failed.' }
+          & (Join-Path $app 'dexo-install.exe') status -json
+          if ($LASTEXITCODE -ne 0) { throw 'Installed receipt/status failed.' }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dexo'
+          if (-not (Test-Path $key)) { throw 'Add/Remove Programs entry is missing.' }
+          $result = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Uninstaller exited $($result.ExitCode)." }
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Test-Path -LiteralPath $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+          if (Test-Path -LiteralPath $app) { throw 'Dexo application directory remains after uninstall.' }
+          if (Test-Path $key) { throw 'Add/Remove Programs entry remains after uninstall.' }

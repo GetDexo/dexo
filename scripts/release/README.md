@@ -36,4 +36,29 @@ go run ./scripts/release/windows_update_smoke
 
 It builds and installs a disposable old ZIP at an explicit temporary path, checks and prepares the latest public release, and waits for the detached post-exit updater to install it. It checks the installed version and receipt, forces a browser registration failure using a copied CLI in place of the registration helper, then verifies rollback and interrupted-upgrade recovery. It does not write a browser registration or use the default Dexo installation. The [manual Windows update workflow](../../.github/workflows/windows-update-smoke.yml) runs this check on a clean GitHub Windows runner so it does not depend on a developer's Windows installation or registry.
 
+### Windows per-user installer preview
+
+The optional NSIS wrapper embeds one already verified Windows portable archive,
+then delegates install, upgrade, receipt verification, Start Menu ownership, and
+uninstall to `dexo-install`. It writes only under the current user's
+`%LOCALAPPDATA%` and `HKCU` and appears in Windows Add/Remove Programs. Build
+from the checkout matching the archive's version, with Go and NSIS installed:
+
+```powershell
+./scripts/windows_installer/build.ps1 -Version v0.2.12 `
+  -Archive ./dist/dexo-v0.2.12-windows-amd64.zip `
+  -Checksums ./dist/SHA256SUMS `
+  -Output ./dist/Dexo-v0.2.12-windows-amd64-setup.exe
+```
+
+The wrapper checks SHA-256 and runs the release archive verifier before
+embedding files. Install normally or with `/S`; uninstall from Add/Remove
+Programs or with `%LOCALAPPDATA%\Dexo\Uninstall.exe /S`. Close the Dexo
+service before upgrading or uninstalling. The installer is **unsigned** and
+is not yet attached to a public release. The opt-in
+[Windows installer smoke](../../.github/workflows/windows-installer-smoke.yml)
+builds a fresh payload on a disposable Windows runner and checks install,
+receipt, CLI, Add/Remove Programs, and uninstall behavior. Signed Windows
+distribution remains a separate release gate.
+
 Pushing a `v*` tag triggers `.github/workflows/release.yml`. It runs the tests, builds and verifies all six archives, then creates a **draft** GitHub release for human review. The workflow does not sign binaries or publish the release.
