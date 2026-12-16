@@ -25,6 +25,7 @@ type progressTracker struct {
 	value    Progress
 	callback func(Progress)
 	last     time.Time
+	limiter  *BandwidthLimiter
 }
 
 func newProgressTracker(callback func(Progress)) *progressTracker {

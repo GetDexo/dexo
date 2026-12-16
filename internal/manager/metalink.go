@@ -22,12 +22,19 @@ import (
 // AddMetalink fetches and snapshots a Metalink v4 document before enqueuing it.
 // Restarting the service therefore cannot silently switch to a changed manifest.
 func (m *Manager) AddMetalink(ctx context.Context, rawURL, dir string, parts int) (Job, error) {
+	return m.AddMetalinkWithLimit(ctx, rawURL, dir, parts, 0)
+}
+
+func (m *Manager) AddMetalinkWithLimit(ctx context.Context, rawURL, dir string, parts int, bandwidthLimit int64) (Job, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
 		return Job{}, errors.New("Metalink URL must be an absolute HTTP or HTTPS URL")
 	}
 	if parts < 1 || parts > 32 {
 		return Job{}, errors.New("parts must be between 1 and 32")
+	}
+	if _, err := transfer.NewBandwidthLimiter(bandwidthLimit); err != nil {
+		return Job{}, err
 	}
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
@@ -74,7 +81,7 @@ func (m *Manager) AddMetalink(ctx context.Context, rawURL, dir string, parts int
 			return Job{}, err
 		}
 	}
-	return m.enqueue(Job{Type: "metalink", URL: rawURL, Output: dir, Parts: parts, Metalink: doc.Files})
+	return m.enqueue(Job{Type: "metalink", URL: rawURL, Output: dir, Parts: parts, Metalink: doc.Files, BandwidthLimit: bandwidthLimit})
 }
 
 func metalinkPartialPath(j Job, index int) string {
@@ -82,6 +89,10 @@ func metalinkPartialPath(j Job, index int) string {
 }
 
 func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
+	limiter, err := transfer.NewBandwidthLimiter(j.BandwidthLimit)
+	if err != nil {
+		return nil, err
+	}
 	if len(j.Metalink) == 0 {
 		return nil, errors.New("Metalink job has no files")
 	}
@@ -135,7 +146,7 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 				err := transfer.Download(ctx, transfer.Config{
 					URL: mirror.URL, Output: output, Parts: j.Parts, Client: m.client,
 					ResumePath: metalinkPartialPath(j, index), ExpectedSHA256: file.SHA256,
-					ExpectedSize: file.Size, OnProgress: func(p transfer.Progress) {
+					ExpectedSize: file.Size, Limiter: limiter, OnProgress: func(p transfer.Progress) {
 						m.mu.Lock()
 						if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
 							current.BytesDone = completed + p.Done

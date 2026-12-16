@@ -22,7 +22,9 @@ type Config struct {
 	Client         *http.Client
 	ResumePath     string // durable partial file path; empty keeps one-shot behavior
 	ExpectedSHA256 string
-	ExpectedSize   *int64 // exact manifest size; nil when unspecified
+	ExpectedSize   *int64            // exact manifest size; nil when unspecified
+	BandwidthLimit int64             // bytes per second; zero is unlimited
+	Limiter        *BandwidthLimiter // optional shared limiter across Metalink files
 	OnProgress     func(Progress)
 }
 
@@ -49,6 +51,16 @@ func Download(ctx context.Context, cfg Config) error {
 	if cfg.ExpectedSize != nil && *cfg.ExpectedSize < 0 {
 		return errors.New("expected size must be non-negative")
 	}
+	if cfg.Limiter != nil && cfg.BandwidthLimit != 0 {
+		return errors.New("set either bandwidth limit or a shared limiter")
+	}
+	limiter := cfg.Limiter
+	if limiter == nil {
+		limiter, err = NewBandwidthLimiter(cfg.BandwidthLimit)
+		if err != nil {
+			return err
+		}
+	}
 	if _, err := os.Stat(cfg.Output); err == nil {
 		return fmt.Errorf("destination already exists: %s", cfg.Output)
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -65,6 +77,7 @@ func Download(ctx context.Context, cfg Config) error {
 		return err
 	}
 	tracker := newProgressTracker(cfg.OnProgress)
+	tracker.limiter = limiter
 	if meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
 		tracker.set(0, meta.size)
 	} else {
@@ -247,7 +260,7 @@ func fetchPartOnce(ctx context.Context, client *http.Client, rawURL string, file
 		return 0, fmt.Errorf("range %d-%d changed or returned invalid metadata", start, end)
 	}
 	w := &trackingWriter{writer: io.NewOffsetWriter(file, start), tracker: tracker}
-	if _, err := io.CopyN(w, resp.Body, end-start+1); err != nil {
+	if _, err := io.CopyN(w, tracker.limiter.reader(ctx, resp.Body), end-start+1); err != nil {
 		return w.written, err
 	}
 	var extra [1]byte
@@ -298,9 +311,18 @@ func singleOnce(ctx context.Context, client *http.Client, rawURL string, file *o
 		tracker.setTotal(resp.ContentLength)
 	}
 	w := &trackingWriter{writer: file, tracker: tracker}
-	_, err = io.Copy(w, resp.Body)
-	if err == nil && resp.ContentLength > 0 && w.written != resp.ContentLength {
-		return io.ErrUnexpectedEOF
+	if resp.ContentLength > 0 {
+		if _, err := io.CopyN(w, tracker.limiter.reader(ctx, resp.Body), resp.ContentLength); err != nil {
+			return err
+		}
+		var extra [1]byte
+		if n, err := resp.Body.Read(extra[:]); n != 0 {
+			return errors.New("download returned more bytes than Content-Length")
+		} else if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		return nil
 	}
+	_, err = io.Copy(w, tracker.limiter.reader(ctx, resp.Body))
 	return err
 }

@@ -82,14 +82,15 @@ func Handler(m *Manager, token string) http.Handler {
 	})
 	mux.HandleFunc("POST /v1/jobs", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
-			Type     string `json:"type"`
-			URL      string `json:"url"`
-			Output   string `json:"output"`
-			Dir      string `json:"dir"`
-			Parts    int    `json:"parts"`
-			SHA256   string `json:"sha256"`
-			Playlist bool   `json:"playlist"`
-			Format   string `json:"format"`
+			Type           string `json:"type"`
+			URL            string `json:"url"`
+			Output         string `json:"output"`
+			Dir            string `json:"dir"`
+			Parts          int    `json:"parts"`
+			SHA256         string `json:"sha256"`
+			BandwidthLimit int64  `json:"bandwidth_limit"`
+			Playlist       bool   `json:"playlist"`
+			Format         string `json:"format"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -102,8 +103,12 @@ func Handler(m *Manager, token string) http.Handler {
 		var err error
 		switch input.Type {
 		case "", "file":
-			j, err = m.AddWithSHA256(input.URL, input.Output, input.Parts, input.SHA256)
+			j, err = m.AddFileWithLimit(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit)
 		case "site":
+			if input.BandwidthLimit != 0 {
+				http.Error(w, "bandwidth limit is available for file and metalink jobs only", http.StatusBadRequest)
+				return
+			}
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
@@ -112,7 +117,7 @@ func Handler(m *Manager, token string) http.Handler {
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
-			j, err = m.AddMetalink(r.Context(), input.URL, input.Dir, input.Parts)
+			j, err = m.AddMetalinkWithLimit(r.Context(), input.URL, input.Dir, input.Parts, input.BandwidthLimit)
 		default:
 			http.Error(w, "type must be file, site, or metalink", http.StatusBadRequest)
 			return

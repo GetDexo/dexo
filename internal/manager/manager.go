@@ -32,22 +32,23 @@ const (
 )
 
 type Job struct {
-	ID         string          `json:"id"`
-	Type       string          `json:"type"`
-	URL        string          `json:"url"`
-	Output     string          `json:"output"`
-	Parts      int             `json:"parts"`
-	SHA256     string          `json:"sha256,omitempty"`
-	Metalink   []metalink.File `json:"metalink,omitempty"`
-	BytesDone  int64           `json:"bytes_done"`
-	TotalBytes int64           `json:"total_bytes,omitempty"`
-	Playlist   bool            `json:"playlist,omitempty"`
-	Format     string          `json:"format,omitempty"`
-	Files      []string        `json:"files,omitempty"`
-	State      State           `json:"state"`
-	Error      string          `json:"error,omitempty"`
-	CreatedAt  time.Time       `json:"created_at"`
-	UpdatedAt  time.Time       `json:"updated_at"`
+	ID             string          `json:"id"`
+	Type           string          `json:"type"`
+	URL            string          `json:"url"`
+	Output         string          `json:"output"`
+	Parts          int             `json:"parts"`
+	SHA256         string          `json:"sha256,omitempty"`
+	BandwidthLimit int64           `json:"bandwidth_limit,omitempty"`
+	Metalink       []metalink.File `json:"metalink,omitempty"`
+	BytesDone      int64           `json:"bytes_done"`
+	TotalBytes     int64           `json:"total_bytes,omitempty"`
+	Playlist       bool            `json:"playlist,omitempty"`
+	Format         string          `json:"format,omitempty"`
+	Files          []string        `json:"files,omitempty"`
+	State          State           `json:"state"`
+	Error          string          `json:"error,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
 }
 
 type Manager struct {
@@ -137,12 +138,19 @@ func (m *Manager) Add(rawURL, output string, parts int) (Job, error) {
 }
 
 func (m *Manager) AddWithSHA256(rawURL, output string, parts int, sha256 string) (Job, error) {
+	return m.AddFileWithLimit(rawURL, output, parts, sha256, 0)
+}
+
+func (m *Manager) AddFileWithLimit(rawURL, output string, parts int, sha256 string, bandwidthLimit int64) (Job, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return Job{}, errors.New("URL must be an absolute HTTP or HTTPS URL")
 	}
 	if parts < 1 || parts > 32 {
 		return Job{}, errors.New("parts must be between 1 and 32")
+	}
+	if _, err := transfer.NewBandwidthLimiter(bandwidthLimit); err != nil {
+		return Job{}, err
 	}
 	if output == "" {
 		return Job{}, errors.New("output is required")
@@ -163,7 +171,7 @@ func (m *Manager) AddWithSHA256(rawURL, output string, parts int, sha256 string)
 	if err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts, SHA256: sha256})
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit})
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
@@ -352,7 +360,7 @@ func (m *Manager) Run(ctx context.Context) {
 		case "site":
 			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format})
 		case "file":
-			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, OnProgress: func(p transfer.Progress) {
+			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, BandwidthLimit: job.BandwidthLimit, OnProgress: func(p transfer.Progress) {
 				m.mu.Lock()
 				if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
 					current.BytesDone, current.TotalBytes = p.Done, p.Total
