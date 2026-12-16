@@ -6,6 +6,8 @@ The popup shows the last 10 jobs submitted from that browser. **Refresh** asks t
 
 On opening the Chrome, Edge, or Firefox popup, Dexo pings its local native host. If the host is unavailable, the popup shows an inline setup panel with download and setup-guide links, a retry control, and the browser extension ID needed for host registration. The panel clears after a successful connection. A failed submission keeps the job unqueued and points to the setup steps; a job-level error from a connected host remains visible in the normal status message.
 
+The opt-in [hosted source smoke](https://github.com/GetDexo/dexo/actions/runs/49914584583) passed in real Chrome for Testing and Microsoft Edge on disposable Linux runners. Both browsers showed the setup panel before host registration, cleared it after connection, then completed an explicit fixture job and optional browser-download handoff. This checks source after v0.2.13; the public v0.2.13 extension ZIPs do not include the new setup panel.
+
 The popup follows the browser's light or dark appearance by default. Its **System / Light / Dark** appearance button cycles through those modes and stores an explicit choice in extension-local storage. Chrome, Edge, and Firefox use the matching light or dark toolbar icon when the popup opens; an explicit choice is also restored when the extension starts. In System mode, a closed popup cannot observe later operating-system appearance changes, so reopen it to refresh the toolbar icon. The fonts are bundled with the extension, so the popup does not request font files from a third-party service. The action icons and sharp editorial styling use the same visual tokens as the Dexo website.
 
 ## Optional new-download handoff
