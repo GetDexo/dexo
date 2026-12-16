@@ -21,26 +21,36 @@ const (
 )
 
 type keychainAPI struct {
-	cfStringCreate      func(uintptr, string, uint32) uintptr
-	cfDataCreate        func(uintptr, *byte, int64) uintptr
-	cfDataLength        func(uintptr) int64
-	cfDataBytes         func(uintptr) uintptr
-	cfDictionaryCreate  func(uintptr, *uintptr, *uintptr, int64, uintptr, uintptr) uintptr
-	cfRelease           func(uintptr)
-	copyMemory          func(unsafe.Pointer, uintptr, uintptr) uintptr
-	secItemAdd          func(uintptr, uintptr) int32
-	secItemUpdate       func(uintptr, uintptr) int32
-	secItemCopyMatching func(uintptr, *uintptr) int32
-	secItemDelete       func(uintptr) int32
-	keyCallbacks        uintptr
-	valueCallbacks      uintptr
-	secClass            uintptr
-	genericPassword     uintptr
-	attrService         uintptr
-	attrAccount         uintptr
-	valueData           uintptr
-	returnData          uintptr
-	booleanTrue         uintptr
+	cfStringCreate       func(uintptr, string, uint32) uintptr
+	cfDataCreate         func(uintptr, *byte, int64) uintptr
+	cfDataLength         func(uintptr) int64
+	cfDataBytes          func(uintptr) uintptr
+	cfDictionaryCreate   func(uintptr, *uintptr, *uintptr, int64, uintptr, uintptr) uintptr
+	cfArrayCreate        func(uintptr, *uintptr, int64, uintptr) uintptr
+	cfRelease            func(uintptr)
+	copyMemory           func(unsafe.Pointer, uintptr, uintptr) uintptr
+	secItemAdd           func(uintptr, uintptr) int32
+	secItemUpdate        func(uintptr, uintptr) int32
+	secItemCopyMatching  func(uintptr, *uintptr) int32
+	secItemDelete        func(uintptr) int32
+	secKeychainCreate    func(*byte, uint32, *byte, bool, uintptr, *uintptr) int32
+	secKeychainOpen      func(*byte, *uintptr) int32
+	secKeychainLock      func(uintptr) int32
+	secKeychainUnlock    func(uintptr, uint32, *byte, bool) int32
+	keyCallbacks         uintptr
+	valueCallbacks       uintptr
+	arrayCallbacks       uintptr
+	secClass             uintptr
+	genericPassword      uintptr
+	attrService          uintptr
+	attrAccount          uintptr
+	valueData            uintptr
+	returnData           uintptr
+	useKeychain          uintptr
+	matchSearchList      uintptr
+	useAuthenticationUI  uintptr
+	authenticationUIFail uintptr
+	booleanTrue          uintptr
 }
 
 var keychainLoader struct {
@@ -54,10 +64,90 @@ func nativeVault() Vault {
 	if keychainLoader.err != nil {
 		return nil
 	}
-	return credentialVault{driver: macKeychainDriver{keychainLoader.api}}
+	return credentialVault{driver: macKeychainDriver{api: keychainLoader.api}}
 }
 
-type macKeychainDriver struct{ api *keychainAPI }
+type macKeychainDriver struct {
+	api      *keychainAPI
+	keychain uintptr // nil uses the normal user keychain; non-nil is explicitly scoped.
+}
+
+// OpenMacKeychainStore uses one existing file-based keychain without changing
+// the user's default keychain or search list. The caller owns the keychain file.
+func OpenMacKeychainStore(path string) (*Store, error) {
+	if path == "" {
+		return nil, errors.New("empty keychain path")
+	}
+	keychainLoader.Do(func() { keychainLoader.api, keychainLoader.err = loadKeychainAPI() })
+	if keychainLoader.err != nil {
+		return nil, keychainLoader.err
+	}
+	var ref uintptr
+	pathBytes := append([]byte(path), 0)
+	if err := keychainStatus("open", keychainLoader.api.secKeychainOpen(&pathBytes[0], &ref)); err != nil {
+		return nil, err
+	}
+	if ref == 0 {
+		return nil, ErrUnavailable
+	}
+	driver := &macKeychainDriver{api: keychainLoader.api, keychain: ref}
+	runtime.SetFinalizer(driver, func(d *macKeychainDriver) { d.api.cfRelease(d.keychain) })
+	return NewStore(credentialVault{driver: driver}), nil
+}
+
+// CreateMacKeychainStore creates a private file-based keychain for an explicit
+// caller-owned path. It does not change the default keychain or search list,
+// and never requests UI interaction. The caller must remove the file.
+func CreateMacKeychainStore(path string, password []byte) (*Store, error) {
+	if path == "" || len(password) == 0 {
+		return nil, errors.New("keychain path and password are required")
+	}
+	keychainLoader.Do(func() { keychainLoader.api, keychainLoader.err = loadKeychainAPI() })
+	if keychainLoader.err != nil {
+		return nil, keychainLoader.err
+	}
+	var ref uintptr
+	pathBytes := append([]byte(path), 0)
+	status := keychainLoader.api.secKeychainCreate(&pathBytes[0], uint32(len(password)), &password[0], false, 0, &ref)
+	runtime.KeepAlive(password)
+	if err := keychainStatus("create", status); err != nil {
+		return nil, err
+	}
+	if ref == 0 {
+		return nil, ErrUnavailable
+	}
+	driver := &macKeychainDriver{api: keychainLoader.api, keychain: ref}
+	runtime.SetFinalizer(driver, func(d *macKeychainDriver) { d.api.cfRelease(d.keychain) })
+	return NewStore(credentialVault{driver: driver}), nil
+}
+
+// SetMacKeychainLocked targets only the given file-based keychain. Unlocking
+// uses the supplied password and disables system authentication prompts.
+func SetMacKeychainLocked(path string, locked bool, password []byte) error {
+	if path == "" || (!locked && len(password) == 0) {
+		return errors.New("keychain path and unlock password are required")
+	}
+	keychainLoader.Do(func() { keychainLoader.api, keychainLoader.err = loadKeychainAPI() })
+	if keychainLoader.err != nil {
+		return keychainLoader.err
+	}
+	a := keychainLoader.api
+	var ref uintptr
+	pathBytes := append([]byte(path), 0)
+	if err := keychainStatus("open", a.secKeychainOpen(&pathBytes[0], &ref)); err != nil {
+		return err
+	}
+	if ref == 0 {
+		return ErrUnavailable
+	}
+	defer a.cfRelease(ref)
+	if locked {
+		return keychainStatus("lock", a.secKeychainLock(ref))
+	}
+	status := a.secKeychainUnlock(ref, uint32(len(password)), &password[0], false)
+	runtime.KeepAlive(password)
+	return keychainStatus("unlock", status)
+}
 
 func loadKeychainAPI() (*keychainAPI, error) {
 	cf, err := purego.Dlopen(coreFoundationFramework, purego.RTLD_NOW|purego.RTLD_LOCAL)
@@ -83,12 +173,17 @@ func loadKeychainAPI() (*keychainAPI, error) {
 		{cf, "CFDataGetLength", &a.cfDataLength},
 		{cf, "CFDataGetBytePtr", &a.cfDataBytes},
 		{cf, "CFDictionaryCreate", &a.cfDictionaryCreate},
+		{cf, "CFArrayCreate", &a.cfArrayCreate},
 		{cf, "CFRelease", &a.cfRelease},
 		{libSystem, "memcpy", &a.copyMemory},
 		{sec, "SecItemAdd", &a.secItemAdd},
 		{sec, "SecItemUpdate", &a.secItemUpdate},
 		{sec, "SecItemCopyMatching", &a.secItemCopyMatching},
 		{sec, "SecItemDelete", &a.secItemDelete},
+		{sec, "SecKeychainCreate", &a.secKeychainCreate},
+		{sec, "SecKeychainOpen", &a.secKeychainOpen},
+		{sec, "SecKeychainLock", &a.secKeychainLock},
+		{sec, "SecKeychainUnlock", &a.secKeychainUnlock},
 	}
 	for _, function := range functions {
 		sym, err := purego.Dlsym(function.handle, function.name)
@@ -105,6 +200,7 @@ func loadKeychainAPI() (*keychainAPI, error) {
 	}{
 		{cf, "kCFTypeDictionaryKeyCallBacks", &a.keyCallbacks, true},
 		{cf, "kCFTypeDictionaryValueCallBacks", &a.valueCallbacks, true},
+		{cf, "kCFTypeArrayCallBacks", &a.arrayCallbacks, true},
 		{cf, "kCFBooleanTrue", &a.booleanTrue, false},
 		{sec, "kSecClass", &a.secClass, false},
 		{sec, "kSecClassGenericPassword", &a.genericPassword, false},
@@ -112,6 +208,10 @@ func loadKeychainAPI() (*keychainAPI, error) {
 		{sec, "kSecAttrAccount", &a.attrAccount, false},
 		{sec, "kSecValueData", &a.valueData, false},
 		{sec, "kSecReturnData", &a.returnData, false},
+		{sec, "kSecUseKeychain", &a.useKeychain, false},
+		{sec, "kSecMatchSearchList", &a.matchSearchList, false},
+		{sec, "kSecUseAuthenticationUI", &a.useAuthenticationUI, false},
+		{sec, "kSecUseAuthenticationUIFail", &a.authenticationUIFail, false},
 	}
 	for _, global := range globals {
 		sym, err := purego.Dlsym(global.handle, global.name)
@@ -154,7 +254,8 @@ func (a *keychainAPI) dictionary(keys, values []uintptr) (uintptr, error) {
 	return dict, nil
 }
 
-func (a *keychainAPI) query(target string, returnData bool) (uintptr, error) {
+func (d macKeychainDriver) query(target string, returnData bool) (uintptr, error) {
+	a := d.api
 	service, err := a.stringValue(serviceName)
 	if err != nil {
 		return 0, err
@@ -170,6 +271,15 @@ func (a *keychainAPI) query(target string, returnData bool) (uintptr, error) {
 	if returnData {
 		keys = append(keys, a.returnData)
 		values = append(values, a.booleanTrue)
+	}
+	if d.keychain != 0 {
+		list := a.cfArrayCreate(0, &d.keychain, 1, a.arrayCallbacks)
+		if list == 0 {
+			return 0, ErrUnavailable
+		}
+		defer a.cfRelease(list)
+		keys = append(keys, a.matchSearchList, a.useAuthenticationUI)
+		values = append(values, list, a.authenticationUIFail)
 	}
 	return a.dictionary(keys, values)
 }
@@ -198,7 +308,7 @@ func keychainStatus(operation string, status int32) error {
 
 func (d macKeychainDriver) write(target string, secret []byte) error {
 	a := d.api
-	query, err := a.query(target, false)
+	query, err := d.query(target, false)
 	if err != nil {
 		return err
 	}
@@ -218,10 +328,13 @@ func (d macKeychainDriver) write(target string, secret []byte) error {
 		return err
 	}
 	defer a.cfRelease(account)
-	attributes, err := a.dictionary(
-		[]uintptr{a.secClass, a.attrService, a.attrAccount, a.valueData},
-		[]uintptr{a.genericPassword, service, account, data},
-	)
+	keys := []uintptr{a.secClass, a.attrService, a.attrAccount, a.valueData}
+	values := []uintptr{a.genericPassword, service, account, data}
+	if d.keychain != 0 {
+		keys = append(keys, a.useKeychain, a.useAuthenticationUI)
+		values = append(values, d.keychain, a.authenticationUIFail)
+	}
+	attributes, err := a.dictionary(keys, values)
 	if err != nil {
 		return err
 	}
@@ -240,7 +353,7 @@ func (d macKeychainDriver) write(target string, secret []byte) error {
 
 func (d macKeychainDriver) read(target string) ([]byte, error) {
 	a := d.api
-	query, err := a.query(target, true)
+	query, err := d.query(target, true)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +384,7 @@ func (d macKeychainDriver) read(target string) ([]byte, error) {
 }
 
 func (d macKeychainDriver) delete(target string) error {
-	query, err := d.api.query(target, false)
+	query, err := d.query(target, false)
 	if err != nil {
 		return err
 	}

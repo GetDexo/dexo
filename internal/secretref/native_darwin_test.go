@@ -7,7 +7,54 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"unsafe"
 )
+
+func TestMacScopedQueryUsesOnlyExplicitKeychain(t *testing.T) {
+	const (
+		keychain  = uintptr(11)
+		searchKey = uintptr(12)
+		uiKey     = uintptr(13)
+		uiFail    = uintptr(14)
+	)
+	var arrayKeychain uintptr
+	var gotKeys, gotValues []uintptr
+	a := &keychainAPI{
+		cfStringCreate: func(uintptr, string, uint32) uintptr { return 20 },
+		cfArrayCreate: func(_ uintptr, values *uintptr, count int64, _ uintptr) uintptr {
+			if count != 1 {
+				t.Fatalf("keychain search list count = %d", count)
+			}
+			arrayKeychain = *values
+			return 21
+		},
+		cfDictionaryCreate: func(_ uintptr, keys, values *uintptr, count int64, _, _ uintptr) uintptr {
+			gotKeys = append([]uintptr(nil), unsafe.Slice(keys, int(count))...)
+			gotValues = append([]uintptr(nil), unsafe.Slice(values, int(count))...)
+			return 22
+		},
+		cfRelease:            func(uintptr) {},
+		secClass:             1,
+		genericPassword:      2,
+		attrService:          3,
+		attrAccount:          4,
+		returnData:           5,
+		booleanTrue:          6,
+		matchSearchList:      searchKey,
+		useAuthenticationUI:  uiKey,
+		authenticationUIFail: uiFail,
+	}
+	d := macKeychainDriver{api: a, keychain: keychain}
+	if _, err := d.query("temporary-account", true); err != nil {
+		t.Fatal(err)
+	}
+	if arrayKeychain != keychain {
+		t.Fatalf("query searched keychain %d, want %d", arrayKeychain, keychain)
+	}
+	if len(gotKeys) != 6 || gotKeys[4] != searchKey || gotValues[4] != 21 || gotKeys[5] != uiKey || gotValues[5] != uiFail {
+		t.Fatalf("scoped query omitted keychain or authentication UI guard: keys %v, values %v", gotKeys, gotValues)
+	}
+}
 
 // Set DEXO_TEST_NATIVE_VAULT=1 on a macOS desktop to exercise the user's
 // Keychain. The random account is deleted before the test returns.

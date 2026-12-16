@@ -70,6 +70,11 @@ jobs:
       - name: Exercise macOS LaunchAgent service startup
         if: matrix.os == 'macos-latest'
         run: bash scripts/release/autostart_live_smoke.sh "$RUNNER_TEMP/dexo-installed-archive"
+      - name: Exercise disposable macOS Keychain credential recovery
+        if: matrix.os == 'macos-latest'
+        env:
+          DEXO_TEST_DISPOSABLE_MAC_KEYCHAIN: "1"
+        run: go test ./internal/manager -run '^TestMacCredentialJobsDisposableKeychainRestart$' -count=1 -v
       - name: Exercise Linux Secret Service
         if: matrix.os == 'ubuntu-latest'
         shell: bash
