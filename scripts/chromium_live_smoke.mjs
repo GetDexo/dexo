@@ -19,10 +19,15 @@ if (typeof WebSocket !== "function") throw new Error("Node 24+ with built-in Web
 
 const sourceExtension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../extensions/chromium");
 const repository = path.resolve(sourceExtension, "../..");
+const extensionArchive = process.env.DEXO_EXTENSION_ARCHIVE;
 const captureQueue = process.argv.includes("--capture-store-assets");
 const capturePopupOnly = process.argv.includes("--capture-popup-only");
 const captureStoreAssets = captureQueue || capturePopupOnly;
 if (edgeMode && captureStoreAssets) throw new Error("Store screenshot capture is supported only with Chrome for Testing.");
+if (extensionArchive && captureStoreAssets) throw new Error("Package smoke cannot capture store assets.");
+if (extensionArchive && (process.platform === "win32" || !path.isAbsolute(extensionArchive))) {
+  throw new Error("DEXO_EXTENSION_ARCHIVE requires an absolute ZIP path on macOS or Linux.");
+}
 if ((captureQueue && capturePopupOnly) || process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-assets", "--capture-popup-only"].includes(argument))) {
   throw new Error("Choose --capture-store-assets or --capture-popup-only.");
 }
@@ -158,14 +163,24 @@ let popup;
 let log = "";
 try {
   await assertServicePortFree();
-  await cp(sourceExtension, extension, { recursive: true });
+  if (extensionArchive) {
+    await mkdir(extension);
+    const unpack = spawnSync("unzip", ["-q", extensionArchive, "-d", extension], { encoding: "utf8", timeout: 15000 });
+    if (unpack.status !== 0) throw new Error(`Extracting extension archive failed: ${unpack.stderr || unpack.error}`);
+  } else await cp(sourceExtension, extension, { recursive: true });
   const manifestPath = path.join(extension, "manifest.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  // Headless Chrome cannot accept the optional-permission prompt. Grant the
-  // declared permission at installation in this disposable test copy only.
-  manifest.permissions.push("downloads");
-  manifest.optional_permissions = manifest.optional_permissions.filter((permission) => permission !== "downloads");
-  await writeFile(manifestPath, JSON.stringify(manifest));
+  // Headless Chrome cannot accept the optional-permission prompt. The normal
+  // handoff smoke pregrants it in a disposable copy. Package smoke keeps the
+  // uploaded ZIP unchanged and exercises explicit handoff only.
+  if (!extensionArchive) {
+    manifest.permissions.push("downloads");
+    manifest.optional_permissions = manifest.optional_permissions.filter((permission) => permission !== "downloads");
+    await writeFile(manifestPath, JSON.stringify(manifest));
+  } else {
+    assert.ok(manifest.optional_permissions?.includes("downloads"));
+    assert.ok(!manifest.permissions.includes("downloads"));
+  }
   const dxo = build("dxo", "./cmd/dxo");
   const nativeHost = build("dexo-native-host", "./cmd/dexo-native-host");
   const hostInstall = build("dexo-host-install", "./cmd/dexo-host-install");
@@ -359,7 +374,7 @@ try {
     } else {
       console.log(`Captured actual Chrome popup screenshot in ${assets}.`);
     }
-  } else {
+  } else if (!extensionArchive) {
 
   // Probe a real page-owned browser download after an explicit opt-in.
   await popup.evaluate('document.querySelector("#auto-handoff").click()');
@@ -411,6 +426,8 @@ try {
   assert.equal((await readdir(browserDownloads)).some((name) => name === "browser-fixture.bin"), false);
   console.log(`Opt-in browser download ${canceled.id} was canceled after Dexo queued ${handedOff.id}; Dexo completed the fixture.`);
   browserPage.close();
+  } else {
+    console.log(`Unmodified ${browserName} extension archive passed explicit native-host handoff; optional Downloads permission remains ungranted.`);
   }
 } catch (error) {
   console.error(error);
