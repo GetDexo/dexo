@@ -27,7 +27,7 @@ Once an Apple Developer team has registered both bundle IDs and the `group.net.g
 ```sh
 python3 scripts/verify_safari_signed.py \
   /path/to/DexoSafari.xcarchive/Products/Applications/DexoSafari.app \
-  --version v0.2.12 --team-id ABCDE12345
+  --version v0.2.13 --team-id ABCDE12345
 ```
 
 The verifier reads the **built artifact**, not the source entitlement files. It checks both bundle IDs and matching versions, the embedded Web Extension manifest version and resources, the local-network exception, universal arm64/x86_64 executables, the Safari extension point, both cryptographic signatures and signing team IDs, the signed sandbox/network/App Group entitlements, the app's user-selected-file entitlement, and the absence of a development debug entitlement. It does not sign anything, request a signing identity, or read a private key. Change `--app-id`, `--extension-id`, and `--group` if your registered identifiers differ from the project defaults, and update the Xcode project and Safari app's extension identifier consistently. A passing result checks artifact integrity and configuration only; it does not prove App Store acceptance, notarization, Safari runtime handoff, or that the app is ready for general distribution. Submit through App Store Connect or sign and notarize a Developer ID build only after those separate checks.
