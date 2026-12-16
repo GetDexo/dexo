@@ -216,7 +216,20 @@ func (m *Manager) Action(id, action string) (Job, error) {
 	if action == "resume" {
 		m.signal()
 	}
+	if action == "cancel" && m.cancel[id] == nil {
+		removePartial(*j)
+	}
 	return *j, nil
+}
+
+func partialPath(j Job) string {
+	return filepath.Join(filepath.Dir(j.Output), ".dexo-"+j.ID+".part")
+}
+
+func removePartial(j Job) {
+	path := partialPath(j)
+	_ = os.Remove(path)
+	_ = os.Remove(path + ".json")
 }
 
 func (m *Manager) Run(ctx context.Context) {
@@ -254,11 +267,14 @@ func (m *Manager) Run(ctx context.Context) {
 		m.cancel[id] = stop
 		m.mu.Unlock()
 
-		err := transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client})
+		err := transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job)})
 		stop()
 		m.mu.Lock()
 		delete(m.cancel, id)
 		current := m.jobs[id]
+		if current.State == Canceled {
+			removePartial(*current)
+		}
 		if current.State == Running {
 			if ctx.Err() != nil {
 				current.State = Queued

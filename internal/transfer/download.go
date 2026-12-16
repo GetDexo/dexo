@@ -16,16 +16,18 @@ import (
 )
 
 type Config struct {
-	URL    string
-	Output string
-	Parts  int
-	Client *http.Client
+	URL        string
+	Output     string
+	Parts      int
+	Client     *http.Client
+	ResumePath string // durable partial file path; empty keeps one-shot behavior
 }
 
 type resource struct {
 	size      int64
 	validator string
 	key       string
+	finalURL  string
 }
 
 func Download(ctx context.Context, cfg Config) error {
@@ -50,6 +52,13 @@ func Download(ctx context.Context, cfg Config) error {
 	meta, err := probe(ctx, client, cfg.URL)
 	if err != nil {
 		return err
+	}
+	if cfg.ResumePath != "" && meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
+		return downloadResumable(ctx, cfg, client, meta)
+	}
+	if cfg.ResumePath != "" {
+		_ = os.Remove(cfg.ResumePath)
+		_ = os.Remove(cfg.ResumePath + ".json")
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(cfg.Output), ".dexo-*.part")
 	if err != nil {
@@ -109,7 +118,10 @@ func probe(ctx context.Context, client *http.Client, rawURL string) (resource, e
 	if err != nil || start != 0 || end != 0 || size < 1 {
 		return resource{}, errors.New("invalid probe Content-Range")
 	}
-	meta := resource{size: size}
+	meta := resource{size: size, finalURL: rawURL}
+	if resp.Request != nil && resp.Request.URL != nil {
+		meta.finalURL = resp.Request.URL.String()
+	}
 	if etag := resp.Header.Get("ETag"); etag != "" && !strings.HasPrefix(etag, "W/") {
 		meta.validator, meta.key = etag, "ETag"
 	} else if date := resp.Header.Get("Last-Modified"); date != "" {
