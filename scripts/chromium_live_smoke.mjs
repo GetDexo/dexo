@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { connect } from "node:net";
-import { access, copyFile, mkdtemp, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { access, copyFile, cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +12,8 @@ const browserBinary = process.env.CHROME_FOR_TESTING;
 if (!browserBinary) throw new Error("Set CHROME_FOR_TESTING to a Chrome for Testing executable.");
 if (typeof WebSocket !== "function") throw new Error("Node 24+ with built-in WebSocket is required.");
 
-const extension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../extensions/chromium");
-const repository = path.resolve(extension, "../..");
+const sourceExtension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../extensions/chromium");
+const repository = path.resolve(sourceExtension, "../..");
 // The smoke checks the missing-host path before installing an isolated host.
 // Avoid sending either request to a user's host if Chrome resolves manifests outside HOME.
 for (const manifest of [
@@ -32,6 +32,7 @@ const profile = path.join(temporary, "profile");
 const home = path.join(temporary, "home");
 const stateDir = path.join(temporary, "state");
 const binaries = path.join(temporary, "bin");
+const extension = path.join(temporary, "extension");
 await Promise.all([mkdir(home, { recursive: true }), mkdir(binaries, { recursive: true })]);
 const moduleCache = spawnSync("go", ["env", "GOMODCACHE"], { encoding: "utf8" }).stdout.trim();
 const isolatedEnv = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"),
@@ -130,12 +131,33 @@ let popup;
 let log = "";
 try {
   await assertServicePortFree();
+  await cp(sourceExtension, extension, { recursive: true });
+  const manifestPath = path.join(extension, "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  // Headless Chrome cannot accept the optional-permission prompt. Grant the
+  // declared permission at installation in this disposable test copy only.
+  manifest.permissions.push("downloads");
+  manifest.optional_permissions = manifest.optional_permissions.filter((permission) => permission !== "downloads");
+  await writeFile(manifestPath, JSON.stringify(manifest));
   const dxo = build("dxo", "./cmd/dxo");
   const nativeHost = build("dexo-native-host", "./cmd/dexo-native-host");
   const hostInstall = build("dexo-host-install", "./cmd/dexo-host-install");
-  fixture = createServer((_request, response) => {
-    response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": "18" });
-    response.end("dexo smoke fixture");
+  const browserBody = Buffer.alloc(2 * 1024 * 1024, 0x64);
+  fixture = createServer((request, response) => {
+    if (request.url === "/page") {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end('<a id="fixture" href="/browser.bin">Download browser fixture</a>');
+      return;
+    }
+    if (request.url === "/browser.bin") response.setHeader("Content-Disposition", 'attachment; filename="browser-fixture.bin"');
+    response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": request.url === "/browser.bin" ? browserBody.length : 18 });
+    if (request.url === "/browser.bin" && /HeadlessChrome/.test(request.headers["user-agent"] || "")) {
+      // Keep the browser download in progress while the native host confirms
+      // queueing. Dexo's own HTTP request receives the same bytes immediately.
+      response.write(browserBody.subarray(0, 128 * 1024));
+      const timer = setTimeout(() => response.end(browserBody.subarray(128 * 1024)), 30000);
+      response.once("close", () => clearTimeout(timer));
+    } else response.end(request.url === "/browser.bin" ? browserBody : "dexo smoke fixture");
   });
   await new Promise((resolve) => fixture.listen(0, "127.0.0.1", resolve));
   const fixtureURL = `http://127.0.0.1:${fixture.address().port}/fixture.bin`;
@@ -204,10 +226,10 @@ try {
   assert.equal(await popup.evaluate("(async () => (await chrome.storage.local.get({recentJobs:[]})).recentJobs.length)()"), 0);
   console.log(`Chrome for Testing loaded Dexo ${extensionID}; missing host surfaced: ${message}`);
 
-  const manifestPath = run(hostInstall, ["-host", nativeHost, "-chrome-id", extensionID]);
-  assert.match(manifestPath, /net\.getdexo\.bridge\.json/);
-  assert.match(manifestPath, new RegExp(home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  const installedManifest = manifestPath.replace(/^chrome:\s*/, "");
+  const hostManifestPath = run(hostInstall, ["-host", nativeHost, "-chrome-id", extensionID]);
+  assert.match(hostManifestPath, /net\.getdexo\.bridge\.json/);
+  assert.match(hostManifestPath, new RegExp(home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  const installedManifest = hostManifestPath.replace(/^chrome:\s*/, "");
   const cftRelative = process.platform === "darwin"
     ? "Library/Application Support/Google/ChromeForTesting/NativeMessagingHosts/net.getdexo.bridge.json"
     : ".config/google-chrome-for-testing/NativeMessagingHosts/net.getdexo.bridge.json";
@@ -245,6 +267,57 @@ try {
     return recentJobs?.[0]?.id === job.id && recentJobs[0].state === "completed";
   });
   console.log(`Native host queued Dexo job ${job.id}; Dexo downloaded the local HTTP fixture and popup refreshed its completed status.`);
+
+  // Probe a real page-owned browser download after an explicit opt-in.
+  await popup.evaluate('document.querySelector("#auto-handoff").click()');
+  const optIn = await until("downloads opt-in", async () => { const state = await popup.evaluate(`(async () => ({
+    enabled:(await chrome.storage.local.get({autoHandoff:false})).autoHandoff,
+    permission:await new Promise(resolve => chrome.permissions.contains({permissions:["downloads"]}, resolve)),
+  }))()`); return state.enabled && state.permission ? state : null; });
+  assert.deepEqual(optIn, { enabled: true, permission: true });
+  const browserDownloads = path.join(temporary, "browser-downloads");
+  await mkdir(browserDownloads);
+  await root.call("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: browserDownloads, eventsEnabled: true });
+  const downloadPage = `http://127.0.0.1:${fixture.address().port}/page`;
+  await root.call("Target.createTarget", {url:downloadPage});
+  const browserTarget = await until("browser download page", async () => {
+    const targets = await (await fetch(`${endpoint}/json/list`)).json();
+    return targets.find((entry) => entry.type === "page" && entry.url === downloadPage);
+  });
+  const browserPage = await DevTools.connect(browserTarget.webSocketDebuggerUrl);
+  await until("fixture link", async () => browserPage.evaluate('Boolean(document.querySelector("#fixture"))'));
+  await browserPage.evaluate('document.querySelector("#fixture").click()');
+  const browserURL = `http://127.0.0.1:${fixture.address().port}/browser.bin`;
+  const handedOff = await until("browser download handoff", async () => {
+    const { recentJobs } = await popup.evaluate("(async () => await chrome.storage.local.get({recentJobs:[]}))()");
+    return recentJobs?.find((entry) => entry.url === browserURL) || null;
+  });
+  assert.match(handedOff.id, /^[0-9a-f]{12}$/);
+  const canceled = await until("browser download cancellation", async () => {
+    const downloads = await popup.evaluate('(async () => await new Promise(resolve => chrome.downloads.search({}, resolve)))()');
+    return downloads?.find((entry) => entry.url === browserURL && entry.state === "interrupted") || null;
+  }).catch(async (error) => {
+    console.log("Download diagnostic:", await popup.evaluate(`(async () => ({
+      downloads:await new Promise(resolve => chrome.downloads.search({}, resolve)),
+      title:await new Promise(resolve => chrome.action.getTitle({}, resolve)),
+      jobs:(await chrome.storage.local.get({recentJobs:[]})).recentJobs
+    }))()`));
+    throw error;
+  });
+  assert.equal(canceled.error, "USER_CANCELED");
+  await until("completed browser-handoff Dexo job", async () => {
+    const reply = await fetch(`http://127.0.0.1:39009/v1/jobs/${handedOff.id}`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(500),
+    });
+    return (await reply.json()).state === "completed";
+  });
+  const handoffFiles = await readdir(path.join(home, "Downloads"));
+  const handoffFile = handoffFiles.find((name) => name.startsWith("browser-dexo-") && name.endsWith(".bin"));
+  assert.ok(handoffFile, "Dexo should write the browser handoff fixture");
+  assert.deepEqual(await readFile(path.join(home, "Downloads", handoffFile)), Buffer.alloc(2 * 1024 * 1024, 0x64));
+  assert.equal((await readdir(browserDownloads)).some((name) => name === "browser-fixture.bin"), false);
+  console.log(`Opt-in browser download ${canceled.id} was canceled after Dexo queued ${handedOff.id}; Dexo completed the fixture.`);
+  browserPage.close();
 } catch (error) {
   console.error(error);
   if (log) console.error(`Smoke process stderr (tail):\n${log}`);
