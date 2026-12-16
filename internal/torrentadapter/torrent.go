@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base32"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GetDexo/dexo/internal/torrentselect"
 	"github.com/cenkalti/rain/v2/torrent"
 )
 
@@ -26,6 +28,9 @@ type Config struct {
 	DisableDHT bool
 	// DownloadKBps is a per-session download cap. Zero uses Rain's default.
 	DownloadKBps int64
+	// SelectedFiles is experimental engine-only input for local .torrent files.
+	// nil keeps the existing full-torrent behavior. It is not exposed by the API.
+	SelectedFiles []string
 }
 
 func ValidateMagnet(source string) error {
@@ -58,10 +63,18 @@ func SnapshotPath(stateDir, id string) string {
 	return filepath.Join(stateDir, "torrent", id+".torrent")
 }
 func databasePath(stateDir, id string) string { return filepath.Join(stateDir, "torrent", id+".db") }
+func scratchPath(stateDir, id string) string {
+	return filepath.Join(stateDir, "torrent", id+".scratch")
+}
+func selectionPath(stateDir, id string) string {
+	return filepath.Join(stateDir, "torrent", id+".selection.json")
+}
 
 func Cleanup(stateDir, id, dir string) {
 	_ = os.Remove(SnapshotPath(stateDir, id))
 	_ = os.Remove(databasePath(stateDir, id))
+	_ = os.Remove(selectionPath(stateDir, id))
+	_ = os.RemoveAll(scratchPath(stateDir, id))
 	_ = os.RemoveAll(filepath.Join(dir, id))
 }
 
@@ -72,8 +85,22 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if cfg.ID == "" || cfg.Dir == "" || cfg.StateDir == "" {
 		return nil, errors.New("torrent job ID, output directory and state directory are required")
 	}
+	if cfg.SelectedFiles != nil && (len(cfg.SelectedFiles) == 0 || IsMagnet(cfg.Source)) {
+		return nil, errors.New("experimental file selection requires a nonempty list and a local .torrent file")
+	}
 	if err := os.MkdirAll(filepath.Join(cfg.StateDir, "torrent"), 0700); err != nil {
 		return nil, err
+	}
+	_, dbErr := os.Stat(databasePath(cfg.StateDir, cfg.ID))
+	if dbErr != nil && !os.IsNotExist(dbErr) {
+		return nil, dbErr
+	}
+	_, selectionErr := os.Stat(selectionPath(cfg.StateDir, cfg.ID))
+	if selectionErr != nil && !os.IsNotExist(selectionErr) {
+		return nil, selectionErr
+	}
+	if cfg.SelectedFiles == nil && selectionErr == nil {
+		return nil, errors.New("torrent resume requires its original file selection")
 	}
 	c := torrent.DefaultConfig
 	c.Database = databasePath(cfg.StateDir, cfg.ID)
@@ -95,6 +122,9 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	defer func() {
 		if err := s.Close(); runErr == nil && err != nil {
 			runErr = err
+		}
+		if cfg.SelectedFiles != nil && runErr == nil {
+			_ = os.RemoveAll(scratchPath(cfg.StateDir, cfg.ID))
 		}
 	}()
 	t := s.GetTorrent(cfg.ID)
@@ -120,6 +150,52 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	var selection *torrentselect.Plan
+	if cfg.SelectedFiles != nil {
+		fs, err := t.Files()
+		if err != nil {
+			return nil, err
+		}
+		if len(fs) != t.Stats().FileCount {
+			return nil, errors.New("experimental selection does not yet support torrents with padding files")
+		}
+		files := make([]torrentselect.File, len(fs))
+		for i, file := range fs {
+			files[i] = torrentselect.File{Path: filepath.ToSlash(file.Path()), Length: file.Length()}
+		}
+		plan, err := torrentselect.Build(files, int64(t.Stats().PieceLength), cfg.SelectedFiles)
+		if err != nil {
+			return nil, err
+		}
+		manifest, err := json.Marshal(struct {
+			InfoHash string   `json:"info_hash"`
+			Files    []string `json:"files"`
+		}{t.InfoHash().String(), cfg.SelectedFiles})
+		if err != nil {
+			return nil, err
+		}
+		manifestFile := selectionPath(cfg.StateDir, cfg.ID)
+		if selectionErr == nil {
+			previous, err := os.ReadFile(manifestFile)
+			if err != nil {
+				return nil, err
+			}
+			if string(previous) != string(manifest) {
+				return nil, errors.New("torrent file selection differs from resume state")
+			}
+		} else {
+			if dbErr == nil {
+				return nil, errors.New("torrent resume database lacks file selection state")
+			}
+			if err := os.WriteFile(manifestFile, manifest, 0600); err != nil {
+				return nil, err
+			}
+		}
+		if err := t.ConfigureSelection(plan.Selected, plan.Wanted, scratchPath(cfg.StateDir, cfg.ID)); err != nil {
+			return nil, err
+		}
+		selection = &plan
+	}
 	if err := t.Start(); err != nil {
 		return nil, fmt.Errorf("start torrent: %w", err)
 	}
@@ -129,6 +205,11 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	defer ticker.Stop()
 	progress := func() {
 		if cfg.OnProgress != nil {
+			if selection != nil {
+				completed, total := t.SelectionProgress()
+				cfg.OnProgress(completed, total)
+				return
+			}
 			st := t.Stats()
 			cfg.OnProgress(st.Bytes.Completed, st.Bytes.Total)
 		}
@@ -140,7 +221,10 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 		}
 		out := make([]string, 0, len(fs))
 		var total int64
-		for _, f := range fs {
+		for i, f := range fs {
+			if selection != nil && !selection.Selected[i] {
+				continue
+			}
 			total += f.Length()
 			path := filepath.Join(t.Dir(), f.Path())
 			if rel, err := filepath.Rel(t.Dir(), path); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {

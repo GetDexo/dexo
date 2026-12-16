@@ -41,3 +41,5 @@ require (
 )
 
 replace github.com/nictuku/nettools => ./third_party/nettools
+
+replace github.com/cenkalti/rain/v2 => ./third_party/rain

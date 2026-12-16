@@ -1,0 +1,244 @@
+package torrentadapter
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/cenkalti/rain/v2/torrent"
+	"github.com/zeebo/bencode"
+)
+
+func localSelectionSeeder(t *testing.T) (meta []byte, middle []byte, uploaded func() int64) {
+	t.Helper()
+	const pieceLength = 16 << 10
+	a := bytes.Repeat([]byte("a"), 40<<10)
+	middle = bytes.Repeat([]byte("b"), 32<<10)
+	c := bytes.Repeat([]byte("c"), 40<<10)
+	payload := append(append(append([]byte{}, a...), middle...), c...)
+	var hashes []byte
+	for off := 0; off < len(payload); off += pieceLength {
+		hash := sha1.Sum(payload[off : off+pieceLength])
+		hashes = append(hashes, hash[:]...)
+	}
+	info, err := bencode.EncodeBytes(map[string]any{
+		"name": "bundle", "piece length": pieceLength, "pieces": hashes,
+		"files": []struct {
+			Length int64    `bencode:"length"`
+			Path   []string `bencode:"path"`
+		}{{int64(len(a)), []string{"first.bin"}}, {int64(len(middle)), []string{"middle.bin"}}, {int64(len(c)), []string{"last.bin"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var peerPort atomic.Int32
+	tracker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		port := uint16(peerPort.Load())
+		compact := []byte{127, 0, 0, 1, 0, 0}
+		binary.BigEndian.PutUint16(compact[4:], port)
+		body, _ := bencode.EncodeBytes(map[string]any{"interval": int64(1), "peers": string(compact)})
+		_, _ = w.Write(body)
+	}))
+	meta, err = bencode.EncodeBytes(struct {
+		Announce string             `bencode:"announce"`
+		Info     bencode.RawMessage `bencode:"info"`
+	}{tracker.URL, info})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	cfg := torrent.DefaultConfig
+	cfg.Database = filepath.Join(root, "seed.db")
+	cfg.DataDir = root
+	cfg.Host = "127.0.0.1"
+	cfg.DHTEnabled, cfg.PEXEnabled, cfg.RPCEnabled = false, false, false
+	cfg.MaxOpenFiles = 0
+	s, err := torrent.NewSession(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close(); tracker.Close() })
+	seed, err := s.AddTorrent(bytes.NewReader(meta), &torrent.AddTorrentOptions{ID: "seed", Stopped: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []struct {
+		name string
+		data []byte
+	}{{"first.bin", a}, {"middle.bin", middle}, {"last.bin", c}} {
+		path := filepath.Join(root, "seed", "bundle", file.name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, file.data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := seed.Start(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-seed.NotifyComplete():
+	case err := <-seed.NotifyStop():
+		t.Fatalf("seeder stopped: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("seeder failed to verify")
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		port := seed.Stats().Port
+		if port > 0 {
+			if conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", fmt.Sprint(port)), 100*time.Millisecond); err == nil {
+				_ = conn.Close()
+				peerPort.Store(int32(port))
+				return meta, middle, func() int64 { return seed.Stats().Bytes.Uploaded }
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("seeder has no peer port")
+	return nil, nil, nil
+}
+
+func selectionConfig(t *testing.T, meta []byte) Config {
+	t.Helper()
+	state, output := t.TempDir(), t.TempDir()
+	id := "selection-test"
+	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(SnapshotPath(state, id), meta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return Config{ID: id, Source: filepath.Join(t.TempDir(), "original.torrent"), Dir: output, StateDir: state, DisableDHT: true, SelectedFiles: []string{"bundle/middle.bin"}}
+}
+
+func TestSelectiveLocalTorrentExactBytes(t *testing.T) {
+	meta, want, uploaded := localSelectionSeeder(t)
+	cfg := selectionConfig(t, meta)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	files, err := Run(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || filepath.Base(files[0]) != "middle.bin" {
+		t.Fatalf("selected files: %v", files)
+	}
+	got, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatal("selected file bytes differ")
+	}
+	for _, name := range []string{"first.bin", "last.bin"} {
+		if _, err := os.Stat(filepath.Join(cfg.Dir, cfg.ID, "bundle", name)); !os.IsNotExist(err) {
+			t.Fatalf("unselected %s is visible: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(scratchPath(cfg.StateDir, cfg.ID)); !os.IsNotExist(err) {
+		t.Fatalf("scratch survived completion: %v", err)
+	}
+	if sent := uploaded(); sent > 3*(16<<10) {
+		t.Fatalf("seeder uploaded %d bytes; selection needs only three pieces", sent)
+	}
+}
+
+func TestSelectiveResumeAndCancelCleanup(t *testing.T) {
+	meta, want, _ := localSelectionSeeder(t)
+	cfg := selectionConfig(t, meta)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	first, cancelFirst := context.WithCancel(ctx)
+	cfg.DownloadKBps = 16
+	cfg.OnProgress = func(done, total int64) {
+		if done > 0 && done < total {
+			cancelFirst()
+		}
+	}
+	_, err := Run(first, cfg)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("first run: %v", err)
+	}
+	if _, err := os.Stat(selectionPath(cfg.StateDir, cfg.ID)); err != nil {
+		t.Fatalf("selection state lost: %v", err)
+	}
+	cfg.DownloadKBps = 0
+	cfg.OnProgress = nil
+	wrong := cfg
+	wrong.SelectedFiles = []string{"bundle/first.bin"}
+	if _, err := Run(ctx, wrong); err == nil {
+		t.Fatal("changed selection accepted on resume")
+	}
+	files, err := Run(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(files[0])
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("resumed bytes differ: %v", err)
+	}
+	Cleanup(cfg.StateDir, cfg.ID, cfg.Dir)
+	for _, file := range []string{databasePath(cfg.StateDir, cfg.ID), selectionPath(cfg.StateDir, cfg.ID), scratchPath(cfg.StateDir, cfg.ID), filepath.Join(cfg.Dir, cfg.ID)} {
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Fatalf("cancel cleanup kept %s: %v", file, err)
+		}
+	}
+}
+
+func TestSelectiveCancelRemovesPartialState(t *testing.T) {
+	meta, _, _ := localSelectionSeeder(t)
+	cfg := selectionConfig(t, meta)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg.DownloadKBps = 16
+	cfg.OnProgress = func(done, total int64) {
+		if done > 0 && done < total {
+			cancel()
+		}
+	}
+	if _, err := Run(ctx, cfg); !errors.Is(err, context.Canceled) {
+		t.Fatalf("partial run: %v", err)
+	}
+	if _, err := os.Stat(scratchPath(cfg.StateDir, cfg.ID)); err != nil {
+		t.Fatalf("partial scratch missing: %v", err)
+	}
+	Cleanup(cfg.StateDir, cfg.ID, cfg.Dir)
+	for _, file := range []string{databasePath(cfg.StateDir, cfg.ID), selectionPath(cfg.StateDir, cfg.ID), scratchPath(cfg.StateDir, cfg.ID), filepath.Join(cfg.Dir, cfg.ID)} {
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Fatalf("cancel cleanup kept %s: %v", file, err)
+		}
+	}
+}
+
+func TestSelectiveRejectsPreexistingSymlinkOutput(t *testing.T) {
+	meta, _, _ := localSelectionSeeder(t)
+	cfg := selectionConfig(t, meta)
+	outside := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(cfg.Dir, cfg.ID), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(cfg.Dir, cfg.ID, "bundle")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := Run(ctx, cfg); err == nil {
+		t.Fatal("selected path through symlink was accepted")
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("outside destination changed: %v, %v", entries, err)
+	}
+}
