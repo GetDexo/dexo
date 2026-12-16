@@ -73,6 +73,11 @@ On Linux, run `sha256sum -c SHA256SUMS`. On macOS, run `shasum -a 256 -c SHA256S
 
 ## macOS and Linux
 
+Homebrew users can install the pinned public v0.2.12 release through the
+[repository tap and setup guide](../packaging/homebrew/README.md). Homebrew
+manages this installation independently of the helper below. The following
+portable helper instructions apply outside Homebrew.
+
 Extract `dexo-VERSION-OS-ARCH.tar.gz` into a temporary directory you own. From the extracted archive folder, run:
 
 ```sh
