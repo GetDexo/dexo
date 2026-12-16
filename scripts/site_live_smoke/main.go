@@ -1,7 +1,7 @@
 // Command site_live_smoke checks Dexo's site adapter against a small public
 // Wikimedia Commons fixture using an externally installed yt-dlp. The -audio
 // option also checks FFmpeg extraction; -peertube and -archiveorg check two
-// additional extractors.
+// additional extractors. -youtube-only checks a small public test clip.
 // It is opt-in because it depends on live websites and never belongs in ordinary CI.
 package main
 
@@ -28,6 +28,10 @@ const peerTubeURL = "https://video.blender.org/w/4f9qYWd4X5gE1Ffr2knZGL"
 // domain. Its derivative MP4 format 0 was 4.13 MiB when this smoke was added.
 const archiveOrgURL = "https://archive.org/details/Election_Ads/Commercial-Nixon1960ElectionAdToughonDefense.mpg"
 
+// A ten-second public test clip. Format 160 is a small video-only MP4, so this
+// check does not require FFmpeg or depend on audio/video merge behavior.
+const youTubeURL = "https://www.youtube.com/watch?v=DTi8wZ1a1TA"
+
 type job struct {
 	ID    string   `json:"id"`
 	State string   `json:"state"`
@@ -36,7 +40,7 @@ type job struct {
 }
 
 func main() {
-	var withAudio, withPeerTube, withArchiveOrg, archiveOrgOnly bool
+	var withAudio, withPeerTube, withArchiveOrg, archiveOrgOnly, youTubeOnly bool
 	for _, arg := range os.Args[1:] {
 		switch arg {
 		case "-audio":
@@ -47,14 +51,16 @@ func main() {
 			withArchiveOrg = true
 		case "-archiveorg-only":
 			archiveOrgOnly = true
+		case "-youtube-only":
+			youTubeOnly = true
 		default:
-			fail(errors.New("run from the repository root: go run ./scripts/site_live_smoke [-audio] [-peertube] [-archiveorg] | -archiveorg-only"))
+			fail(errors.New("run from the repository root: go run ./scripts/site_live_smoke [-audio] [-peertube] [-archiveorg] | -archiveorg-only | -youtube-only"))
 		}
 	}
-	if archiveOrgOnly && (withAudio || withPeerTube || withArchiveOrg) {
-		fail(errors.New("-archiveorg-only cannot be combined with other options"))
+	if (archiveOrgOnly || youTubeOnly) && (withAudio || withPeerTube || withArchiveOrg || (archiveOrgOnly && youTubeOnly)) {
+		fail(errors.New("-archiveorg-only and -youtube-only cannot be combined with other options"))
 	}
-	if err := smoke(withAudio, withPeerTube, withArchiveOrg, archiveOrgOnly); err != nil {
+	if err := smoke(withAudio, withPeerTube, withArchiveOrg, archiveOrgOnly, youTubeOnly); err != nil {
 		fail(err)
 	}
 }
@@ -64,7 +70,7 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-func smoke(withAudio, withPeerTube, withArchiveOrg, archiveOrgOnly bool) error {
+func smoke(withAudio, withPeerTube, withArchiveOrg, archiveOrgOnly, youTubeOnly bool) error {
 	if _, err := exec.LookPath("yt-dlp"); err != nil {
 		return errors.New("yt-dlp must be installed on PATH; run dxo doctor first")
 	}
@@ -105,6 +111,9 @@ func smoke(withAudio, withPeerTube, withArchiveOrg, archiveOrgOnly bool) error {
 	defer command(goodEnv, cli, "shutdown")
 	if archiveOrgOnly {
 		return smokeArchiveOrg(temp, goodEnv, cli)
+	}
+	if youTubeOnly {
+		return smokeYouTube(temp, goodEnv, cli)
 	}
 
 	metadataDir := filepath.Join(temp, "metadata")
@@ -311,6 +320,64 @@ func smokeArchiveOrg(temp string, env []string, cli string) error {
 		return fmt.Errorf("queued Archive.org media differs from direct (%d versus %d bytes): %w", len(queuedMedia), len(direct), err)
 	}
 	fmt.Printf("verified Archive.org metadata, direct and queued public-domain MP4 (%d bytes)\n", len(direct))
+	return nil
+}
+
+func smokeYouTube(temp string, env []string, cli string) error {
+	metadataDir := filepath.Join(temp, "youtube-metadata")
+	directDir := filepath.Join(temp, "youtube-direct")
+	queueDir := filepath.Join(temp, "youtube-queue")
+	for _, dir := range []string{metadataDir, directDir, queueDir} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
+	}
+	metaOut, err := command(env, cli, "site", "-metadata-only", "-dir", metadataDir, youTubeURL)
+	if err != nil {
+		return fmt.Errorf("YouTube metadata: %s: %w", metaOut, err)
+	}
+	metaPath := strings.TrimSpace(string(metaOut))
+	if err := containedFile(metadataDir, metaPath); err != nil {
+		return fmt.Errorf("YouTube metadata: %w", err)
+	}
+	metaBytes, err := os.ReadFile(metaPath)
+	if err != nil || len(metaBytes) == 0 || len(metaBytes) > 16<<20 {
+		return fmt.Errorf("YouTube metadata size/read: %d bytes: %w", len(metaBytes), err)
+	}
+	var info struct {
+		ID           string `json:"id"`
+		Title        string `json:"title"`
+		ExtractorKey string `json:"extractor_key"`
+		Duration     int    `json:"duration"`
+	}
+	if err := json.Unmarshal(metaBytes, &info); err != nil || info.ID != "DTi8wZ1a1TA" || info.Title == "" || info.ExtractorKey != "Youtube" || info.Duration != 10 {
+		return fmt.Errorf("unexpected YouTube test clip metadata: %+v: %w", info, err)
+	}
+	directOut, err := command(env, cli, "site", "-format", "160", "-dir", directDir, youTubeURL)
+	if err != nil {
+		return fmt.Errorf("direct YouTube media: %s: %w", directOut, err)
+	}
+	direct, err := readSmallMP4(directDir, strings.TrimSpace(string(directOut)))
+	if err != nil {
+		return fmt.Errorf("direct YouTube media: %w", err)
+	}
+	added, err := command(env, cli, "add", "-json", "-type", "site", "-format", "160", "-dir", queueDir, youTubeURL)
+	if err != nil {
+		return fmt.Errorf("queued YouTube media: %s: %w", added, err)
+	}
+	var queued job
+	if err := json.Unmarshal(added, &queued); err != nil || queued.ID == "" {
+		return fmt.Errorf("invalid queued YouTube job: %s: %w", added, err)
+	}
+	completed, err := awaitJob(env, cli, queued.ID, "completed")
+	if err != nil || len(completed.Files) != 1 {
+		return fmt.Errorf("queued YouTube media: %+v: %w", completed, err)
+	}
+	queuedMedia, err := readSmallMP4(queueDir, completed.Files[0])
+	if err != nil || !bytes.Equal(direct, queuedMedia) {
+		return fmt.Errorf("queued YouTube media differs from direct (%d versus %d bytes): %w", len(queuedMedia), len(direct), err)
+	}
+	fmt.Printf("verified YouTube test clip metadata, direct and queued format 160 MP4 (%d bytes)\n", len(direct))
 	return nil
 }
 

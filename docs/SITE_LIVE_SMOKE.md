@@ -30,6 +30,14 @@ go run ./scripts/site_live_smoke -archiveorg-only
 
 This uses a [public-domain election ad on Internet Archive](https://archive.org/details/Election_Ads/Commercial-Nixon1960ElectionAdToughonDefense.mpg) and selects its small derivative MP4 format. It verifies metadata, a bounded MP4 in a disposable directory, and byte-for-byte equality between direct and queued downloads. The media is deleted after the run and is not redistributed. Add `-archiveorg` to the regular smoke to include this check after Commons, audio, and PeerTube as requested. The independent mode remains useful if another site is temporarily unavailable or rate-limits the runner.
 
+To check a third independent extractor without depending on the other sites, run:
+
+```sh
+go run ./scripts/site_live_smoke -youtube-only
+```
+
+This uses a [ten-second public YouTube test clip](https://www.youtube.com/watch?v=DTi8wZ1a1TA). It validates `Youtube` metadata and chooses format `160`, a small video-only MP4. Both direct and queued Dexo downloads must produce the same bounded MP4 bytes inside disposable directories. The fixture is downloaded for a temporary compatibility check and is not redistributed. It does not test audio, merging, login, age restrictions, DRM, or other YouTube videos. Because YouTube frequently changes its player, this independent check is opt-in and a failure needs investigation before attributing it to Dexo.
+
 The audio option downloads the same tiny fixture as WAV through both `dxo site` and a queued `dxo add -type site` job. It checks both resulting paths are inside disposable output directories, have a WAV header and a decodable PCM stream according to `ffprobe`, and contain identical bytes. All dependencies are invoked from `PATH`; the smoke does not install them.
 
 The command builds a disposable `dxo`, checks that port `127.0.0.1:39009` is free, and creates a temporary `DEXO_HOME` and output directories. It tests a metadata-only site command, a direct WebM download, a queued job that fails because the test service cannot find `yt-dlp`, and a retry of that same job after restarting the service with `yt-dlp` on `PATH`. It compares the direct and queued WebM bytes, checks the file header and size, and shuts down the temporary service before removing its files. It refuses to run if another Dexo service already owns the port; stop that service deliberately before retrying. It does not use the default Dexo home, browser profile, or an account.
@@ -38,7 +46,7 @@ The fixture is a live external site. A failed run may mean Commons changed or is
 
 Maintainers can also dispatch the [manual Linux and Windows workflow](../.github/workflows/site-live-smoke.yml) from GitHub Actions. It installs a current yt-dlp and FFmpeg on disposable runners, then executes the smoke with `-audio -peertube`; it never changes a developer's local installation.
 
-The same workflow runs the independent Archive.org check as separate Linux and Windows jobs, so a Commons or PeerTube outage does not hide its result.
+The same workflow runs the independent Archive.org check as separate Linux and Windows jobs, and the YouTube check as separate Linux, macOS, and Windows jobs, so a Commons or PeerTube outage does not hide those results.
 
 On 2026-12-16, the smoke passed on macOS arm64 with the official yt-dlp `2026.12.12` binary, whose published SHA-256 checksum was verified. It saved a 15,558-byte WebM through the direct and queued paths and exercised failed-job retry after a missing-tool error. This is one site and one host, not evidence that every site or desktop platform works.
 
@@ -55,3 +63,5 @@ The [hosted Linux and Windows two-site run](https://github.com/GetDexo/dexo/acti
 On 2026-12-17, the independent Archive.org smoke passed locally on macOS arm64 with yt-dlp `2025.10.14`. Its `ArchiveOrg` metadata identified the selected item, and direct and queued format `0` MP4 downloads matched at 4,330,426 bytes. The combined Commons smoke was blocked earlier by Commons HTTP 429 rate limiting in this environment; the Archive.org result does not imply that Commons passed on this date or that other Archive.org items are supported.
 
 The [hosted Linux and Windows Archive.org jobs](https://github.com/GetDexo/dexo/actions/runs/49883947401) also passed with yt-dlp `2026.12.12`, each matching the same 4,330,426-byte direct and queued MP4. The existing Commons and PeerTube jobs passed in that workflow too. This checks one item per extractor and does not establish broad site compatibility.
+
+On 2026-12-17, the independent YouTube smoke passed locally on macOS arm64 with the official yt-dlp `2026.12.12` binary (published SHA-256 verified). Its `Youtube` metadata identified the ten-second test clip; direct and queued format `160` MP4 files matched at 26,022 bytes. This is one specific public video and a video-only format, not broad YouTube support. Hosted cross-platform results are pending the first manual workflow dispatch after this check is merged.
