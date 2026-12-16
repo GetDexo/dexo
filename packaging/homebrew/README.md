@@ -60,3 +60,14 @@ Maintainers can run the opt-in **Public Linux Homebrew install smoke** GitHub
 Actions workflow after changing the formula. It installs the pinned public
 release on a disposable Ubuntu runner, checks the CLI and native host binaries,
 and uninstalls without modifying a user's machine.
+
+For the next release, download its six portable archives and `SHA256SUMS` into
+one directory, then run:
+
+```sh
+python3 scripts/update_package_manifests.py --version vX.Y.Z --release-dir /path/to/release
+```
+
+The command checks the bytes against
+`SHA256SUMS`, validates each archive's required contents, and refreshes both
+this formula and the Scoop manifest. Review and commit both changes together.

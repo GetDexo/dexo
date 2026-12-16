@@ -43,3 +43,13 @@ You can omit unused browser flags. The Scoop uninstall removes the app files, CL
 To validate a new release manifest against the published ZIPs before committing it, run `python3 scripts/verify_scoop_manifest.py --release-dir /path/to/downloaded/release/files` from the repository root. The directory must include both Windows ZIPs and `SHA256SUMS`.
 
 Maintainers can run the opt-in **Public Windows Scoop install smoke** GitHub Actions workflow after merging a manifest change. It installs from the public release URL on a disposable Windows runner, checks the CLI shims and desktop shortcut, then uninstalls. It does not modify a user's machine.
+
+To refresh this manifest and the Homebrew formula together after a release,
+download its six portable archives and `SHA256SUMS` into one directory and run:
+
+```sh
+python3 scripts/update_package_manifests.py --version vX.Y.Z --release-dir /path/to/release
+```
+
+The command verifies checksums and archive contents before
+writing either file. Review and commit both changes together.
