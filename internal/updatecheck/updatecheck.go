@@ -53,6 +53,12 @@ func parseVersion(raw string) (version, error) {
 	return result, nil
 }
 
+// ValidReleaseVersion accepts only a bounded semantic release tag.
+func ValidReleaseVersion(raw string) bool {
+	_, err := parseVersion(raw)
+	return err == nil
+}
+
 func numeric(value string) bool {
 	for _, b := range []byte(value) {
 		if b < '0' || b > '9' {

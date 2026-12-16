@@ -68,6 +68,38 @@ func TestInstallUpgradeAndUninstall(t *testing.T) {
 	}
 }
 
+func TestUpgradeRollsBackWhenPostInstallFails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test fixture uses a POSIX failing helper script")
+	}
+	oldSource := fixture(t)
+	newSource := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(oldSource, target, browserOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	oldReadme, err := os.ReadFile(filepath.Join(target, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newSource, "README.md"), []byte("new version"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newSource, program("dexo-host-install")), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := installFrom(newSource, target, browserOptions{firefox: true}); err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("expected rollback, got %v", err)
+	}
+	if err := verifyInstalled(target); err != nil {
+		t.Fatalf("old install invalid after rollback: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(target, "README.md"))
+	if err != nil || string(got) != string(oldReadme) {
+		t.Fatalf("old README changed: %q, %v", got, err)
+	}
+}
+
 func TestRefusesForeignAndModifiedInstallation(t *testing.T) {
 	source := fixture(t)
 	target := filepath.Join(t.TempDir(), "app")

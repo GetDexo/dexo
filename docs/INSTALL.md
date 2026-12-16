@@ -4,7 +4,7 @@ Run `dxo doctor` after installation to check the current CLI/service binary, adj
 
 Run `dexo-install status` to inspect the helper-managed installation at the default location, or `dexo-install status -to /absolute/path` for a custom location. Add `-json` for structured output. This command reads the installation receipt and file hashes, desktop launcher, autostart entry, and Chrome, Edge, and Firefox native-host registrations. It does not change files, registry values, or running processes. `not_installed` means the target directory is absent; `foreign` means an existing entry cannot be attributed to this installation; `modified` means a receipt-owned item differs; `missing` means a receipt-owned launcher or autostart entry is gone; and `incomplete` means a Windows browser manifest and registry pointer disagree. `absent` means an optional entry was not found, while `error` reports a read or environment failure. A status report can contain several of these states at once. The command reports local installation state, not whether the service is currently running or whether a browser extension is installed.
 
-Dexo currently ships as portable archives with a per-user installation helper. There is no signed system installer, automatic update mechanism, or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
+Dexo currently ships as portable archives with a per-user installation helper. There is no signed system installer or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
 
 Run `dxo update check` to compare your installed `dxo` version with the
 latest public GitHub release. Use `dxo update check -json` for machine-readable
@@ -14,8 +14,49 @@ It ignores drafts and prereleases, verifies the release
 tag as semantic version data, and never downloads or installs a binary.
 Development builds (`dev`) report an unknown comparison rather than claiming
 an update is available. If GitHub has no public release or cannot be reached,
-the command reports an error. Install an update manually using the verified
-archive steps below.
+the command reports an error.
+
+### Install a public update
+
+The following commands are **opt-in**. They use the latest stable public
+release and leave job history and the service token outside the installation
+folder. First stop the service and wait for `dxo shutdown` to return:
+
+```sh
+dxo shutdown
+dxo update install
+```
+
+On Windows use the same commands in PowerShell. If Dexo was installed to a
+custom directory, pass `-to` with that directory. `dxo update install`
+refuses to start while the local service is running. It downloads
+`SHA256SUMS` and the matching operating-system/CPU archive from fixed HTTPS
+GitHub release URLs, checks the archive's SHA-256, and unpacks regular files
+into a new directory under your user cache. Archive extraction rejects path
+traversal, symlinks, duplicate paths, and oversized content. The updater then
+runs the verified release's `dexo-install` from outside the installation **after the CLI exits**,
+so Windows can release the old executable before replacement. The installed
+helper verifies its receipt and refuses modified or foreign installations.
+For an existing managed installation, it restores the previous files if the
+staging swap or a later launcher, autostart, or browser-registration step
+fails. A failure while deleting the old backup after a successful swap can
+leave the new files installed and report an error; `dexo-install status`
+identifies that state. The command
+prints a path to `update-result.txt`; read that file to confirm `installed`
+before starting Dexo again. If it says `failed`, inspect `update-log.txt` in
+the same directory and run `dexo-install status`. The prepared release stays
+in the cache for inspection; delete it when no longer needed.
+
+Use `dxo update prepare [-dir DIR]` to fetch, verify, and extract the release
+without installing it. It prints the external `dexo-install install -from ...`
+command to run after stopping the service. This path is useful if you prefer
+to inspect the archive or run the installer yourself. The new installer must
+be run from outside the destination folder on Windows.
+
+The checksum is a corruption and consistency check of files served by the
+same GitHub release; it is **not a publisher signature**. HTTPS and control
+of the `GetDexo/dexo` release account remain part of the trust model. There
+is no unattended update or silent restart of downloads.
 
 The archive and per-user installation include third-party license texts in `third_party/NOTICES.md`, and source copies for the MPL 2.0 modules listed in `third_party/SOURCE.md`.
 

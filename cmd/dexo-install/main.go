@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -39,6 +40,10 @@ type browserOptions struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "apply-update" {
+		failIf(runApplyUpdate(os.Args[2:]))
+		return
+	}
 	if len(os.Args) < 2 || (os.Args[1] != "install" && os.Args[1] != "uninstall" && os.Args[1] != "status") {
 		fail(errors.New("usage: dexo-install install [-from DIR] [-to DIR] [-desktop] [-autostart] [-chrome-id ID] [-edge-id ID] [-firefox] | dexo-install uninstall [-to DIR] [-desktop] [-autostart] [-chrome] [-edge] [-firefox] | dexo-install status [-to DIR] [-json]"))
 	}
@@ -102,6 +107,49 @@ func main() {
 		failIf(uninstallFrom(target, options))
 		fmt.Println("Removed Dexo from", target)
 	}
+}
+
+// apply-update runs from the verified release outside the installation.
+// The parent CLI holds Windows executables open; wait until it exits before
+// replacing the installation directory.
+func runApplyUpdate(args []string) error {
+	f := flag.NewFlagSet("apply-update", flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	from := f.String("from", "", "verified extracted release")
+	to := f.String("to", "", "installed directory")
+	waitPID := f.String("wait-pid", "", "parent CLI process")
+	result := f.String("result", "", "update result file")
+	if err := f.Parse(args); err != nil || f.NArg() != 0 || *from == "" || *to == "" || *result == "" {
+		return errors.New("invalid internal update handoff")
+	}
+	pid, err := strconv.Atoi(*waitPID)
+	if err != nil || pid <= 0 || pid == os.Getpid() {
+		return errors.New("invalid update parent process")
+	}
+	if _, err := os.Stat(filepath.Join(*from, program("dexo-install"))); err != nil {
+		return fmt.Errorf("prepared release missing installer: %w", err)
+	}
+	wait, err := parentWaiter(pid)
+	if err != nil {
+		return err
+	}
+	fmt.Println("READY")
+	if err := wait(); err != nil {
+		return recordUpdateResult(*result, err)
+	}
+	err = installFrom(*from, *to, browserOptions{})
+	return recordUpdateResult(*result, err)
+}
+
+func recordUpdateResult(path string, updateErr error) error {
+	message := "installed\n"
+	if updateErr != nil {
+		message = "failed: " + updateErr.Error() + "\n"
+	}
+	if err := os.WriteFile(path, []byte(message), 0600); err != nil {
+		return fmt.Errorf("record update result: %w", err)
+	}
+	return updateErr
 }
 
 func failIf(err error) {
@@ -236,11 +284,28 @@ func installFrom(source, target string, browsers browserOptions) error {
 		}
 		return err
 	}
+	postErr := finishInstall(target, browsers)
+	if postErr != nil {
+		if backup != "" {
+			if err := os.RemoveAll(target); err != nil {
+				return fmt.Errorf("upgrade failed: %w; old files remain at %s; cannot clear new files: %v", postErr, backup, err)
+			}
+			if err := os.Rename(backup, target); err != nil {
+				return fmt.Errorf("upgrade failed: %w; old files remain at %s; restore failed: %v", postErr, backup, err)
+			}
+			return fmt.Errorf("upgrade rolled back: %w", postErr)
+		}
+		return postErr
+	}
 	if backup != "" {
 		if err := os.RemoveAll(backup); err != nil {
 			return fmt.Errorf("installed but could not remove old copy %s: %w", backup, err)
 		}
 	}
+	return nil
+}
+
+func finishInstall(target string, browsers browserOptions) error {
 	if browsers.desktop {
 		if err := installDesktopLauncher(target, runtime.GOOS); err != nil {
 			return fmt.Errorf("files installed, desktop launcher failed: %w", err)

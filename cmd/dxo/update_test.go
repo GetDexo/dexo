@@ -37,7 +37,7 @@ func TestUpdateCheckOutputAndArguments(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Status != "update_available" || result.UpdateAvailable == nil || !*result.UpdateAvailable {
 		t.Fatalf("JSON output: %s, %v", out.String(), err)
 	}
-	for _, args := range [][]string{{}, {"install"}, {"check", "extra"}, {"check", "-unknown"}} {
+	for _, args := range [][]string{{}, {"install", "-unknown"}, {"prepare", "-to", "x"}, {"check", "extra"}, {"check", "-unknown"}} {
 		if err := runUpdate(context.Background(), args, &out, check); err == nil {
 			t.Fatalf("accepted args %q", args)
 		}
@@ -46,5 +46,14 @@ func TestUpdateCheckOutputAndArguments(t *testing.T) {
 		return updatecheck.Result{}, errors.New("offline")
 	}); err == nil {
 		t.Fatal("network failure hidden")
+	}
+}
+
+func TestUpdateCommandQuoting(t *testing.T) {
+	if got := shellQuote("/tmp/a'b $x"); got != `'/tmp/a'"'"'b $x'` {
+		t.Fatalf("POSIX quote = %q", got)
+	}
+	if got := powershellQuote(`C:\Dexo's app`); got != `'C:\Dexo''s app'` {
+		t.Fatalf("PowerShell quote = %q", got)
 	}
 }
