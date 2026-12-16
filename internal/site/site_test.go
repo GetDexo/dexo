@@ -93,6 +93,87 @@ func TestSubtitleArgsAndValidation(t *testing.T) {
 	}
 }
 
+func TestMetadataOnlyArgsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	args, err := (Config{URL: "https://example.com/watch", Dir: dir, MetadataOnly: true}).Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--ignore-config", "--quiet", "--ignore-no-formats-error", "--dump-single-json", "--no-playlist", "--", "https://example.com/watch"}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("metadata arguments = %q; want %q", args, want)
+	}
+	args, err = (Config{URL: "https://example.com/playlist", Dir: dir, MetadataOnly: true, Playlist: true}).Args()
+	if err != nil || !reflect.DeepEqual(args, []string{"--ignore-config", "--quiet", "--ignore-no-formats-error", "--dump-single-json", "--", "https://example.com/playlist"}) {
+		t.Fatalf("playlist metadata arguments = %q, %v", args, err)
+	}
+	for _, config := range []Config{
+		{Format: "18"}, {AudioFormat: "mp3"}, {SubtitleLang: "en"}, {AutoSubtitles: true},
+	} {
+		config.URL, config.Dir, config.MetadataOnly = "https://example.com/watch", dir, true
+		if _, err := config.Args(); err == nil {
+			t.Fatalf("accepted metadata combination %+v", config)
+		}
+	}
+}
+
+func TestMetadataOnlyRunWritesPrivateJSON(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin, dir := t.TempDir(), t.TempDir()
+	argsFile := filepath.Join(bin, "args")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$DEXO_ARGS_FILE\"\nprintf '%s\\n' '{\"id\":\"video-1\",\"title\":\"Example\"}'\n"
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DEXO_ARGS_FILE", argsFile)
+	for i := 0; i < 2; i++ {
+		files, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: dir, MetadataOnly: true})
+		if err != nil || len(files) != 1 {
+			t.Fatalf("metadata run = %q, %v", files, err)
+		}
+		if filepath.Dir(files[0]) != dir || !strings.HasSuffix(files[0], ".info.json") {
+			t.Fatalf("unsafe output path %q", files[0])
+		}
+		info, err := os.Stat(files[0])
+		if err != nil || info.Mode().Perm() != 0600 {
+			t.Fatalf("metadata permissions = %v, %v", info, err)
+		}
+		data, err := os.ReadFile(files[0])
+		if err != nil || string(data) != "{\"id\":\"video-1\",\"title\":\"Example\"}\n" {
+			t.Fatalf("metadata file = %q, %v", data, err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("metadata files = %v, %v", entries, err)
+	}
+	args, err := os.ReadFile(argsFile)
+	if err != nil || string(args) != "--ignore-config\n--quiet\n--ignore-no-formats-error\n--dump-single-json\n--no-playlist\n--\nhttps://example.com/watch\n" {
+		t.Fatalf("yt-dlp arguments = %q, %v", args, err)
+	}
+}
+
+func TestMetadataOnlyRunRejectsInvalidOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	bin, dir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte("#!/bin/sh\nprintf '%s\\n' 'not JSON'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if _, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: dir, MetadataOnly: true}); err == nil || !strings.Contains(err.Error(), "valid metadata") {
+		t.Fatalf("invalid metadata error = %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected metadata files = %v, %v", entries, err)
+	}
+}
+
 func TestListFormatsUsesSafeArguments(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell test fixture")

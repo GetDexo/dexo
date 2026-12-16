@@ -40,12 +40,14 @@ function scheduledTime(value) {
 function setConnected(connected) {
   document.getElementById("auth-message").classList.toggle("hidden", connected);
   for (const current of [form, batchForm, settingsForm]) current.querySelectorAll("input, button, select, textarea").forEach((element) => { element.disabled = !connected; });
-  form.elements.format.disabled = !connected || form.elements.type.value !== "site";
-  form.elements.audioFormat.disabled = !connected || form.elements.type.value !== "site";
-  form.elements.subtitleLang.disabled = !connected || form.elements.type.value !== "site";
-  form.elements.subtitleFormat.disabled = !connected || form.elements.type.value !== "site";
-  form.elements.autoSubtitles.disabled = !connected || form.elements.type.value !== "site";
-  document.getElementById("list-formats").disabled = !connected || form.elements.type.value !== "site";
+  const mediaSite = connected && form.elements.type.value === "site" && !form.elements.metadataOnly.checked;
+  form.elements.format.disabled = !mediaSite;
+  form.elements.audioFormat.disabled = !mediaSite;
+  form.elements.subtitleLang.disabled = !mediaSite;
+  form.elements.subtitleFormat.disabled = !mediaSite;
+  form.elements.autoSubtitles.disabled = !mediaSite;
+  form.elements.metadataOnly.disabled = !connected || form.elements.type.value !== "site";
+  document.getElementById("list-formats").disabled = !mediaSite;
   document.getElementById("refresh").disabled = !connected;
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
   document.getElementById("category-filter").disabled = !connected;
@@ -155,6 +157,7 @@ function jobCard(job) {
     ...(job.subtitle_lang ? [["Subtitle language", job.subtitle_lang]] : []),
     ...(job.subtitle_format ? [["Subtitle format", job.subtitle_format]] : []),
     ...(job.auto_subtitles ? [["Generated captions", "Included"]] : []),
+    ...(job.metadata_only ? [["Job mode", "Metadata JSON only"]] : []),
     ...(job.proxy_url ? [["HTTP proxy", job.proxy_url]] : []),
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
   for (const mirror of job.mirrors || []) lines.append(textElement("p", "", `Mirror: ${mirror}`));
@@ -231,6 +234,7 @@ function updateAuthFields() {
 
 function updateType() {
   const site = form.elements.type.value === "site";
+  const mediaSite = site && !form.elements.metadataOnly.checked;
   const metalink = form.elements.type.value === "metalink";
   const torrent = form.elements.type.value === "torrent";
   const ftp = form.elements.type.value === "ftp";
@@ -246,18 +250,20 @@ function updateType() {
   form.elements.url.placeholder = torrent ? "magnet:?xt=urn:btih:… or /path/to/file.torrent" : "https://example.com/archive.zip";
   document.getElementById("parts-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("playlist-field").classList.toggle("hidden", !site);
-  document.getElementById("audio-format-field").classList.toggle("hidden", !site);
-  document.getElementById("subtitle-field").classList.toggle("hidden", !site);
-  document.getElementById("format-field").classList.toggle("hidden", !site);
+  document.getElementById("metadata-only-field").classList.toggle("hidden", !site);
+  document.getElementById("audio-format-field").classList.toggle("hidden", !mediaSite);
+  document.getElementById("subtitle-field").classList.toggle("hidden", !mediaSite);
+  document.getElementById("format-field").classList.toggle("hidden", !mediaSite);
   document.getElementById("torrent-files-field").classList.toggle("hidden", !torrent);
   document.getElementById("inspect-torrent").disabled = !torrent || !token;
   if (!torrent) clearTorrentPreview();
-  form.elements.format.disabled = !site || !token;
-  form.elements.audioFormat.disabled = !site || !token;
-  form.elements.subtitleLang.disabled = !site || !token;
-  form.elements.subtitleFormat.disabled = !site || !token;
-  form.elements.autoSubtitles.disabled = !site || !token;
-  document.getElementById("list-formats").disabled = !site || !token;
+  form.elements.format.disabled = !mediaSite || !token;
+  form.elements.audioFormat.disabled = !mediaSite || !token;
+  form.elements.subtitleLang.disabled = !mediaSite || !token;
+  form.elements.subtitleFormat.disabled = !mediaSite || !token;
+  form.elements.autoSubtitles.disabled = !mediaSite || !token;
+  form.elements.metadataOnly.disabled = !site || !token;
+  document.getElementById("list-formats").disabled = !mediaSite || !token;
   document.getElementById("sha256-field").classList.toggle("hidden", site || metalink || torrent || remote);
   document.getElementById("bandwidth-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("proxy-field").classList.toggle("hidden", site || torrent || remote);
@@ -268,6 +274,7 @@ function updateType() {
 }
 
 form.elements.type.addEventListener("change", updateType);
+form.elements.metadataOnly.addEventListener("change", updateType);
 form.elements.authBasic.addEventListener("change", updateAuthFields);
 updateType();
 
@@ -287,7 +294,7 @@ form.addEventListener("submit", async (event) => {
     const body = {type: form.elements.type.value, url: form.elements.url.value.trim(), category: form.elements.category.value.trim()};
     const notBefore = scheduledTime(form.elements.notBefore.value);
     if (notBefore) body.not_before = notBefore;
-    if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); body.audio_format = form.elements.audioFormat.value; body.subtitle_lang = form.elements.subtitleLang.value.trim(); body.subtitle_format = form.elements.subtitleFormat.value; body.auto_subtitles = form.elements.autoSubtitles.checked; if (!body.subtitle_lang && (body.subtitle_format || body.auto_subtitles)) throw new Error("Choose a subtitle language before selecting its format or generated captions."); }
+    if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.metadata_only = form.elements.metadataOnly.checked; if (!body.metadata_only) { body.format = form.elements.format.value.trim(); body.audio_format = form.elements.audioFormat.value; body.subtitle_lang = form.elements.subtitleLang.value.trim(); body.subtitle_format = form.elements.subtitleFormat.value; body.auto_subtitles = form.elements.autoSubtitles.checked; if (!body.subtitle_lang && (body.subtitle_format || body.auto_subtitles)) throw new Error("Choose a subtitle language before selecting its format or generated captions."); } }
     else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
     else if (torrent) {
       body.dir = form.elements.output.value.trim();
@@ -316,6 +323,8 @@ form.addEventListener("submit", async (event) => {
     updateAuthFields();
     if (torrent) clearTorrentPreview();
     if (site) {
+      form.elements.metadataOnly.checked = false;
+      updateType();
       form.elements.format.value = "";
       form.elements.audioFormat.value = "";
       form.elements.subtitleLang.value = "";

@@ -131,6 +131,7 @@ func run(ctx context.Context, args []string) error {
 		subtitleLang := f.String("subtitle-lang", "", "download site subtitles for one language tag, such as en or pt-BR")
 		subtitleFormat := f.String("subtitle-format", "", "preferred subtitle format: best, srt, vtt, or ass")
 		autoSubtitles := f.Bool("auto-subs", false, "include automatically generated captions for the selected language")
+		metadataOnly := f.Bool("metadata-only", false, "save site metadata as a JSON file without downloading media")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		limitBPS := f.Int64("limit-bps", 0, "maximum aggregate bytes per second (0 = unlimited)")
 		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL for file and Metalink jobs")
@@ -167,6 +168,9 @@ func run(ctx context.Context, args []string) error {
 		}
 		if (*subtitleLang != "" || *subtitleFormat != "" || *autoSubtitles) && *jobType != "site" {
 			return errors.New("subtitle options are available for site jobs only")
+		}
+		if *metadataOnly && *jobType != "site" {
+			return errors.New("-metadata-only is available for site jobs only")
 		}
 		partsExplicit := false
 		f.Visit(func(item *flag.Flag) {
@@ -218,6 +222,7 @@ func run(ctx context.Context, args []string) error {
 			payload["format"] = *format
 			payload["audio_format"] = *audioFormat
 			payload["subtitle_lang"], payload["subtitle_format"], payload["auto_subtitles"] = *subtitleLang, *subtitleFormat, *autoSubtitles
+			payload["metadata_only"] = *metadataOnly
 		case "metalink":
 			if len(mirrors) > 0 {
 				return errors.New("-mirror is available for HTTP file jobs only")
@@ -449,13 +454,14 @@ func run(ctx context.Context, args []string) error {
 		subtitleLang := f.String("subtitle-lang", "", "download subtitles for one language tag")
 		subtitleFormat := f.String("subtitle-format", "", "preferred subtitle format: best, srt, vtt, or ass")
 		autoSubtitles := f.Bool("auto-subs", false, "include automatically generated captions for the selected language")
+		metadataOnly := f.Bool("metadata-only", false, "save metadata JSON without downloading media")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if f.NArg() != 1 {
 			return usage()
 		}
-		return site.Run(ctx, site.Config{URL: f.Arg(0), Dir: *output, Playlist: *playlist, Format: *format, AudioFormat: *audioFormat, SubtitleLang: *subtitleLang, SubtitleFormat: *subtitleFormat, AutoSubtitles: *autoSubtitles})
+		return site.Run(ctx, site.Config{URL: f.Arg(0), Dir: *output, Playlist: *playlist, Format: *format, AudioFormat: *audioFormat, SubtitleLang: *subtitleLang, SubtitleFormat: *subtitleFormat, AutoSubtitles: *autoSubtitles, MetadataOnly: *metadataOnly})
 	case "formats":
 		if len(args) != 2 {
 			return usage()
@@ -752,4 +758,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] URL | formats URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] URL | formats URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"

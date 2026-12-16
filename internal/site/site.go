@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -30,6 +31,7 @@ type Config struct {
 	SubtitleLang   string
 	SubtitleFormat string
 	AutoSubtitles  bool
+	MetadataOnly   bool
 	OnProgress     func(Progress)
 }
 
@@ -46,6 +48,9 @@ func (c Config) Args() ([]string, error) {
 	if err := ValidateSubtitles(c.SubtitleLang, c.SubtitleFormat, c.AutoSubtitles); err != nil {
 		return nil, err
 	}
+	if c.MetadataOnly && (c.Format != "" || c.AudioFormat != "" || c.SubtitleLang != "" || c.SubtitleFormat != "" || c.AutoSubtitles) {
+		return nil, errors.New("metadata-only jobs cannot select media, audio, or subtitles")
+	}
 	if c.Dir == "" {
 		return nil, errors.New("output directory is required")
 	}
@@ -55,6 +60,13 @@ func (c Config) Args() ([]string, error) {
 	}
 	if !info.IsDir() {
 		return nil, errors.New("output path is not a directory")
+	}
+	if c.MetadataOnly {
+		args := []string{"--ignore-config", "--quiet", "--ignore-no-formats-error", "--dump-single-json"}
+		if !c.Playlist {
+			args = append(args, "--no-playlist")
+		}
+		return append(args, "--", c.URL), nil
 	}
 	args := []string{"--ignore-config", "--quiet", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", c.Dir, "--print", "after_move:" + filePrefix + "%(filepath)s"}
 	if !c.Playlist {
@@ -211,6 +223,9 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.MetadataOnly {
+		return runMetadata(ctx, c, args)
+	}
 	path, err := exec.LookPath("yt-dlp")
 	if err != nil {
 		return nil, errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp")
@@ -270,6 +285,65 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 		return nil, errors.New("yt-dlp completed with no downloaded files")
 	}
 	return files, nil
+}
+
+const maxMetadataBytes = 16 << 20
+
+func runMetadata(ctx context.Context, c Config, args []string) ([]string, error) {
+	path, err := exec.LookPath("yt-dlp")
+	if err != nil {
+		return nil, errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp")
+	}
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.WaitDelay = 2 * time.Second
+	stdout := &boundedOutput{max: maxMetadataBytes}
+	stderr := &boundedOutput{max: 4096}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	err = cmd.Run()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if stdout.exceeded {
+		return nil, errors.New("yt-dlp metadata exceeds 16 MiB")
+	}
+	if err != nil {
+		if stderr.Len() > 0 {
+			detail := strings.ReplaceAll(stderr.String(), c.URL, "[URL]")
+			return nil, fmt.Errorf("yt-dlp: %w: %s", err, strings.TrimSpace(detail))
+		}
+		return nil, fmt.Errorf("yt-dlp: %w", err)
+	}
+	data := bytes.TrimSpace(stdout.Bytes())
+	var metadata map[string]json.RawMessage
+	if err := json.Unmarshal(data, &metadata); err != nil || len(metadata) == 0 {
+		return nil, errors.New("yt-dlp returned no valid metadata object")
+	}
+	file, err := os.CreateTemp(c.Dir, "dexo-meta-*.info.json")
+	if err != nil {
+		return nil, fmt.Errorf("create metadata file: %w", err)
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = os.Remove(file.Name())
+		}
+	}()
+	if _, err := file.Write(append(data, '\n')); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("write metadata file: %w", err)
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("sync metadata file: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return nil, fmt.Errorf("close metadata file: %w", err)
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	keep = true
+	return []string{file.Name()}, nil
 }
 
 func parseProgress(line string) (Progress, bool) {

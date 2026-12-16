@@ -210,6 +210,72 @@ func TestSubtitleOptionsRejectInvalidJobs(t *testing.T) {
 	}
 }
 
+func TestMetadataOnlyJobCompletesAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(dir, "result.info.json")
+	m.siteRun = func(_ context.Context, c site.Config) ([]string, error) {
+		if !c.MetadataOnly || c.Format != "" || c.AudioFormat != "" || c.Playlist {
+			t.Errorf("metadata config = %+v", c)
+		}
+		return []string{output}, nil
+	}
+	j, err := m.addSiteWithMetadataAt("https://example.com/watch", dir, false, "", "", "", "", false, true, "", nil)
+	if err != nil || !j.MetadataOnly {
+		t.Fatalf("metadata job = %+v, %v", j, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, j.ID, Completed)
+	got, err := m.Get(j.ID)
+	if err != nil || len(got.Files) != 1 || got.Files[0] != output {
+		t.Fatalf("completed metadata = %+v, %v", got, err)
+	}
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := reopened.Get(j.ID)
+	if err != nil || !stored.MetadataOnly || len(stored.Files) != 1 || stored.Files[0] != output {
+		t.Fatalf("stored metadata = %+v, %v", stored, err)
+	}
+}
+
+func TestMetadataOnlyAPIValidation(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := Handler(m, "secret")
+	for _, tc := range []struct {
+		body string
+		code int
+	}{
+		{`{"type":"site","url":"https://example.com/watch","dir":".","metadata_only":true}`, http.StatusCreated},
+		{`{"type":"site","url":"https://example.com/watch","dir":".","metadata_only":true,"format":"18"}`, http.StatusBadRequest},
+		{`{"type":"file","url":"https://example.com/archive.zip","output":"file.zip","metadata_only":true}`, http.StatusBadRequest},
+	} {
+		req := httptest.NewRequest("POST", "/v1/jobs", strings.NewReader(tc.body))
+		req.Header.Set("Authorization", "Bearer secret")
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != tc.code {
+			t.Fatalf("body %s: status = %d, want %d: %s", tc.body, res.Code, tc.code, res.Body.String())
+		}
+		if tc.code == http.StatusCreated {
+			var job Job
+			if err := json.Unmarshal(res.Body.Bytes(), &job); err != nil || !job.MetadataOnly {
+				t.Fatalf("API metadata job = %+v, %v", job, err)
+			}
+		}
+	}
+}
+
 func TestFormatDiscoveryRequiresAuth(t *testing.T) {
 	m, err := Open(t.TempDir())
 	if err != nil {
