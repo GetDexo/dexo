@@ -283,7 +283,7 @@ func installFrom(source, target string, browsers browserOptions) error {
 		}
 		return err
 	}
-	postErr := finishInstall(target, browsers)
+	postErr := finishInstall(target, browsers, oldExists)
 	if postErr != nil {
 		if backup != "" {
 			if err := restoreOldInstall(target, backup); err != nil {
@@ -296,6 +296,17 @@ func installFrom(source, target string, browsers browserOptions) error {
 	if backup != "" {
 		if err := discardOldBackup(backup); err != nil {
 			return fmt.Errorf("installed but could not remove old copy: %w", err)
+		}
+	}
+	// Keep the previous shortcut and its receipt hash intact until every
+	// rollback-capable upgrade step has completed. Otherwise a later failure
+	// could restore the old receipt beside a newly hashed shortcut.
+	if oldExists && browsers.desktop && runtime.GOOS == "windows" {
+		if err := installDesktopLauncher(target, runtime.GOOS); err != nil {
+			return fmt.Errorf("installed but Windows desktop launcher update failed: %w", err)
+		}
+		if err := recordWindowsShortcutHash(target); err != nil {
+			return fmt.Errorf("installed but Windows shortcut receipt update failed: %w", err)
 		}
 	}
 	return nil
@@ -383,8 +394,8 @@ func discardOldBackup(backup string) error {
 	return nil
 }
 
-func finishInstall(target string, browsers browserOptions) error {
-	if browsers.desktop {
+func finishInstall(target string, browsers browserOptions, upgrading bool) error {
+	if browsers.desktop && !(upgrading && runtime.GOOS == "windows") {
 		if err := installDesktopLauncher(target, runtime.GOOS); err != nil {
 			return fmt.Errorf("files installed, desktop launcher failed: %w", err)
 		}

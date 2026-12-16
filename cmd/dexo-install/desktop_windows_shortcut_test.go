@@ -163,3 +163,48 @@ func TestWindowsShortcutUpgradeAddsIcon(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWindowsShortcutSurvivesFailedUpgrade(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows Shell Link only")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
+	source := fixture(t)
+	target := filepath.Join(t.TempDir(), "app")
+	if err := installFrom(source, target, browserOptions{desktop: true}); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := desktopSpec(target, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldDigest, err := shortcutDigest(spec.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fixture's host installer is deliberately non-executable. Browser
+	// registration fails after the file swap, before shortcut migration.
+	err = installFrom(source, target, browserOptions{firefox: true})
+	if err == nil || !strings.Contains(err.Error(), "upgrade rolled back") {
+		t.Fatalf("expected rollback after host registration failure, got %v", err)
+	}
+	if err := verifyInstalled(target); err != nil {
+		t.Fatalf("restored install: %v", err)
+	}
+	if err := verifyWindowsShortcut(target, spec.path); err != nil {
+		t.Fatalf("restored shortcut ownership: %v", err)
+	}
+	gotDigest, err := shortcutDigest(spec.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotDigest != oldDigest {
+		t.Fatalf("shortcut changed during failed upgrade: %s != %s", gotDigest, oldDigest)
+	}
+	if err := uninstallFrom(target, browserOptions{}); err != nil {
+		t.Fatalf("uninstall restored version: %v", err)
+	}
+}

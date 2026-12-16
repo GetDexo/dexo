@@ -111,7 +111,17 @@ func replaceWindowsShortcut(path, staged, target string) error {
 		}
 		return err
 	}
-	// The old shortcut was already hash-verified and is no longer referenced.
+	// Update the receipt while the verified old shortcut is still available.
+	// If writing the receipt fails, restore its matching shortcut.
+	if err := recordWindowsShortcutHash(filepath.Dir(target)); err != nil {
+		if removeErr := os.Remove(path); removeErr != nil {
+			return fmt.Errorf("record shortcut receipt: %w; remove new shortcut: %v; old shortcut remains at %s", err, removeErr, backup)
+		}
+		if restoreErr := os.Rename(backup, path); restoreErr != nil {
+			return fmt.Errorf("record shortcut receipt: %w; old shortcut remains at %s; restore failed: %v", err, backup, restoreErr)
+		}
+		return fmt.Errorf("record shortcut receipt: %w", err)
+	}
 	// A cleanup failure does not invalidate the newly installed owned shortcut.
 	_ = os.Remove(backup)
 	return nil
