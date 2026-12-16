@@ -45,18 +45,18 @@ uninstall to `dexo-install`. It writes only under the current user's
 from the checkout matching the archive's version, with Go and NSIS installed:
 
 ```powershell
-./scripts/windows_installer/build.ps1 -Version v0.2.12 `
-  -Archive ./dist/dexo-v0.2.12-windows-amd64.zip `
+./scripts/windows_installer/build.ps1 -Version v0.2.13 `
+  -Archive ./dist/dexo-v0.2.13-windows-amd64.zip `
   -Checksums ./dist/SHA256SUMS `
-  -Output ./dist/Dexo-v0.2.12-windows-amd64-setup.exe
+  -Output ./dist/Dexo-v0.2.13-windows-amd64-setup.exe
 ```
 
 The wrapper checks SHA-256 and runs the release archive verifier before
 embedding files. Install normally or with `/S`; uninstall from Add/Remove
 Programs or with `%LOCALAPPDATA%\Dexo\Uninstall.exe /S`. Close the Dexo
 service before upgrading or uninstalling. The installer is **unsigned**. The
-next tag release workflow includes it in the draft under an `-unsigned.exe`
-filename and attaches a separate `INSTALLER_SHA256SUMS` file. Reviewers should
+v0.2.13 release includes it under an `-unsigned.exe` filename and attaches a
+separate `INSTALLER_SHA256SUMS` file. Reviewers should
 verify that checksum before running setup. The opt-in
 [Windows installer smoke](../../.github/workflows/windows-installer-smoke.yml)
 builds a fresh payload on a disposable Windows runner and checks install,
