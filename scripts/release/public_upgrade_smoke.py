@@ -191,7 +191,7 @@ def smoke(root, old, new):
             receipt(env, str(old_installer), target, "not_installed")
             if output.read_bytes() != Fixture.payload:
                 raise AssertionError("uninstall changed downloaded file")
-            print(f"PASS {system}/{arch}: public {old} → {new}; fixture, queue history, receipt, uninstall")
+            print(f"PASS {system}/{arch}: public {old} to {new}; fixture, queue history, receipt, uninstall")
         finally:
             server.shutdown()
             server.server_close()
