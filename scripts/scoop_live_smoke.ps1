@@ -1,4 +1,4 @@
-# Exercise the checked-in manifest against the published v0.2.12 Windows ZIP.
+# Exercise the checked-in manifest against its pinned public Windows ZIP.
 # Intended for an ephemeral GitHub-hosted Windows runner, not a user's machine.
 $ErrorActionPreference = 'Stop'
 $scoopRoot = Join-Path $env:RUNNER_TEMP 'dexo-scoop-live-smoke'
@@ -8,6 +8,10 @@ $env:DEXO_HOME = Join-Path $scoopRoot 'dexo-home'
 $scoopCheckout = Join-Path $scoopRoot 'apps\scoop\current'
 $scoopScript = Join-Path $scoopCheckout 'bin\scoop.ps1'
 $manifest = (Resolve-Path (Join-Path $PSScriptRoot '..\packaging\scoop\dexo.json')).Path
+$manifestVersion = (Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).version
+if ($manifestVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+    throw "Invalid Scoop manifest version: $manifestVersion"
+}
 $shortcut = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\Scoop Apps\Dexo.lnk'
 
 if (Test-Path $shortcut) {
@@ -30,7 +34,7 @@ try {
     $shim = Join-Path $scoopRoot 'shims\dxo.exe'
     if (!(Test-Path $shim)) { throw "Missing CLI shim: $shim" }
     $version = (& $shim version | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $version -ne 'dxo v0.2.12') {
+    if ($LASTEXITCODE -ne 0 -or $version -ne "dxo v$manifestVersion") {
         throw "Unexpected installed CLI version: $version"
     }
     $hostShim = Join-Path $scoopRoot 'shims\dexo-host-install.exe'
@@ -40,7 +44,7 @@ try {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
     $desktopTargets = @(
         (Join-Path $prefix 'dexo-desktop.exe'),
-        (Join-Path $scoopRoot 'apps\dexo\0.2.12\dexo-desktop.exe')
+        (Join-Path $scoopRoot "apps\dexo\$manifestVersion\dexo-desktop.exe")
     )
     if ($link.TargetPath -notin $desktopTargets -or !(Test-Path $link.TargetPath)) {
         throw "Desktop shortcut target is wrong: $($link.TargetPath)"

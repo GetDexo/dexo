@@ -67,7 +67,8 @@ if [[ ! -d "$prefix" || ! -x "$prefix/bin/dxo" || ! -x "$prefix/bin/dexo-native-
   exit 1
 fi
 version="$("$prefix/bin/dxo" version)"
-if [[ "$version" != "dxo v0.2.12" ]]; then
+expected_version="$("$brew" info --json=v2 "$formula" | python3 -c 'import json,sys; print(json.load(sys.stdin)["formulae"][0]["versions"]["stable"])')"
+if [[ ! "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$version" != "dxo v$expected_version" ]]; then
   echo "Unexpected Dexo version: $version" >&2
   exit 1
 fi
