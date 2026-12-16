@@ -22,11 +22,11 @@
         <button type="button" id="refresh" class="secondary">Refresh</button>
       </div>
       <section class="card add-card" aria-labelledby="add-title">
-        <div><h2 id="add-title">New download</h2><p>Add an HTTP file, anonymous FTP file, SSH-agent SFTP file, Metalink manifest, or site URL handled by an installed yt-dlp.</p></div>
+        <div><h2 id="add-title">New download</h2><p>Add an HTTP file, anonymous FTP file, SSH-agent SFTP file, Metalink manifest, torrent, or site URL handled by an installed yt-dlp.</p></div>
         <form id="add-form">
           <label for="type">Download type</label>
-          <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="site">Site media</option></select>
-          <label for="url">Download URL</label>
+          <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="torrent">Torrent</option><option value="site">Site media</option></select>
+          <label for="url" id="url-label">Download URL</label>
           <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url">
           <div class="form-row">
             <div class="grow"><label for="output" id="output-label">Save as</label><input id="output" name="output" type="text" placeholder="/path/to/Downloads/archive.zip" required autocomplete="off"><small id="output-help">Enter a full path on this computer. Existing files are protected.</small></div>
@@ -34,6 +34,7 @@
           </div>
           <div id="sha256-field"><label for="sha256">Expected SHA-256 (optional)</label><input id="sha256" name="sha256" type="text" pattern="[A-Fa-f0-9]{64}" placeholder="64-character hex digest" autocomplete="off"><small>Dexo verifies the complete file before publishing it.</small></div>
           <div id="bandwidth-field"><label for="limit-bps">Speed limit in bytes/second (optional)</label><input id="limit-bps" name="limitBps" type="number" min="0" step="1" value="0"><small>0 means unlimited. Applies to all connections in this job.</small></div>
+          <div id="proxy-field"><label for="proxy-url">HTTP proxy (optional)</label><input id="proxy-url" name="proxyUrl" type="url" placeholder="http://proxy.example:8080" autocomplete="off"><small>HTTP and HTTPS file or Metalink jobs only. Proxy credentials are not supported.</small></div>
           <label class="check hidden" id="playlist-field"><input id="playlist" name="playlist" type="checkbox"> Download playlist</label>
           <div id="format-field" class="hidden">
             <label for="format">Format ID (optional)</label>

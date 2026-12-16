@@ -13,6 +13,9 @@ go build -o dxo ./cmd/dxo
 ./dxo add -type metalink -dir ./downloads https://example.com/release.meta4
 ./dxo add -type ftp -o ./archive.zip ftp://example.com/pub/archive.zip
 ./dxo add -type sftp -o ./archive.zip sftp://user@example.com/var/pub/archive.zip
+./dxo add -type torrent -dir ./downloads 'magnet:?xt=urn:btih:…'
+./dxo add -type torrent -dir ./downloads ./release.torrent
+./dxo add -type file -o ./archive.zip -proxy http://proxy.example:8080 https://example.com/archive.zip
 ./dxo batch -dir ./downloads urls.txt
 ./dxo formats 'https://example.com/watch?v=123'
 ./dxo add -type site -format 18 -dir ./downloads 'https://example.com/watch?v=123'
@@ -38,7 +41,7 @@ For a one-shot download without the service:
 ./dxo get -o ./archive.zip -parts 4 https://example.com/archive.zip
 ```
 
-The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It retries bounded transient HTTP failures and never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination. Set `-limit-bps N` to cap the aggregate bytes per second of an HTTP or Metalink job.
+The HTTP engine validates byte-range responses and joins parallel parts when the server provides a strong validator; otherwise it uses one connection. It retries bounded transient HTTP failures and never overwrites an existing destination. Set `-sha256 HEX` on `add` or `get` (or use the UI field) to verify the complete file before it appears at the destination. Set `-limit-bps N` to cap the aggregate bytes per second of an HTTP or Metalink job. Set `-proxy URL` for an HTTP or HTTPS proxy on a file or Metalink job (or `get`); see [PROXY.md](docs/PROXY.md).
 
 Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) executable. They use the same queue and job controls, with live progress for the current media item. For a one-shot site download without the queue:
 

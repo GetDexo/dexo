@@ -240,7 +240,7 @@ func validateBrowserIDs(b browserOptions) error {
 }
 
 func releaseFiles(source string) ([]string, error) {
-	files := []string{program("dxo"), program("dexo-native-host"), program("dexo-host-install"), program("dexo-install"), "LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "docs/PLAN.md", "docs/STATUS.md", "docs/BATCH.md", "docs/METALINK.md", "docs/FTP.md", "docs/SFTP.md", "docs/PROXY.md", "docs/SITE_FORMATS.md", "docs/SAFARI.md", "third_party/LICENSE.pkg-sftp", "third_party/LICENSE.kr-fs", "third_party/LICENSE.x-crypto", "third_party/LICENSE.x-sys", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"}
+	files := []string{program("dxo"), program("dexo-native-host"), program("dexo-host-install"), program("dexo-install"), "LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "docs/PLAN.md", "docs/STATUS.md", "docs/BATCH.md", "docs/METALINK.md", "docs/FTP.md", "docs/SFTP.md", "docs/PROXY.md", "docs/TORRENT.md", "docs/SITE_FORMATS.md", "docs/SAFARI.md", "third_party/LICENSE.pkg-sftp", "third_party/LICENSE.kr-fs", "third_party/LICENSE.x-crypto", "third_party/LICENSE.x-sys", "third_party/LICENSE.rain", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"}
 	known := make(map[string]bool, len(files))
 	for _, file := range files {
 		known[file] = true

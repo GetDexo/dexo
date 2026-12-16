@@ -99,11 +99,12 @@ function jobCard(job) {
   details.append(textElement("summary", "", "Details"));
   const lines = textElement("div", "", "");
   for (const [label, value] of [
-    ["Connections", job.type === "site" ? "Managed by yt-dlp" : String(job.parts)],
+    ["Connections", job.type === "site" ? "Managed by yt-dlp" : job.type === "torrent" ? "Managed by BitTorrent" : String(job.parts)],
     ["Added", new Date(job.created_at).toLocaleString()],
     ["Updated", new Date(job.updated_at).toLocaleString()],
     ...(job.sha256 ? [["Expected SHA-256", job.sha256]] : []),
     ...(job.format ? [["Site format", job.format]] : []),
+    ...(job.proxy_url ? [["HTTP proxy", job.proxy_url]] : []),
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
   for (const file of job.files || []) lines.append(textElement("p", "", `Downloaded: ${file}`));
   for (const file of job.metalink || []) lines.append(textElement("p", "", `Manifest file: ${file.name}${file.sha256 ? " · SHA-256 expected" : " · size expected"}`));
@@ -132,20 +133,25 @@ async function refresh() {
 function updateType() {
   const site = form.elements.type.value === "site";
   const metalink = form.elements.type.value === "metalink";
+  const torrent = form.elements.type.value === "torrent";
   const ftp = form.elements.type.value === "ftp";
   const sftp = form.elements.type.value === "sftp";
   const remote = ftp || sftp;
-  document.getElementById("output-label").textContent = site || metalink ? "Output folder" : "Save as";
-  document.getElementById("output-help").textContent = site ? "Enter an existing folder on this computer. yt-dlp must be installed." : metalink ? "Enter an existing folder. Dexo reads the manifest and verifies its listed files." : ftp ? "Enter a full file path. Anonymous FTP only; embedded credentials are rejected." : sftp ? "Enter a full file path. Use sftp://user@host/path with a loaded SSH agent and trusted known_hosts entry." : "Enter a full file path on this computer. Existing files are protected.";
-  form.elements.output.placeholder = site || metalink ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
-  document.getElementById("parts-field").classList.toggle("hidden", site || remote);
+  document.getElementById("output-label").textContent = site || metalink || torrent ? "Output folder" : "Save as";
+  document.getElementById("output-help").textContent = site ? "Enter an existing folder on this computer. yt-dlp must be installed." : metalink ? "Enter an existing folder. Dexo reads the manifest and verifies its listed files." : torrent ? "Enter an existing folder. Dexo creates a job-specific folder inside it." : ftp ? "Enter a full file path. Anonymous FTP only; embedded credentials are rejected." : sftp ? "Enter a full file path. Use sftp://user@host/path with a loaded SSH agent and trusted known_hosts entry." : "Enter a full file path on this computer. Existing files are protected.";
+  form.elements.output.placeholder = site || metalink || torrent ? "/path/to/Downloads" : "/path/to/Downloads/archive.zip";
+  document.getElementById("url-label").textContent = torrent ? "Magnet link or local .torrent file" : "Download URL";
+  form.elements.url.type = torrent ? "text" : "url";
+  form.elements.url.placeholder = torrent ? "magnet:?xt=urn:btih:… or /path/to/file.torrent" : "https://example.com/archive.zip";
+  document.getElementById("parts-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("playlist-field").classList.toggle("hidden", !site);
   document.getElementById("format-field").classList.toggle("hidden", !site);
   form.elements.format.disabled = !site || !token;
   document.getElementById("list-formats").disabled = !site || !token;
-  document.getElementById("sha256-field").classList.toggle("hidden", site || metalink || remote);
-  document.getElementById("bandwidth-field").classList.toggle("hidden", site || remote);
-  form.elements.parts.required = !site && !remote;
+  document.getElementById("sha256-field").classList.toggle("hidden", site || metalink || torrent || remote);
+  document.getElementById("bandwidth-field").classList.toggle("hidden", site || torrent || remote);
+  document.getElementById("proxy-field").classList.toggle("hidden", site || torrent || remote);
+  form.elements.parts.required = !site && !torrent && !remote;
 }
 
 form.elements.type.addEventListener("change", updateType);
@@ -159,14 +165,16 @@ form.addEventListener("submit", async (event) => {
   try {
     const site = form.elements.type.value === "site";
     const metalink = form.elements.type.value === "metalink";
+    const torrent = form.elements.type.value === "torrent";
     const remote = ["ftp", "sftp"].includes(form.elements.type.value);
     const limit = Number(form.elements.limitBps.value || 0);
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error("Speed limit must be a non-negative whole number.");
     const body = {type: form.elements.type.value, url: form.elements.url.value.trim()};
     if (site) { body.dir = form.elements.output.value.trim(); body.playlist = form.elements.playlist.checked; body.format = form.elements.format.value.trim(); }
-    else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; }
+    else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
+    else if (torrent) { body.dir = form.elements.output.value.trim(); }
     else if (remote) { body.output = form.elements.output.value.trim(); body.parts = 1; }
-    else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); body.bandwidth_limit = limit; }
+    else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
     const job = await api("/v1/jobs", { method: "POST", body });
     setMessage(formMessage, `Added ${job.id}`);
     form.elements.url.value = "";

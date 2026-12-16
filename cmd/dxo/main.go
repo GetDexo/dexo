@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/GetDexo/dexo/internal/manager"
+	"github.com/GetDexo/dexo/internal/proxyhttp"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
 	"github.com/GetDexo/dexo/internal/ui"
@@ -72,13 +73,14 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
-		jobType := f.String("type", "file", "file, site, metalink, ftp, or sftp")
+		jobType := f.String("type", "file", "file, site, metalink, torrent, ftp, or sftp")
 		output := f.String("o", "", "destination file")
-		directory := f.String("dir", ".", "site output directory")
+		directory := f.String("dir", ".", "site, Metalink, or torrent output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
 		format := f.String("format", "", "yt-dlp format ID for a site job")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		limitBPS := f.Int64("limit-bps", 0, "maximum aggregate bytes per second (0 = unlimited)")
+		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL for file and Metalink jobs")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest for a file")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
@@ -109,10 +111,10 @@ func run(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			payload["output"], payload["parts"], payload["sha256"], payload["bandwidth_limit"] = absolute, *parts, *sha256, *limitBPS
+			payload["output"], payload["parts"], payload["sha256"], payload["bandwidth_limit"], payload["proxy_url"] = absolute, *parts, *sha256, *limitBPS, *proxyURL
 		case "site":
-			if *limitBPS != 0 {
-				return errors.New("bandwidth limit is available for HTTP file and Metalink jobs only")
+			if *limitBPS != 0 || *proxyURL != "" {
+				return errors.New("bandwidth limit and proxy are available for HTTP file and Metalink jobs only")
 			}
 			if *output != "" {
 				return errors.New("site jobs use -dir DIRECTORY, not -o")
@@ -134,10 +136,19 @@ func run(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			payload["dir"], payload["parts"], payload["bandwidth_limit"] = absolute, *parts, *limitBPS
+			payload["dir"], payload["parts"], payload["bandwidth_limit"], payload["proxy_url"] = absolute, *parts, *limitBPS, *proxyURL
+		case "torrent":
+			if *output != "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || *proxyURL != "" || partsExplicit {
+				return errors.New("torrent jobs use -dir; -o, -playlist, -sha256, -format, -limit-bps, -proxy, and -parts are unsupported")
+			}
+			absolute, err := filepath.Abs(*directory)
+			if err != nil {
+				return err
+			}
+			payload["dir"] = absolute
 		case "ftp", "sftp":
-			if *output == "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || (partsExplicit && *parts != 1) {
-				return errors.New("FTP and SFTP jobs require -o FILE and use one connection; -playlist, -sha256, -format, and -limit-bps are unsupported")
+			if *output == "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || *proxyURL != "" || (partsExplicit && *parts != 1) {
+				return errors.New("FTP and SFTP jobs require -o FILE and use one connection; -playlist, -sha256, -format, -limit-bps, and -proxy are unsupported")
 			}
 			absolute, err := filepath.Abs(*output)
 			if err != nil {
@@ -145,7 +156,7 @@ func run(ctx context.Context, args []string) error {
 			}
 			payload["output"], payload["parts"] = absolute, 1
 		default:
-			return errors.New("type must be file, site, metalink, ftp, or sftp")
+			return errors.New("type must be file, site, metalink, torrent, ftp, or sftp")
 		}
 		var j manager.Job
 		if err := request(ctx, dir, "POST", "/v1/jobs", payload, &j); err != nil {
@@ -240,13 +251,19 @@ func run(ctx context.Context, args []string) error {
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest")
 		limitBPS := f.Int64("limit-bps", 0, "maximum bytes per second (0 = unlimited)")
+		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if f.NArg() != 1 {
 			return usage()
 		}
-		if err := transfer.Download(ctx, transfer.Config{URL: f.Arg(0), Output: *output, Parts: *parts, ExpectedSHA256: *sha256, BandwidthLimit: *limitBPS}); err != nil {
+		client, closeProxy, err := proxyhttp.Client(nil, *proxyURL)
+		if err != nil {
+			return err
+		}
+		defer closeProxy()
+		if err := transfer.Download(ctx, transfer.Config{URL: f.Arg(0), Output: *output, Parts: *parts, ExpectedSHA256: *sha256, BandwidthLimit: *limitBPS, Client: client}); err != nil {
 			return err
 		}
 		fmt.Println(*output)
@@ -483,4 +500,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | version"
