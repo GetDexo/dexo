@@ -1,6 +1,6 @@
 # Dexo build status
 
-This tracks the first public desktop release. A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
+This tracks the public [v0.1.0 release](https://github.com/GetDexo/dexo/releases/tag/v0.1.0) and the remaining work. A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
 
 | Area | Current state | Release gate |
 | --- | --- | --- |
@@ -12,6 +12,6 @@ This tracks the first public desktop release. A feature is done only when its CL
 | Other inputs | Bounded batch URLs; Metalink v4 HTTP(S) manifests with mirror fallback; anonymous FTP, implicit FTPS and explicit AUTH TLS with optional vault-backed credentials, SSH-agent SFTP, and BitTorrent v1 magnet/local torrent jobs in shared queue. Local and magnet torrent file selection have metadata preview, selected-byte progress, and CLI/UI controls; local seeder restart and two-peer handoff tests passed, with path containment tested on all three desktop systems | Broader public tracker, peer, and site compatibility testing |
 | Installation | Cross-platform CI builds, verified portable archives, per-user installer with read-only integrity status, a read-only public release update check, optional browser app-window launcher, optional macOS/Linux desktop launcher and Windows Start Menu shortcut, opt-in per-user service autostart, and safe native host uninstall | Signed installers, automatic verified update installation, live autostart lifecycle verification on each OS, browser store releases, Safari packaging |
 | Credential vault | Native Windows Credential Manager, macOS Keychain, and Linux Secret Service adapters; live round trips passed on Windows CI, local macOS, and a Linux container. CLI and UI can queue HTTPS Basic and FTPS file jobs while persisting only opaque vault references; local FTPS cancel/resume and TLS rejection tests passed | Locked-vault/restart and FTPS integration testing across all three desktop systems |
-| Open-source project | Public Apache-2.0 repository, contribution guide, privacy note, private security reporting | Optional donation link and release notes |
+| Open-source project | Public Apache-2.0 repository, contribution guide, privacy note, private security reporting, and v0.1.0 release notes | Optional donation link |
 
 All features remain free. Donations are optional and do not affect the download queue or recovery.

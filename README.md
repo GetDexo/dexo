@@ -2,6 +2,10 @@
 
 Dexo is a free, open-source cross-platform download manager built in Go and licensed under [Apache-2.0](LICENSE). The `dxo` CLI and desktop UI control the same local job service. Browser extensions submit jobs to that service. Development is supported by optional donations; no download features are paywalled.
 
+## Download
+
+The first public release is [Dexo v0.1.0](https://github.com/GetDexo/dexo/releases/tag/v0.1.0), with portable archives for Windows, macOS, and Linux on amd64 and arm64. Verify your archive against the release's `SHA256SUMS`, then follow the [installation guide](docs/INSTALL.md). The macOS and Windows builds are currently unsigned; browser extensions are still awaiting store publication.
+
 ## Build and run
 
 Requires Go 1.23 or newer. CI uses Go 1.27.5; use that version to reproduce CI builds, especially on current macOS releases.
