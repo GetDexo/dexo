@@ -6,7 +6,7 @@ From the repository root with Go 1.23 or newer:
 go run ./scripts/release -version v0.1.0 -out dist
 ```
 
-The output directory must be empty. This builds `dxo`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` for macOS, Linux, and Windows on amd64 and arm64, with `CGO_ENABLED=0`. It creates `.tar.gz` archives for macOS and Linux, `.zip` archives for Windows, and a `SHA256SUMS` file. The archives also contain the current browser extension source, install guidance, third-party notices, and the pinned source ZIPs described in [`third_party/SOURCE.md`](../../third_party/SOURCE.md). The build uses `-trimpath` and fixed archive timestamps.
+The output directory must be empty. This builds `dxo`, `dexo-desktop`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` for macOS, Linux, and Windows on amd64 and arm64, with `CGO_ENABLED=0`. It creates `.tar.gz` archives for macOS and Linux, `.zip` archives for Windows, and a `SHA256SUMS` file. The archives also contain the current browser extension source, install guidance, third-party notices, and the pinned source ZIPs described in [`third_party/SOURCE.md`](../../third_party/SOURCE.md). The build uses `-trimpath` and fixed archive timestamps.
 
 For one target during development:
 

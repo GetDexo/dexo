@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GetDexo/dexo/internal/desktop"
 	"github.com/GetDexo/dexo/internal/manager"
 	"github.com/GetDexo/dexo/internal/proxyhttp"
 	"github.com/GetDexo/dexo/internal/site"
@@ -67,6 +68,10 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println("Dexo service stopped; active downloads remain queued for the next start.")
 		return nil
 	case "ui":
+		window := len(args) == 2 && args[1] == "-window"
+		if len(args) > 2 || (len(args) == 2 && !window) {
+			return usage()
+		}
 		token, err := manager.Token(dir)
 		if err != nil {
 			return err
@@ -75,6 +80,16 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		url := "http://" + address + "/ui/#token=" + token
+		if window {
+			opened, err := desktop.OpenWindow(url)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "dxo: app window unavailable:", err)
+			}
+			if opened {
+				fmt.Println("Opened Dexo app window at http://" + address + "/ui/")
+				return nil
+			}
+		}
 		if err := openBrowser(url); err != nil {
 			return fmt.Errorf("open browser: %w; open %s manually", err, url)
 		}
@@ -595,4 +610,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | version"

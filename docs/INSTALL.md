@@ -20,7 +20,7 @@ The helper installs to `~/Applications/Dexo` on macOS or `~/.local/share/dexo` o
 
 If you already know the installed Chrome or Edge extension ID, use `./dexo-install install -chrome-id ID` or `-edge-id ID`; add `-firefox` to register Firefox. These options run the included native host registration tool with the installed host path. It refuses foreign browser manifests, and on Windows it also refuses foreign registry values. You can register the hosts later with `dexo-host-install` as shown below.
 
-Run `./dxo version` from the installed folder, then `./dxo ui` to open the local control panel. To use `dxo` from any directory, add the installed folder to your shell's `PATH` or create a symlink to its `dxo` binary from a directory already on `PATH`.
+Run `./dxo version` from the installed folder, then `./dxo ui` to open the local control panel. Run `./dexo-desktop` for a separate app-style window when Chrome, Edge, or Chromium is installed; see [DESKTOP.md](DESKTOP.md). To use `dxo` from any directory, add the installed folder to your shell's `PATH` or create a symlink to its `dxo` binary from a directory already on `PATH`.
 
 For Chrome or Edge, first load the included unpacked extension and note its extension ID. Then register the host with the actual ID:
 
@@ -33,7 +33,7 @@ For Firefox, run `./dexo-host-install -host "$PWD/dexo-native-host" -firefox` af
 
 ## Windows
 
-Extract `dexo-VERSION-windows-ARCH.zip` to a temporary directory. Open PowerShell in the extracted archive folder and run `.\dexo-install.exe install`. The default destination is `%LOCALAPPDATA%\Dexo\app`; use `-to C:\path\to\folder` for another location. Run `.\dxo.exe version` and `.\dxo.exe ui` from the installed folder. Add that folder to your user `PATH` if you want to run `dxo` from any terminal. Keep the binaries together.
+Extract `dexo-VERSION-windows-ARCH.zip` to a temporary directory. Open PowerShell in the extracted archive folder and run `.\dexo-install.exe install`. The default destination is `%LOCALAPPDATA%\Dexo\app`; use `-to C:\path\to\folder` for another location. Run `.\dxo.exe version` and `.\dxo.exe ui` from the installed folder, or `.\dexo-desktop.exe` for a separate app-style window when Edge, Chrome, or Chromium is installed. Add that folder to your user `PATH` if you want to run `dxo` from any terminal. Keep the binaries together.
 
 The same `-chrome-id ID`, `-edge-id ID`, and `-firefox` install options register browser hosts after the files are copied. On Windows, the helper refuses to overwrite an unrelated browser registry value.
 
