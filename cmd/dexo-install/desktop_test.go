@@ -64,7 +64,8 @@ func TestDesktopLauncherFormatsAndOwnership(t *testing.T) {
 					t.Fatalf("desktop path = %s", spec.path)
 				}
 				content := string(spec.files[""])
-				if !strings.Contains(content, `Exec="`) || !strings.Contains(content, `\$ Apps`) || !strings.Contains(content, "Terminal=false") || !strings.Contains(content, "Icon="+filepath.Join(target, "extensions", "chromium", "icons", "dexo-128.png")) {
+				expectedIcon := strings.ReplaceAll(filepath.Join(target, "extensions", "chromium", "icons", "dexo-128.png"), `\`, `\\`)
+				if !strings.Contains(content, `Exec="`) || !strings.Contains(content, `\$ Apps`) || !strings.Contains(content, "Terminal=false") || !strings.Contains(content, "Icon="+expectedIcon) {
 					t.Fatalf("desktop entry = %s", content)
 				}
 			} else {
