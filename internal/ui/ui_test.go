@@ -10,7 +10,7 @@ import (
 
 func TestHandlerServesAssetsWithSecurityHeaders(t *testing.T) {
 	h := Handler()
-	for _, path := range []string{"/ui/", "/ui/app.js", "/ui/batch.js", "/ui/style.css"} {
+	for _, path := range []string{"/ui/", "/ui/app.js", "/ui/batch.js", "/ui/mirrors.js", "/ui/style.css"} {
 		r := httptest.NewRecorder()
 		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, path, nil))
 		if r.Code != http.StatusOK || r.Body.Len() == 0 {

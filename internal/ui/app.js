@@ -35,6 +35,7 @@ function setConnected(connected) {
   form.elements.format.disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("list-formats").disabled = !connected || form.elements.type.value !== "site";
   document.getElementById("refresh").disabled = !connected;
+  form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
   document.getElementById("category-filter").disabled = !connected;
   document.getElementById("show-all").disabled = !connected;
 }
@@ -187,6 +188,7 @@ function updateType() {
   document.getElementById("bandwidth-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("proxy-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("mirrors-field").classList.toggle("hidden", site || metalink || torrent || remote);
+  form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, token);
   form.elements.parts.required = !site && !torrent && !remote;
 }
 
@@ -214,10 +216,8 @@ form.addEventListener("submit", async (event) => {
     else if (remote) { body.output = form.elements.output.value.trim(); body.parts = 1; }
     else {
       body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim();
-      const mirrors = form.elements.mirrors.value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
-      if (mirrors.length > 8) throw new Error("Enter no more than 8 mirror URLs.");
-      if (mirrors.length) body.mirrors = mirrors;
     }
+    DexoMirrors.apply(body, form.elements.type.value, form.elements.mirrors.value);
     const job = await api("/v1/jobs", { method: "POST", body });
     setMessage(formMessage, `Added ${job.id}`);
     form.elements.url.value = "";
