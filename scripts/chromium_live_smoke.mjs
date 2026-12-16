@@ -424,7 +424,7 @@ try {
     // The Xvfb screen is fixed at 1280x800. Edge focuses Deny by default, and
     // keyboard Tab does not reliably move to Allow in its browser-owned modal.
     // Click the Allow control at the position captured above instead.
-    const accept = spawnSync("xdotool", ["windowactivate", "--sync", windowID, "mousemove", "--sync", "827", "290", "click", "1"], { encoding: "utf8", timeout: 5000 });
+    const accept = spawnSync("xdotool", ["windowfocus", "--sync", windowID, "mousemove", "--sync", "827", "290", "click", "1"], { encoding: "utf8", timeout: 5000 });
     if (accept.status !== 0) throw new Error(`Could not accept Edge's permission prompt: ${accept.stderr || accept.error}`);
     console.log(`Edge prompt click: active window ${spawnSync("xdotool", ["getactivewindow"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}, ${spawnSync("xdotool", ["getmouselocation"], { encoding: "utf8", timeout: 5000 }).stdout.trim()}`);
     await delay(300);
