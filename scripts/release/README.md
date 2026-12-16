@@ -3,7 +3,7 @@
 From the repository root with Go 1.23 or newer:
 
 ```sh
-go run ./scripts/release -version v0.1.0 -out dist
+go run ./scripts/release -version v0.2.0 -out dist
 ```
 
 The output directory must be empty. This builds `dxo`, `dexo-desktop`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` for macOS, Linux, and Windows on amd64 and arm64, with `CGO_ENABLED=0`. It creates `.tar.gz` archives for macOS and Linux, `.zip` archives for Windows, and a `SHA256SUMS` file. The archives also contain the current browser extension source, install guidance, third-party notices, and the pinned source ZIPs described in [`third_party/SOURCE.md`](../../third_party/SOURCE.md). The build uses `-trimpath` and fixed archive timestamps.
@@ -11,10 +11,13 @@ The output directory must be empty. This builds `dxo`, `dexo-desktop`, `dexo-nat
 For one target during development:
 
 ```sh
-go run ./scripts/release -version v0.1.0 -targets darwin/arm64 -out /tmp/dexo-release-check
-go run ./scripts/release/verify -version v0.1.0 -targets darwin/arm64 -dir /tmp/dexo-release-check
+go run ./scripts/release -version v0.2.0 -targets darwin/arm64 -out /tmp/dexo-release-check
+go run ./scripts/release/verify -version v0.2.0 -targets darwin/arm64 -dir /tmp/dexo-release-check
+go run ./scripts/release/smoke -version v0.2.0 -dir /tmp/dexo-release-check
 ```
 
-Run `go run ./scripts/release/verify -version v0.1.0 -dir dist` after a full build. It checks every archive against `SHA256SUMS`, rejects missing or unexpected output files, inspects archive paths and required binaries, documentation, and extension files, and runs `dxo version` from the archive for the machine's own operating system and architecture. Cross-platform archives are inspected but cannot be executed on the build host. The verifier requires the output directory to contain only the archives and `SHA256SUMS`.
+Run `go run ./scripts/release/verify -version v0.2.0 -dir dist` after a full build. It checks every archive against `SHA256SUMS`, rejects missing or unexpected output files, inspects archive paths and required binaries, documentation, and extension files, and runs `dxo version` from the archive for the machine's own operating system and architecture. Cross-platform archives are inspected but cannot be executed on the build host. The verifier requires the output directory to contain only the archives and `SHA256SUMS`.
+
+The smoke command extracts the current platform's archive into a temporary home, installs and upgrades it, checks the installed desktop launcher, downloads a local fixture through the installed CLI, and confirms the completed job appears through both the CLI and authenticated UI API. It also verifies the UI shell and script, stops the service, and uninstalls the app. It requires port `127.0.0.1:39009` to be free and refuses to use or stop an existing service. It does not launch a graphical browser window or modify your normal Dexo installation.
 
 Pushing a `v*` tag triggers `.github/workflows/release.yml`. It runs the tests, builds and verifies all six archives, then creates a **draft** GitHub release for human review. The workflow does not sign binaries or publish the release.
