@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -20,6 +24,8 @@ jobs:
         run: |
           go test ./...
           go vet ./...
+      - name: Match Safari source versions to release tag
+        run: python3 scripts/check_safari_release_version.py "${GITHUB_REF_NAME}"
       - name: Verify browser and UI assets
         run: |
           node --check internal/ui/app.js
@@ -57,7 +63,101 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/package_extensions.py --version "${GITHUB_REF_NAME}" --output dist
           python3 scripts/validate_store_upload.py --version "${GITHUB_REF_NAME}" --output dist
-      - name: Create draft release
+      - name: Preserve verified release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: dexo-release-files
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  windows-installer:
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Retrieve verified release archives
+        uses: actions/download-artifact@v8
+        with:
+          name: dexo-release-files
+          path: dist
+      - name: Ensure NSIS compiler
+        shell: pwsh
+        run: |
+          $compiler = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed.' }
+          }
+          if (-not (Test-Path -LiteralPath $compiler)) { throw 'makensis.exe was not installed.' }
+          "DEXO_MAKENSIS=$compiler" >> $env:GITHUB_ENV
+      - name: Build unsigned installer from verified Windows archive
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME
+          $archive = Join-Path $PWD "dist/dexo-$version-windows-amd64.zip"
+          $installer = Join-Path $env:RUNNER_TEMP "dexo-$version-windows-amd64-setup-unsigned.exe"
+          & ./scripts/windows_installer/build.ps1 -Version $version -Archive $archive -Checksums dist/SHA256SUMS -Output $installer -Makensis $env:DEXO_MAKENSIS
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $installer)) { throw 'Installer build failed.' }
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'INSTALLER_SHA256SUMS'), "$hash  $([IO.Path]::GetFileName($installer))`n", [Text.Encoding]::ASCII)
+      - name: Preserve unsigned installer and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: dexo-windows-installer
+          path: |
+            ${{ runner.temp }}/dexo-*-windows-amd64-setup-unsigned.exe
+            ${{ runner.temp }}/INSTALLER_SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+
+  draft-release:
+    needs: [package, windows-installer]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Retrieve verified release files
+        uses: actions/download-artifact@v8
+        with:
+          name: dexo-release-files
+          path: dist
+      - name: Retrieve unsigned Windows installer
+        uses: actions/download-artifact@v8
+        with:
+          name: dexo-windows-installer
+          path: dist
+      - name: Reverify transferred release files
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          sha256sum -c EXTENSION_SHA256SUMS
+          sha256sum -c INSTALLER_SHA256SUMS
+          cd ..
+          mkdir -p "$RUNNER_TEMP/portable-verify"
+          cp dist/SHA256SUMS dist/dexo-"${GITHUB_REF_NAME}"-*.tar.gz dist/dexo-"${GITHUB_REF_NAME}"-*.zip "$RUNNER_TEMP/portable-verify/"
+          go run ./scripts/release/verify -version "${GITHUB_REF_NAME}" -dir "$RUNNER_TEMP/portable-verify"
+          python3 scripts/validate_store_upload.py --version "${GITHUB_REF_NAME}" --output dist
+      - name: Create one draft release with all verified assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" dist/* --draft --title "Dexo ${GITHUB_REF_NAME}" --generate-notes --verify-tag
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "A release already exists for ${GITHUB_REF_NAME}; refusing to replace it." >&2
+            exit 1
+          fi
+          if ! gh release create "${GITHUB_REF_NAME}" dist/* --draft --title "Dexo ${GITHUB_REF_NAME}" --generate-notes \
+            --notes "The Windows setup executable is unsigned. Verify INSTALLER_SHA256SUMS before running it. Browser extension ZIP/XPI files are also unsigned store-submission packages; install from a browser marketplace after publication." \
+            --verify-tag; then
+            # gh creates the draft before it uploads assets. Remove a partial
+            # draft if an upload fails; never delete a release that preexisted.
+            if [[ "$(gh release view "${GITHUB_REF_NAME}" --json isDraft --jq .isDraft 2>/dev/null || true)" == true ]]; then
+              gh release delete "${GITHUB_REF_NAME}" --yes
+            fi
+            exit 1
+          fi

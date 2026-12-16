@@ -54,11 +54,21 @@ from the checkout matching the archive's version, with Go and NSIS installed:
 The wrapper checks SHA-256 and runs the release archive verifier before
 embedding files. Install normally or with `/S`; uninstall from Add/Remove
 Programs or with `%LOCALAPPDATA%\Dexo\Uninstall.exe /S`. Close the Dexo
-service before upgrading or uninstalling. The installer is **unsigned** and
-is not yet attached to a public release. The opt-in
+service before upgrading or uninstalling. The installer is **unsigned**. The
+next tag release workflow includes it in the draft under an `-unsigned.exe`
+filename and attaches a separate `INSTALLER_SHA256SUMS` file. Reviewers should
+verify that checksum before running setup. The opt-in
 [Windows installer smoke](../../.github/workflows/windows-installer-smoke.yml)
 builds a fresh payload on a disposable Windows runner and checks install,
 receipt, CLI, Add/Remove Programs, and uninstall behavior. Signed Windows
 distribution remains a separate release gate.
 
-Pushing a `v*` tag triggers `.github/workflows/release.yml`. It runs the tests, builds and verifies all six archives, then creates a **draft** GitHub release for human review. The workflow does not sign binaries or publish the release.
+Pushing a `v*` tag triggers `.github/workflows/release.yml`. It first rejects
+tags that disagree with the Safari app, extension, or XcodeGen source version.
+It then tests and builds all six portable archives and three browser packages,
+verifies them, and transfers the exact archives to a Windows runner. That
+runner builds an unsigned installer from the verified Windows amd64 archive.
+The final job rechecks all three checksum files and archive contents before
+creating **one draft** GitHub release containing the portable, browser, and
+installer files. A failed package or installer job prevents draft creation.
+The workflow does not sign binaries or publish the release.
