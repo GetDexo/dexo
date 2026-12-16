@@ -282,6 +282,7 @@ try {
   }
   await popup.evaluate(`(() => {
     document.querySelector("#url").value = ${JSON.stringify(fixtureURL)};
+    document.querySelector("#link-form button").focus();
     document.querySelector("#link-form").dispatchEvent(new Event("submit", {cancelable: true}));
   })()`);
   const job = await until("queued native-host job", async () => {
@@ -289,6 +290,8 @@ try {
     return recentJobs?.[0]?.url === fixtureURL ? recentJobs[0] : null;
   });
   assert.match(job.id, /^[0-9a-f]{12}$/);
+  await until("submit button focus restored after native handoff", async () =>
+    popup.evaluate('document.activeElement === document.querySelector("#link-form button")'));
   const downloaded = await until("Dexo fixture download", async () => {
     const names = await readdir(path.join(home, "Downloads"));
     const name = names.find((entry) => entry.startsWith("fixture-dexo-") && entry.endsWith(".bin"));
