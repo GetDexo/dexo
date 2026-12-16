@@ -25,6 +25,12 @@ type target struct{ os, arch string }
 
 var supported = []target{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}, {"windows", "amd64"}, {"windows", "arm64"}}
 var versionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$`)
+var sourceChecksums = map[string]string{
+	"third_party/LICENSE.GPL-3.0":                           "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+	"third_party/source/hashicorp-errwrap-v1.1.0.zip":       "209ae99bc039443e28e4d6bb66517d1756d9468b7578d31f1b63a28103d8e18c",
+	"third_party/source/hashicorp-go-multierror-v1.1.1.zip": "972cd841ee51fdeac69c5a301e57f8ea27aebf15fddd7f621d5c240f28c3000c",
+	"third_party/source/juju-ratelimit-v1.0.2.zip":          "881dd22b8ec7dadbbb1e9d08ed7eb2c1f1ce8b6b4c48f739bb65f4c7d2ec12ed",
+}
 
 func main() {
 	version := flag.String("version", "", "release version, such as v0.1.0")
@@ -193,6 +199,15 @@ func checkArchive(file, root string, t target, version string) error {
 			if len(cli) > 100<<20 {
 				return errors.New("CLI exceeds 100 MiB")
 			}
+		} else if expected, ok := sourceChecksums[rel]; ok {
+			data, err := io.ReadAll(io.LimitReader(r, (1<<20)+1))
+			if err != nil || len(data) > 1<<20 {
+				return fmt.Errorf("read bundled source %s: %v", rel, err)
+			}
+			sum := sha256.Sum256(data)
+			if hex.EncodeToString(sum[:]) != expected {
+				return fmt.Errorf("bundled source checksum mismatch for %s", rel)
+			}
 		} else if _, err := io.Copy(io.Discard, r); err != nil {
 			return err
 		}
@@ -246,7 +261,7 @@ func checkArchive(file, root string, t target, version string) error {
 			}
 		}
 	}
-	for _, required := range []string{wantCLI, programName("dexo-native-host", t), programName("dexo-host-install", t), programName("dexo-install", t), "LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "docs/PLAN.md", "docs/STATUS.md", "docs/BATCH.md", "docs/METALINK.md", "docs/FTP.md", "docs/SFTP.md", "docs/PROXY.md", "docs/TORRENT.md", "docs/SITE_FORMATS.md", "docs/SAFARI.md", "third_party/LICENSE.pkg-sftp", "third_party/LICENSE.kr-fs", "third_party/LICENSE.x-crypto", "third_party/LICENSE.x-sys", "third_party/LICENSE.rain", "third_party/NOTICES.md", "third_party/nettools/LICENSE", "third_party/nettools/README.md", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"} {
+	for _, required := range []string{wantCLI, programName("dexo-native-host", t), programName("dexo-host-install", t), programName("dexo-install", t), "LICENSE", "PRIVACY.md", "README.md", "docs/INSTALL.md", "docs/BROWSER.md", "docs/PLAN.md", "docs/STATUS.md", "docs/BATCH.md", "docs/METALINK.md", "docs/FTP.md", "docs/SFTP.md", "docs/PROXY.md", "docs/TORRENT.md", "docs/SITE_FORMATS.md", "docs/SAFARI.md", "third_party/LICENSE.pkg-sftp", "third_party/LICENSE.kr-fs", "third_party/LICENSE.x-crypto", "third_party/LICENSE.x-sys", "third_party/LICENSE.rain", "third_party/NOTICES.md", "third_party/LICENSE.GPL-3.0", "third_party/SOURCE.md", "third_party/source/hashicorp-errwrap-v1.1.0.zip", "third_party/source/hashicorp-go-multierror-v1.1.1.zip", "third_party/source/juju-ratelimit-v1.0.2.zip", "third_party/nettools/LICENSE", "third_party/nettools/README.md", "extensions/chromium/manifest.json", "extensions/chromium/background.js", "extensions/firefox/manifest.json", "extensions/firefox/background.js"} {
 		if !contents[required] {
 			return fmt.Errorf("missing required archive entry %s", required)
 		}

@@ -2,6 +2,8 @@
 
 Dexo currently ships as portable archives with a per-user installation helper. There is no signed system installer, automatic update mechanism, or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
 
+The archive and per-user installation include third-party license texts in `third_party/NOTICES.md`, the accompanying GNU GPLv3 text in `third_party/LICENSE.GPL-3.0`, and source copies for the LGPLv3 and MPL 2.0 modules listed in `third_party/SOURCE.md`.
+
 ## Verify the archive
 
 On Linux, run `sha256sum -c SHA256SUMS`. On macOS, run `shasum -a 256 -c SHA256SUMS`. The command verifies every archive listed in the file, so keep only the archive you downloaded or check its one line. On Windows, run `Get-FileHash .\dexo-VERSION-windows-ARCH.zip -Algorithm SHA256` in PowerShell and compare the result with the matching line of `SHA256SUMS`.
