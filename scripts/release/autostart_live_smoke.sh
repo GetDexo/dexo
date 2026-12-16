@@ -96,9 +96,13 @@ if [[ "$dexo_os" == darwin ]]; then
   launchctl print "$dexo_domain/net.getdexo.service" >/dev/null
 else
   command -v dex >/dev/null || { echo 'Install dex before running the XDG autostart smoke' >&2; exit 2; }
-  dexo_dex_output="$(env "${dexo_env[@]}" dex --autostart --verbose --search-paths "$dexo_config/autostart" --environment GNOME)"
-  if [[ "$dexo_dex_output" != *"Executing command: $dexo_target/dxo serve"* ]]; then
-    echo "XDG autostart runner did not select the installed Dexo entry: $dexo_dex_output" >&2
+  # The launched service inherits dex's stdout. Capture to a file so the
+  # shell does not wait for that long-lived child to close a substitution pipe.
+  dexo_dex_log="$dexo_root/dex.log"
+  env "${dexo_env[@]}" dex --autostart --verbose --search-paths "$dexo_config/autostart" --environment GNOME >"$dexo_dex_log" 2>&1
+  if ! grep -Fq "Executing command: $dexo_target/dxo serve" "$dexo_dex_log"; then
+    echo 'XDG autostart runner did not select the installed Dexo entry:' >&2
+    cat "$dexo_dex_log" >&2
     exit 1
   fi
 fi
