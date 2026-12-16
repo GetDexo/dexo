@@ -1,5 +1,5 @@
 // Command update_smoke exercises the public-release updater against a disposable
-// macOS installation. It is opt-in because it downloads the latest GitHub release.
+// macOS or Linux installation. It is opt-in because it downloads the latest GitHub release.
 package main
 
 import (
@@ -17,8 +17,8 @@ import (
 const oldVersion = "v0.0.0"
 
 func main() {
-	if runtime.GOOS != "darwin" || len(os.Args) != 1 {
-		fail(errors.New("run from the repository root on macOS: go run ./scripts/release/update_smoke"))
+	if (runtime.GOOS != "darwin" && runtime.GOOS != "linux") || len(os.Args) != 1 {
+		fail(errors.New("run from the repository root on macOS or Linux: go run ./scripts/release/update_smoke"))
 	}
 	if err := smoke(); err != nil {
 		fail(err)
@@ -26,7 +26,7 @@ func main() {
 }
 
 func fail(err error) {
-	fmt.Fprintln(os.Stderr, "macOS update smoke:", err)
+	fmt.Fprintln(os.Stderr, runtime.GOOS+" update smoke:", err)
 	os.Exit(1)
 }
 
@@ -45,17 +45,21 @@ func smoke() error {
 	if err := os.Mkdir(archiveDir, 0700); err != nil {
 		return err
 	}
-	if _, err := run(nil, "go", "run", "./scripts/release", "-version", oldVersion, "-targets", "darwin/"+runtime.GOARCH, "-out", archiveDir); err != nil {
+	if _, err := run(nil, "go", "run", "./scripts/release", "-version", oldVersion, "-targets", runtime.GOOS+"/"+runtime.GOARCH, "-out", archiveDir); err != nil {
 		return fmt.Errorf("build disposable old release: %w", err)
 	}
-	base := "dexo-" + oldVersion + "-darwin-" + runtime.GOARCH
+	base := "dexo-" + oldVersion + "-" + runtime.GOOS + "-" + runtime.GOARCH
 	archive := filepath.Join(archiveDir, base+".tar.gz")
 	if _, err := run(nil, "tar", "-xzf", archive, "-C", temp); err != nil {
 		return fmt.Errorf("extract disposable old release: %w", err)
 	}
 	installer := filepath.Join(temp, base, "dexo-install")
 	target := filepath.Join(temp, "installed")
-	if _, err := run(env, installer, "install", "-to", target); err != nil {
+	installArgs := []string{"install", "-to", target}
+	if runtime.GOOS == "linux" {
+		installArgs = append(installArgs, "-autostart")
+	}
+	if _, err := run(env, installer, installArgs...); err != nil {
 		return fmt.Errorf("install disposable old release: %w", err)
 	}
 	cli := filepath.Join(target, "dxo")
@@ -147,7 +151,15 @@ func smoke() error {
 	if err := expectVersion(env, cli, latest.Version); err != nil {
 		return fmt.Errorf("version after recovery: %w", err)
 	}
-	fmt.Printf("verified macOS update prepare/install, post-swap rollback, and interrupted-upgrade recovery (%s)\n", latest.Version)
+	if runtime.GOOS == "linux" {
+		if _, err := run(env, installer, "uninstall", "-to", target); err != nil {
+			return fmt.Errorf("uninstall after recovery: %w", err)
+		}
+		if err := expectUninstalled(env, installer, target); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("verified %s update prepare/install, post-swap rollback, and interrupted-upgrade recovery (%s)\n", runtime.GOOS, latest.Version)
 	return nil
 }
 
@@ -201,9 +213,34 @@ func expectStatus(env []string, installer, target string) error {
 		Files struct {
 			State string `json:"state"`
 		} `json:"files"`
+		Autostart struct {
+			State string `json:"state"`
+		} `json:"autostart"`
 	}
 	if err := json.Unmarshal(out, &status); err != nil || status.Files.State != "ok" {
 		return fmt.Errorf("installation integrity status = %s: %v", out, err)
+	}
+	if runtime.GOOS == "linux" && status.Autostart.State != "ok" {
+		return fmt.Errorf("Linux autostart status = %s, want ok", status.Autostart.State)
+	}
+	return nil
+}
+
+func expectUninstalled(env []string, installer, target string) error {
+	out, err := run(env, installer, "status", "-to", target, "-json")
+	if err != nil {
+		return err
+	}
+	var status struct {
+		Files struct {
+			State string `json:"state"`
+		} `json:"files"`
+		Autostart struct {
+			State string `json:"state"`
+		} `json:"autostart"`
+	}
+	if err := json.Unmarshal(out, &status); err != nil || status.Files.State != "not_installed" || status.Autostart.State != "absent" {
+		return fmt.Errorf("post-uninstall integrity status = %s: %v", out, err)
 	}
 	return nil
 }
@@ -239,7 +276,7 @@ func findPreparedRelease(parent, version string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	base := "dexo-" + version + "-darwin-" + runtime.GOARCH
+	base := "dexo-" + version + "-" + runtime.GOOS + "-" + runtime.GOARCH
 	for _, entry := range entries {
 		candidate := filepath.Join(parent, entry.Name(), base)
 		if info, err := os.Stat(filepath.Join(candidate, "dexo-install")); err == nil && info.Mode().IsRegular() {
