@@ -1,5 +1,7 @@
 # Install Dexo from a release archive
 
+Run `dxo doctor` after installation to check the current CLI/service binary, adjacent desktop launcher, optional `yt-dlp` version, local service status, and Chrome, Edge, and Firefox native host registrations. It only reads local state and does not start the service or create a token. Missing `yt-dlp` affects site downloads only; install it separately and put it on `PATH`. For missing browser registrations, load the extension and run `dexo-host-install` with its actual extension ID as described below. On Windows, doctor also checks each per-user registry value; if it cannot read the registry, it reports that check as incomplete. Doctor does not test network access, extension store installation, Safari integration, or whether a particular site is supported.
+
 Dexo currently ships as portable archives with a per-user installation helper. There is no signed system installer, automatic update mechanism, or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
 
 The archive and per-user installation include third-party license texts in `third_party/NOTICES.md`, the accompanying GNU GPLv3 text in `third_party/LICENSE.GPL-3.0`, and source copies for the LGPLv3 and MPL 2.0 modules listed in `third_party/SOURCE.md`.
