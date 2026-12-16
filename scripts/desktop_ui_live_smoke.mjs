@@ -154,12 +154,22 @@ try {
     form.elements.url.value = ${JSON.stringify(fixtureURL)};
     form.elements.output.value = ${JSON.stringify(output)};
     form.elements.parts.value = "1";
+    document.querySelector("#add-button").focus();
     form.requestSubmit();
   })()`);
   const id = await until("job added through UI", async () => {
     const message = await page.evaluate("document.querySelector('#form-message').textContent");
     return /^Added [a-f0-9]{12}$/.test(message) ? message.slice(6) : null;
   });
+  await until("Add button focus restored", async () => page.evaluate('document.activeElement?.id === "add-button"'));
+  await page.evaluate(`(() => {
+    const form = document.querySelector("#settings-form");
+    form.querySelector("button").focus();
+    form.requestSubmit();
+  })()`);
+  await until("Save limits button focus restored", async () => page.evaluate(`
+    document.querySelector("#settings-message").textContent === "Queue limits saved." &&
+    document.activeElement === document.querySelector("#settings-form button")`));
   const readJob = async () => {
     const response = await fetch(`${origin}/v1/jobs/${id}`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);

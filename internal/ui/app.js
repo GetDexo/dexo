@@ -29,6 +29,10 @@ function setMessage(node, text, error = false) {
   node.setAttribute("aria-live", error ? "assertive" : "polite");
 }
 
+function restoreButtonFocus(button, hadFocus) {
+  if (hadFocus && !button.disabled && button.isConnected && document.activeElement === document.body) button.focus();
+}
+
 function scheduledTime(value) {
   if (!value) return "";
   const when = new Date(value);
@@ -283,6 +287,7 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const authenticated = ["file", "ftps", "ftpes"].includes(form.elements.type.value) && form.elements.authBasic.checked;
   const button = document.getElementById("add-button");
+  const restoreFocus = document.activeElement === button;
   button.disabled = true;
   setMessage(formMessage, "Adding…");
   try {
@@ -335,7 +340,7 @@ form.addEventListener("submit", async (event) => {
     }
     await refresh();
   } catch (error) { setMessage(formMessage, authenticated ? "Could not add the protected file. Check the URL, destination, and native vault, then retry." : error.message, true); }
-  finally { form.elements.authUsername.value = ""; form.elements.authPassword.value = ""; button.disabled = false; }
+  finally { form.elements.authUsername.value = ""; form.elements.authPassword.value = ""; button.disabled = false; restoreButtonFocus(button, restoreFocus); }
 });
 document.getElementById("list-formats").addEventListener("click", async () => {
   const button = document.getElementById("list-formats");
@@ -343,6 +348,7 @@ document.getElementById("list-formats").addEventListener("click", async () => {
   const list = document.getElementById("format-list");
   const url = form.elements.url.value.trim();
   if (!/^https?:\/\//i.test(url)) return setMessage(message, "Enter a site URL first.", true);
+  const restoreFocus = document.activeElement === button;
   button.disabled = true;
   list.classList.add("hidden");
   setMessage(message, "Looking up formats…");
@@ -352,7 +358,7 @@ document.getElementById("list-formats").addEventListener("click", async () => {
     list.classList.remove("hidden");
     setMessage(message, "Copy one format ID into the field above.");
   } catch (error) { setMessage(message, error.message, true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; restoreButtonFocus(button, restoreFocus); }
 });
 form.elements.url.addEventListener("input", () => {
   document.getElementById("format-list").classList.add("hidden");
@@ -363,6 +369,7 @@ document.getElementById("inspect-torrent").addEventListener("click", async () =>
   const button = document.getElementById("inspect-torrent");
   const source = form.elements.url.value.trim();
   if (!source) { setMessage(torrentMessage, "Enter a magnet link or local .torrent file.", true); return; }
+  const restoreFocus = document.activeElement === button;
   button.disabled = true;
   clearTorrentPreview();
   setMessage(torrentMessage, source.startsWith("magnet:") ? "Discovering magnet metadata…" : "Inspecting local torrent metadata…");
@@ -384,11 +391,12 @@ document.getElementById("inspect-torrent").addEventListener("click", async () =>
     document.getElementById("torrent-selection").classList.remove("hidden");
     setMessage(torrentMessage, `${preview.files.length} files. All are selected by default; uncheck files you do not want.`);
   } catch (error) { clearTorrentPreview(); setMessage(torrentMessage, error.message, true); }
-  finally { button.disabled = !token || form.elements.type.value !== "torrent"; }
+  finally { button.disabled = !token || form.elements.type.value !== "torrent"; restoreButtonFocus(button, restoreFocus); }
 });
 batchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.getElementById("batch-button");
+  const restoreFocus = document.activeElement === button;
   button.disabled = true;
   batchResults.replaceChildren();
   let urls;
@@ -422,7 +430,7 @@ batchForm.addEventListener("submit", async (event) => {
       setMessage(batchMessage, `Queued ${queued} of ${urls.length}. Item ${queued + 1} failed: ${error.message} The remaining ${urls.length - queued} URL(s) are left above for retry.`, true);
       await refresh();
     } else setMessage(batchMessage, error.message, true);
-  } finally { button.disabled = false; }
+  } finally { button.disabled = false; restoreButtonFocus(button, restoreFocus); }
 });
 async function loadSettings() {
   const settings = await api("/v1/settings");
@@ -444,12 +452,13 @@ settingsForm.addEventListener("submit", async (event) => {
 		setMessage(settingsMessage, "Use a non-negative whole number of bytes per second; 0 means unlimited.", true);
 		return;
 	}
+  const restoreFocus = document.activeElement === button;
   button.disabled = true;
   try {
 	await api("/v1/settings", { method: "PUT", body: { max_concurrent: maxConcurrent, per_host: perHost, global_bandwidth_limit: globalLimitBps } });
     setMessage(settingsMessage, "Queue limits saved.");
   } catch (error) { setMessage(settingsMessage, error.message, true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; restoreButtonFocus(button, restoreFocus); }
 });
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("show-all").addEventListener("change", refresh);
