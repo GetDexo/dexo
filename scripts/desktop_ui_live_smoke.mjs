@@ -238,6 +238,35 @@ try {
   }, 45000);
   const downloaded = await readFile(output);
   assert.deepEqual(downloaded, fixtureBytes);
+  await page.evaluate(`(() => {
+    const originalFetch = window.fetch;
+    window.__dexoInstallRequests = 0;
+    window.__dexoInstallRequest = null;
+    window.fetch = (input, options) => {
+      if (new URL(input, location.href).pathname === "/v1/update/install") {
+        window.__dexoInstallRequests++;
+        window.__dexoInstallRequest = { method: options?.method, body: JSON.parse(options?.body || "null") };
+        return Promise.resolve(new Response(JSON.stringify({
+          version: "v0.2.14", result_path: "/disposable/update-result.txt"
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      return originalFetch(input, options);
+    };
+    window.confirm = () => false;
+    document.querySelector("#install-update").click();
+  })()`);
+  assert.equal(await page.evaluate("window.__dexoInstallRequests"), 0, "UI installed an update after confirmation was declined");
+  await page.evaluate(`(() => {
+    window.confirm = (message) => { window.__dexoInstallConfirmation = message; return true; };
+    document.querySelector("#install-update").click();
+  })()`);
+  await until("confirmed update handoff in rendered UI", async () => page.evaluate(`
+    window.__dexoInstallRequests === 1 &&
+    window.__dexoInstallRequest.method === "POST" &&
+    window.__dexoInstallRequest.body.version === "v0.2.14" &&
+    window.__dexoInstallConfirmation.includes("active downloads") &&
+    document.querySelector("#update-message").textContent.includes("/disposable/update-result.txt") &&
+    document.activeElement?.id === "update-message"`));
   console.log(`Chrome UI added, paused, resumed, and completed ${id} (${downloaded.length} exact bytes) through isolated Dexo service`);
 } catch (error) {
   console.error(`Dexo UI live smoke failed: ${error.stack || error}\n${logs}`);
