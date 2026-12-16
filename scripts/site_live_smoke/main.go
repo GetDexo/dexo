@@ -345,7 +345,15 @@ func readWAV(dir, path string) ([]byte, error) {
 
 func readSmallMP4(dir, path string) ([]byte, error) {
 	if err := containedFile(dir, path); err != nil {
-		return nil, err
+		entries, listErr := os.ReadDir(dir)
+		if listErr != nil {
+			return nil, fmt.Errorf("%w; list output directory: %v", err, listErr)
+		}
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		return nil, fmt.Errorf("%w; output directory entries: %q", err, names)
 	}
 	if filepath.Ext(path) != ".mp4" {
 		return nil, fmt.Errorf("expected an MP4 path, got %q", path)
