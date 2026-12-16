@@ -157,6 +157,66 @@ func TestRangeFreeHTTPServerStreamsOneVerifiedFile(t *testing.T) {
 	}
 }
 
+func TestEmptyHTTPResourceFallsBackAfterUnsatisfiedRange(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Header.Get("Range") == "bytes=0-0" {
+			w.Header().Set("Content-Range", "bytes */0")
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		if r.Header.Get("Range") != "" {
+			http.Error(w, "unexpected range", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Length", "0")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	partial := filepath.Join(dir, ".old-partial")
+	for _, path := range []string{partial, partial + ".json"} {
+		if err := os.WriteFile(path, []byte("stale"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zero := int64(0)
+	output := filepath.Join(dir, "empty.bin")
+	if err := Download(context.Background(), Config{URL: server.URL + "/empty", Output: output, Parts: 4, ResumePath: partial, ExpectedSize: &zero}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(output); err != nil || info.Size() != 0 {
+		t.Fatalf("empty output = %+v, %v", info, err)
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("HTTP requests = %d, want probe and full GET", requests.Load())
+	}
+	for _, path := range []string{partial, partial + ".json"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("stale partial remains: %s (%v)", path, err)
+		}
+	}
+}
+
+func TestUnsatisfiedNonemptyRangeRemainsAnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Range", "bytes */17")
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+	}))
+	defer server.Close()
+
+	output := filepath.Join(t.TempDir(), "not-published.bin")
+	err := Download(context.Background(), Config{URL: server.URL + "/bad", Output: output, Parts: 4})
+	if err == nil || !strings.Contains(err.Error(), "probe returned") {
+		t.Fatalf("nonempty 416 probe error = %v", err)
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("published invalid response: %v", err)
+	}
+}
+
 func parseFixtureRange(value string, size int) (int, int, bool) {
 	var start, end int
 	if _, err := fmt.Sscanf(value, "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= size {

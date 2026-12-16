@@ -160,6 +160,11 @@ func probe(ctx context.Context, client *http.Client, rawURL string) (resource, e
 	if resp.StatusCode == http.StatusOK {
 		return resource{}, nil
 	}
+	// An empty resource cannot satisfy bytes=0-0. RFC 9110 permits a 416
+	// response with this exact unsatisfied range, so fetch it as one stream.
+	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && strings.TrimSpace(resp.Header.Get("Content-Range")) == "bytes */0" {
+		return resource{}, nil
+	}
 	if resp.StatusCode != http.StatusPartialContent {
 		return resource{}, fmt.Errorf("probe returned %s", resp.Status)
 	}
