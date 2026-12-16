@@ -10,6 +10,8 @@ const batchMessage = document.getElementById("batch-message");
 const batchResults = document.getElementById("batch-results");
 const settingsForm = document.getElementById("settings-form");
 const settingsMessage = document.getElementById("settings-message");
+let refreshSerial = 0;
+let renderedJobs = "";
 
 function setMessage(node, text, error = false) {
   node.textContent = text;
@@ -67,6 +69,7 @@ function textElement(tag, className, value) {
 function actionButton(label, action, id, filename, dangerous = false) {
   const button = textElement("button", dangerous ? "danger" : "", label);
   button.type = "button";
+  button.dataset.jobAction = action;
   button.setAttribute("aria-label", `${label} ${filename}, job ${id}`);
   button.addEventListener("click", async () => {
     const restoreFocus = document.activeElement === button;
@@ -76,7 +79,10 @@ function actionButton(label, action, id, filename, dangerous = false) {
       else await api(`/v1/jobs/${encodeURIComponent(id)}/${action}`, { method: "POST" });
       setMessage(listMessage, `${{ pause: "Paused", resume: "Resumed", cancel: "Canceled", rm: "Removed" }[action]} job ${id}.${action === "rm" ? " Downloaded files were kept." : ""}`);
       await refresh();
-      if (restoreFocus) jobsNode.focus();
+      if (restoreFocus) {
+        const row = [...jobsNode.querySelectorAll("[data-job-id]")].find(node => node.dataset.jobId === id);
+        (row?.querySelector("button") || jobsNode).focus();
+      }
     } catch (error) {
       setMessage(listMessage, error.message, true);
     } finally {
@@ -89,6 +95,7 @@ function actionButton(label, action, id, filename, dangerous = false) {
 
 function jobCard(job) {
   const row = textElement("article", "job", "");
+  row.dataset.jobId = job.id;
   const content = document.createElement("div");
   const title = textElement("div", "job-title", "");
   const filename = job.type === "site" ? (new URL(job.url)).hostname : job.type === "metalink" ? ((new URL(job.url)).pathname.split("/").pop() || "Metalink") : job.type === "torrent" ? (job.url.startsWith("magnet:") ? (new URL(job.url)).searchParams.get("dn") || "Magnet download" : job.url.split(/[\\/]/).pop() || "Torrent") : (job.output.split(/[\\/]/).pop() || job.output);
@@ -149,19 +156,41 @@ function jobCard(job) {
 
 async function refresh() {
   if (!token) return;
+  const serial = ++refreshSerial;
   try {
     const all = document.getElementById("show-all").checked;
     const jobs = await api(`/v1/jobs${all ? "?all=true" : ""}`);
+    if (serial !== refreshSerial) return;
+    const focused = jobsNode.contains(document.activeElement) ? {
+      id: document.activeElement.closest("[data-job-id]")?.dataset.jobId,
+      action: document.activeElement.dataset.jobAction,
+      summary: document.activeElement.tagName === "SUMMARY",
+    } : null;
+    const openDetails = new Set([...jobsNode.querySelectorAll(".job-details[open]")].map(node => node.closest("[data-job-id]").dataset.jobId));
     const categoryFilter = document.getElementById("category-filter");
     const selected = categoryFilter.value;
     const categories = [...new Set(jobs.map(job => job.category || ""))].sort((a, b) => a.localeCompare(b));
-    categoryFilter.replaceChildren(new Option("All categories", ""), ...categories.map(category => new Option(category || "Uncategorized", category ? `category:${category}` : "uncategorized")));
-    categoryFilter.value = selected;
-    if (categoryFilter.selectedIndex < 0) categoryFilter.value = "";
+    const options = [new Option("All categories", ""), ...categories.map(category => new Option(category || "Uncategorized", category ? `category:${category}` : "uncategorized"))];
+    if (options.length !== categoryFilter.options.length || options.some((option, index) => option.value !== categoryFilter.options[index].value || option.text !== categoryFilter.options[index].text)) {
+      categoryFilter.replaceChildren(...options);
+      categoryFilter.value = selected;
+      if (categoryFilter.selectedIndex < 0) categoryFilter.value = "";
+    }
     const visible = jobs.filter(job => !categoryFilter.value || (categoryFilter.value === "uncategorized" ? !job.category : job.category === categoryFilter.value.slice(9)));
-    jobsNode.replaceChildren(...visible.map(jobCard));
+    const snapshot = JSON.stringify(visible);
+    if (snapshot === renderedJobs) return;
+    const cards = visible.map(jobCard);
+    for (const card of cards) card.querySelector(".job-details").open = openDetails.has(card.dataset.jobId);
+    jobsNode.replaceChildren(...cards);
+    renderedJobs = snapshot;
     if (!visible.length) jobsNode.append(textElement("div", "empty", jobs.length ? "No downloads in this category." : "No downloads yet. Add one above."));
-    queueCount.textContent = `${visible.length} job${visible.length === 1 ? "" : "s"} shown`;
+    const count = `${visible.length} job${visible.length === 1 ? "" : "s"} shown`;
+    if (queueCount.textContent !== count) queueCount.textContent = count;
+    if (focused) {
+      const card = cards.find(node => node.dataset.jobId === focused.id);
+      const target = focused.summary ? card?.querySelector("summary") : [...(card?.querySelectorAll("[data-job-action]") || [])].find(node => node.dataset.jobAction === focused.action);
+      (target || jobsNode).focus();
+    }
   } catch (error) { setMessage(listMessage, error.message, true); }
 }
 
@@ -352,7 +381,7 @@ async function initialize() {
   if (token) {
     refresh();
     loadSettings().catch((error) => setMessage(settingsMessage, error.message, true));
-    setInterval(() => { if (!document.hidden && !jobsNode.contains(document.activeElement)) refresh(); }, 3000);
+    setInterval(() => { if (!document.hidden) refresh(); }, 3000);
   }
 }
 initialize();
