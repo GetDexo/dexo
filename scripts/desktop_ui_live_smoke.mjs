@@ -177,6 +177,26 @@ try {
   };
   await until("in-flight transfer", async () => { const job = await readJob(); return job.state === "running" && job.bytes_done > 0; });
   await until("Pause button in rendered UI", async () => page.evaluate(`Boolean(document.querySelector('[data-job-id="${id}"] [data-job-action="pause"]'))`));
+  await page.evaluate(`(() => {
+    const card = document.querySelector('[data-job-id="${id}"]');
+    window.__dexoFocusedPause = card.querySelector('[data-job-action="pause"]');
+    window.__dexoProgressBefore = card.querySelector('.progress-bar')?.value || 0;
+    window.__dexoPauseFocusEvents = 0;
+    window.__dexoFocusedPause.addEventListener('focus', () => window.__dexoPauseFocusEvents++);
+    window.__dexoFocusedPause.focus();
+  })()`);
+  const progressBefore = (await readJob()).bytes_done;
+  await until("transfer progress after focusing Pause", async () => {
+    const job = await readJob();
+    return job.state === "running" && job.bytes_done > progressBefore;
+  });
+  await page.evaluate("refresh()");
+  assert.equal(await page.evaluate(`(() => {
+    const card = document.querySelector('[data-job-id="${id}"]');
+    const button = card?.querySelector('[data-job-action="pause"]');
+    return button === window.__dexoFocusedPause && document.activeElement === button &&
+      window.__dexoPauseFocusEvents === 1 && card.querySelector('.progress-bar').value > window.__dexoProgressBefore;
+  })()`), true, "progress refresh replaced the focused Pause control");
   await page.evaluate(`document.querySelector('[data-job-id="${id}"] [data-job-action="pause"]').click()`);
   await until("paused job in service and UI", async () => {
     const job = await readJob();

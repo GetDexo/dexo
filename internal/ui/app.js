@@ -113,6 +113,36 @@ function actionButton(label, action, id, filename, dangerous = false) {
   return button;
 }
 
+function syncJobDynamic(row, job, filename) {
+  const progress = row.querySelector(".job-progress");
+  const done = Number(job.bytes_done || 0);
+  const total = Number(job.total_bytes || 0);
+  if (done > 0 || total > 0) {
+    const scope = job.type === "site" ? "Current media: " : "";
+    const label = scope + (total > 0 ? `${done.toLocaleString()} / ${total.toLocaleString()} bytes (${Math.floor(done / total * 100)}%)` : `${done.toLocaleString()} bytes received`);
+    let text = progress.querySelector(".progress-label");
+    if (!text) {
+      text = textElement("p", "progress-label", "");
+      progress.append(text);
+    }
+    if (text.textContent !== label) text.textContent = label;
+    let bar = progress.querySelector(".progress-bar");
+    if (total > 0) {
+      if (!bar) {
+        bar = document.createElement("progress");
+        bar.className = "progress-bar";
+        bar.setAttribute("aria-label", `${job.type === "site" ? "Current media progress" : "Download progress"} for ${filename}, job ${job.id}`);
+        progress.append(bar);
+      }
+      bar.max = total;
+      bar.value = Math.min(done, total);
+      bar.setAttribute("aria-valuetext", label);
+    } else if (bar) bar.remove();
+  } else progress.replaceChildren();
+  const updated = row.querySelector("[data-job-updated]");
+  if (updated) updated.textContent = `Updated: ${new Date(job.updated_at).toLocaleString()}`;
+}
+
 function jobCard(job) {
   const row = textElement("article", "job", "");
   row.dataset.jobId = job.id;
@@ -129,22 +159,8 @@ function jobCard(job) {
   const meta = textElement("p", "job-meta", "");
   for (const value of [job.id, job.type || "file", job.output, job.url]) meta.append(textElement("span", "", value));
   content.append(meta);
-  if (job.bytes_done > 0 || job.total_bytes > 0) {
-    const done = Number(job.bytes_done || 0);
-    const total = Number(job.total_bytes || 0);
-    const scope = job.type === "site" ? "Current media: " : "";
-    const label = scope + (total > 0 ? `${done.toLocaleString()} / ${total.toLocaleString()} bytes (${Math.floor(done / total * 100)}%)` : `${done.toLocaleString()} bytes received`);
-    content.append(textElement("p", "progress-label", label));
-    if (total > 0) {
-      const bar = document.createElement("progress");
-      bar.className = "progress-bar";
-      bar.max = total;
-      bar.value = Math.min(done, total);
-      bar.setAttribute("aria-label", `${job.type === "site" ? "Current media progress" : "Download progress"} for ${filename}, job ${job.id}`);
-      bar.setAttribute("aria-valuetext", label);
-      content.append(bar);
-    }
-  }
+  const progress = textElement("div", "job-progress", "");
+  content.append(progress);
   const details = document.createElement("details");
   details.className = "job-details";
   const summary = textElement("summary", "", "Details");
@@ -164,7 +180,11 @@ function jobCard(job) {
     ...(job.auto_subtitles ? [["Generated captions", "Included"]] : []),
     ...(job.metadata_only ? [["Job mode", "Metadata JSON only"]] : []),
     ...(job.proxy_url ? [["HTTP proxy", job.proxy_url]] : []),
-  ]) lines.append(textElement("p", "", `${label}: ${value}`));
+  ]) {
+    const line = textElement("p", "", `${label}: ${value}`);
+    if (label === "Updated") line.dataset.jobUpdated = "";
+    lines.append(line);
+  }
   for (const mirror of job.mirrors || []) lines.append(textElement("p", "", `Mirror: ${mirror}`));
   for (const file of job.files || []) lines.append(textElement("p", "", `Downloaded: ${file}`));
   for (const file of job.metalink || []) lines.append(textElement("p", "", `Manifest file: ${file.name}${file.sha256 ? " · SHA-256 expected" : " · size expected"}`));
@@ -178,6 +198,7 @@ function jobCard(job) {
   if (["queued", "running", "paused"].includes(job.state)) actions.append(actionButton("Cancel", "cancel", job.id, filename, true));
   if (["completed", "failed", "canceled"].includes(job.state)) actions.append(actionButton("Remove from history", "rm", job.id, filename, true));
   row.append(content, actions);
+  syncJobDynamic(row, job, filename);
   return row;
 }
 
@@ -204,8 +225,17 @@ async function refresh() {
       if (categoryFilter.selectedIndex < 0) categoryFilter.value = "";
     }
     const visible = jobs.filter(job => !categoryFilter.value || (categoryFilter.value === "uncategorized" ? !job.category : job.category === categoryFilter.value.slice(9)));
-    const snapshot = JSON.stringify(visible);
-    if (snapshot === renderedJobs) return;
+    // Byte counters and timestamps update often. Keep existing controls in the
+    // DOM so a focused action is not replaced and announced on every poll.
+    const snapshot = JSON.stringify(visible.map(({ bytes_done, total_bytes, updated_at, ...job }) => job));
+    if (snapshot === renderedJobs) {
+      const cardsByID = new Map([...jobsNode.querySelectorAll("[data-job-id]")].map(card => [card.dataset.jobId, card]));
+      for (const job of visible) {
+        const card = cardsByID.get(job.id);
+        if (card) syncJobDynamic(card, job, card.querySelector(".job-name").textContent);
+      }
+      return;
+    }
     const cards = visible.map(jobCard);
     for (const card of cards) card.querySelector(".job-details").open = openDetails.has(card.dataset.jobId);
     jobsNode.replaceChildren(...cards);
