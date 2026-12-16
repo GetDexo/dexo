@@ -1,4 +1,4 @@
-// Live Chrome for Testing smoke. Node 24+ is required for its built-in WebSocket.
+// Live Chromium-family smoke. Node 24+ is required for its built-in WebSocket.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -8,8 +8,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const browserBinary = process.env.CHROME_FOR_TESTING;
-if (!browserBinary) throw new Error("Set CHROME_FOR_TESTING to a Chrome for Testing executable.");
+const edgeMode = Boolean(process.env.EDGE_BINARY);
+if (edgeMode && process.env.CHROME_FOR_TESTING) throw new Error("Set only EDGE_BINARY or CHROME_FOR_TESTING.");
+const browserBinary = process.env.EDGE_BINARY || process.env.CHROME_FOR_TESTING;
+if (!browserBinary) throw new Error("Set EDGE_BINARY to an Edge executable or CHROME_FOR_TESTING to a Chrome for Testing executable.");
+const browserName = edgeMode ? "Microsoft Edge" : "Chrome for Testing";
+const browserFlag = edgeMode ? "-edge-id" : "-chrome-id";
+await access(browserBinary);
 if (typeof WebSocket !== "function") throw new Error("Node 24+ with built-in WebSocket is required.");
 
 const sourceExtension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../extensions/chromium");
@@ -17,17 +22,23 @@ const repository = path.resolve(sourceExtension, "../..");
 const captureQueue = process.argv.includes("--capture-store-assets");
 const capturePopupOnly = process.argv.includes("--capture-popup-only");
 const captureStoreAssets = captureQueue || capturePopupOnly;
+if (edgeMode && captureStoreAssets) throw new Error("Store screenshot capture is supported only with Chrome for Testing.");
 if ((captureQueue && capturePopupOnly) || process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-assets", "--capture-popup-only"].includes(argument))) {
   throw new Error("Choose --capture-store-assets or --capture-popup-only.");
 }
 // The smoke checks the missing-host path before installing an isolated host.
-// Avoid sending either request to a user's host if Chrome resolves manifests outside HOME.
+// Avoid sending either request to a user's host if the browser resolves manifests outside HOME.
 for (const manifest of [
-  path.join(os.homedir(), "Library/Application Support/Google/Chrome/NativeMessagingHosts/net.getdexo.bridge.json"),
-  path.join(os.homedir(), "Library/Application Support/Google/ChromeForTesting/NativeMessagingHosts/net.getdexo.bridge.json"),
-  path.join(os.homedir(), ".config/google-chrome/NativeMessagingHosts/net.getdexo.bridge.json"),
-  path.join(os.homedir(), ".config/google-chrome-for-testing/NativeMessagingHosts/net.getdexo.bridge.json"),
-  path.join(os.homedir(), ".config/chromium/NativeMessagingHosts/net.getdexo.bridge.json"),
+  ...(edgeMode ? [
+    path.join(os.homedir(), "Library/Application Support/Microsoft Edge/NativeMessagingHosts/net.getdexo.bridge.json"),
+    path.join(os.homedir(), ".config/microsoft-edge/NativeMessagingHosts/net.getdexo.bridge.json"),
+  ] : [
+    path.join(os.homedir(), "Library/Application Support/Google/Chrome/NativeMessagingHosts/net.getdexo.bridge.json"),
+    path.join(os.homedir(), "Library/Application Support/Google/ChromeForTesting/NativeMessagingHosts/net.getdexo.bridge.json"),
+    path.join(os.homedir(), ".config/google-chrome/NativeMessagingHosts/net.getdexo.bridge.json"),
+    path.join(os.homedir(), ".config/google-chrome-for-testing/NativeMessagingHosts/net.getdexo.bridge.json"),
+    path.join(os.homedir(), ".config/chromium/NativeMessagingHosts/net.getdexo.bridge.json"),
+  ]),
 ]) {
   try { await access(manifest); throw new Error(`Dexo native host is installed at ${manifest}; run this test on a clean CI user.`); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -43,6 +54,7 @@ await Promise.all([mkdir(home, { recursive: true }), mkdir(binaries, { recursive
 const moduleCache = spawnSync("go", ["env", "GOMODCACHE"], { encoding: "utf8" }).stdout.trim();
 const isolatedEnv = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"),
   DEXO_HOME: stateDir, GOMODCACHE: moduleCache };
+if (edgeMode && process.platform === "darwin") isolatedEnv.CFFIXED_USER_HOME = home;
 
 function build(name, packagePath) {
   const executable = path.join(binaries, name);
@@ -196,7 +208,7 @@ try {
   chrome.stderr.on("data", (chunk) => { log = (log + chunk).slice(-4000); });
   chrome.on("error", (error) => { log += `\n${error.message}`; });
 
-  const port = await until("Chrome DevTools port", async () => {
+  const port = await until(`${browserName} DevTools port`, async () => {
     const content = await readFile(path.join(profile, "DevToolsActivePort"), "utf8");
     return Number(content.split("\n")[0]) || null;
   });
@@ -239,16 +251,17 @@ try {
     return state.error && state.text ? state.text : null;
   });
   assert.equal(await popup.evaluate("(async () => (await chrome.storage.local.get({recentJobs:[]})).recentJobs.length)()"), 0);
-  console.log(`Chrome for Testing loaded Dexo ${extensionID}; missing host surfaced: ${message}`);
+  console.log(`${browserName} loaded Dexo ${extensionID}; missing host surfaced: ${message}`);
 
-  const hostManifestPath = run(hostInstall, ["-host", nativeHost, "-chrome-id", extensionID]);
+  const hostManifestPath = run(hostInstall, ["-host", nativeHost, browserFlag, extensionID]);
   assert.match(hostManifestPath, /net\.getdexo\.bridge\.json/);
   assert.match(hostManifestPath, new RegExp(home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  const installedManifest = hostManifestPath.replace(/^chrome:\s*/, "");
-  const cftRelative = process.platform === "darwin"
-    ? "Library/Application Support/Google/ChromeForTesting/NativeMessagingHosts/net.getdexo.bridge.json"
-    : ".config/google-chrome-for-testing/NativeMessagingHosts/net.getdexo.bridge.json";
-  for (const destination of [path.join(home, cftRelative), path.join(profile, "NativeMessagingHosts/net.getdexo.bridge.json")]) {
+  const installedManifest = hostManifestPath.replace(new RegExp(`^${edgeMode ? "edge" : "chrome"}:\\s*`), "");
+  const browserRelative = process.platform === "darwin"
+    ? (edgeMode ? "Library/Application Support/Microsoft Edge/NativeMessagingHosts/net.getdexo.bridge.json" : "Library/Application Support/Google/ChromeForTesting/NativeMessagingHosts/net.getdexo.bridge.json")
+    : (edgeMode ? ".config/microsoft-edge/NativeMessagingHosts/net.getdexo.bridge.json" : ".config/google-chrome-for-testing/NativeMessagingHosts/net.getdexo.bridge.json");
+  for (const destination of [path.join(home, browserRelative), path.join(profile, "NativeMessagingHosts/net.getdexo.bridge.json")]) {
+    if (destination === installedManifest) continue;
     await mkdir(path.dirname(destination), { recursive: true });
     await copyFile(installedManifest, destination);
   }
