@@ -119,6 +119,14 @@ separate from the desktop archive `SHA256SUMS`. The artifacts make manual
 store uploads and development testing easier, but are not signed or published
 by GitHub. The store publisher must upload and submit each package separately.
 
+The exact v0.2.2 Firefox XPI passed `web-ext lint` with zero errors and one
+`KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning. Dexo targets desktop
+Firefox and does not declare `gecko_android`; [Mozilla's manifest reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings)
+says that omitting it leaves the extension available only on desktop Firefox.
+Do not advertise Android compatibility or raise the desktop minimum version
+solely to silence this warning. Re-run the linter and review AMO's response
+when submitting a newer package.
+
 ### Reproduce the Chrome/Edge screenshots
 
 On a clean macOS build user with Chrome for Testing, Go, Node 24+, and
