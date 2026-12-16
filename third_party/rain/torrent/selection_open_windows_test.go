@@ -61,6 +61,17 @@ func TestSelectedOpenWindowsRejectsJunctionsAndOutsideWrites(t *testing.T) {
 	if _, _, err := openSelectedFile(selectedWindowsBase(t, link), "sentinel.bin", 100); err == nil {
 		t.Fatal("followed root junction")
 	}
+	// The selected storage root itself is a real directory, but an ancestor
+	// component of its absolute path resolves through a junction.
+	if err := os.Mkdir(filepath.Join(outside, "child"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := openSelectedFile(selectedWindowsBase(t, filepath.Join(link, "child")), "new.bin", 100); err == nil {
+		t.Fatal("followed intermediate ancestor junction")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "child", "new.bin")); !os.IsNotExist(err) {
+		t.Fatalf("wrote through intermediate ancestor junction: %v", err)
+	}
 	got, err := os.ReadFile(filepath.Join(outside, "sentinel.bin"))
 	if err != nil || string(got) != "unchanged" {
 		t.Fatalf("outside file changed: %q, %v", got, err)
