@@ -44,9 +44,10 @@ requirement.
 
 The Windows adapter has OS-independent tests for target naming, failure
 propagation, and absence of secrets from references. Windows builds compile
-with `CGO_ENABLED=0`. A live Windows Credential Manager round trip is available
-as `DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref`; it has not been run
-on a Windows host yet. macOS and Linux fail-closed behavior is tested on macOS.
+with `CGO_ENABLED=0`. CI runs a live Windows Credential Manager round trip with
+`DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref`; this passed on the
+Windows GitHub runner for commit `c73098f`. macOS and Linux fail-closed behavior
+is tested on macOS.
 
 ## Current URL guard
 
