@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -25,6 +26,7 @@ import (
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/transfer"
 	"github.com/GetDexo/dexo/internal/ui"
+	"github.com/GetDexo/dexo/internal/uibootstrap"
 )
 
 const address = "127.0.0.1:39009"
@@ -79,7 +81,19 @@ func run(ctx context.Context, args []string) error {
 		if err := ensureService(ctx, dir, token); err != nil {
 			return err
 		}
-		url := "http://" + address + "/ui/#token=" + token
+		var launch struct {
+			Code string `json:"code"`
+		}
+		if err := requestWithToken(ctx, token, http.MethodPost, "/v1/ui/bootstrap", nil, &launch); err != nil {
+			return err
+		}
+		if len(launch.Code) != 64 {
+			return errors.New("service returned an invalid UI launch code")
+		}
+		if _, err := hex.DecodeString(launch.Code); err != nil {
+			return errors.New("service returned an invalid UI launch code")
+		}
+		url := uiLaunchURL(launch.Code)
 		if window {
 			opened, err := desktop.OpenWindow(url)
 			if err != nil {
@@ -446,6 +460,7 @@ func serveOnListener(ctx context.Context, dir string, listener net.Listener) err
 	runnerDone := make(chan struct{})
 	go func() { m.Run(serviceCtx); close(runnerDone) }()
 	mux := http.NewServeMux()
+	mux.Handle("/v1/ui/", uibootstrap.New(token, "http://"+address).Handler())
 	mux.Handle("/v1/", manager.Handler(m, token, func() {
 		stopService()
 		<-runnerDone
@@ -604,6 +619,10 @@ func openBrowser(url string) error {
 		cmd = exec.Command("xdg-open", url)
 	}
 	return cmd.Run()
+}
+
+func uiLaunchURL(code string) string {
+	return "http://" + address + "/ui/#code=" + code
 }
 
 func usage() error {

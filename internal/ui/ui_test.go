@@ -10,7 +10,7 @@ import (
 
 func TestHandlerServesAssetsWithSecurityHeaders(t *testing.T) {
 	h := Handler()
-	for _, path := range []string{"/ui/", "/ui/app.js", "/ui/batch.js", "/ui/mirrors.js", "/ui/style.css"} {
+	for _, path := range []string{"/ui/", "/ui/app.js", "/ui/batch.js", "/ui/mirrors.js", "/ui/bootstrap.js", "/ui/style.css"} {
 		r := httptest.NewRecorder()
 		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, path, nil))
 		if r.Code != http.StatusOK || r.Body.Len() == 0 {
@@ -76,5 +76,28 @@ func TestHandlerRejectsWrites(t *testing.T) {
 	Handler().ServeHTTP(r, httptest.NewRequest(http.MethodPost, "/ui/", nil))
 	if r.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status %d", r.Code)
+	}
+}
+
+func TestBrowserLaunchExchangesOneTimeCodeAndRetainsReloadSession(t *testing.T) {
+	script, err := assets.ReadFile("bootstrap.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(script)
+	for _, required := range []string{`get("code")`, `history.replaceState`, `fetch("/v1/ui/exchange"`, `sessionStorage.setItem("dexoToken", result.token)`} {
+		if !strings.Contains(js, required) {
+			t.Fatalf("UI bootstrap missing %q", required)
+		}
+	}
+	if strings.Contains(js, `get("token")`) || strings.Contains(js, `#token=`) {
+		t.Fatal("UI still accepts a persistent token from the launch URL")
+	}
+	app, err := assets.ReadFile("app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(app), `sessionStorage.getItem("dexoToken")`) || !strings.Contains(string(app), `DexoBootstrap.exchangeLaunchCode(launchCode)`) {
+		t.Fatal("UI does not retain exchanged token across reload")
 	}
 }

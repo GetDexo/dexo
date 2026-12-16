@@ -6,10 +6,11 @@ Mount `ui.Handler()` at `/ui` and `/ui/` on the same loopback `http.ServeMux` as
 mux := http.NewServeMux()
 mux.Handle("/ui", ui.Handler())
 mux.Handle("/ui/", ui.Handler())
+mux.Handle("/v1/ui/", uibootstrap.New(token, "http://127.0.0.1:39009").Handler())
 mux.Handle("/v1/", manager.Handler(m, token))
 ```
 
-The CLI should open `http://127.0.0.1:39009/ui/#token=TOKEN`, where `TOKEN` is the private service token. URL fragments are not sent to the HTTP server. The page moves the token to browser session storage and clears the fragment from history, then includes it as a bearer token in same-origin API calls. The static HTML, CSS, and JS contain no token or job data.
+The CLI requests a short-lived, one-time launch code with its private service token, then opens `http://127.0.0.1:39009/ui/#code=CODE`. The page removes the fragment immediately and exchanges the code from the same origin for the service token. It keeps the token in browser session storage for reloads and uses it as a bearer token on same-origin API calls. The static HTML, CSS, and JS contain no token or job data.
 
 The UI supports adding direct HTTP(S) files, bounded batches of HTTP(S) files, Metalink manifests, and yt-dlp site jobs. It shows active and finished jobs, details, and pause, resume, and cancel controls. HTTP jobs show received bytes and a progress bar when the server provides a total size. An optional expected SHA-256 digest verifies a complete HTTP file before it is published.
 

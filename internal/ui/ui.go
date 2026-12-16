@@ -1,6 +1,6 @@
-// Package ui serves Dexo's local browser-based control panel. The page receives
-// the local API token in the URL fragment from `dxo ui`; the fragment is never
-// sent to the HTTP server, and the page removes it from browser history.
+// Package ui serves Dexo's local browser-based control panel. The page
+// exchanges a one-time launch code for the local API token and retains it in
+// browser session storage for reloads.
 package ui
 
 import (
@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-//go:embed index.html app.js batch.js mirrors.js style.css
+//go:embed index.html app.js batch.js mirrors.js bootstrap.js style.css
 var assets embed.FS
 
 // Handler serves only the UI shell and static assets. Mount it at /ui/ beside
@@ -30,6 +30,8 @@ func Handler() http.Handler {
 			name, contentType = "batch.js", "text/javascript; charset=utf-8"
 		case "/ui/mirrors.js":
 			name, contentType = "mirrors.js", "text/javascript; charset=utf-8"
+		case "/ui/bootstrap.js":
+			name, contentType = "bootstrap.js", "text/javascript; charset=utf-8"
 		case "/ui/style.css":
 			name, contentType = "style.css", "text/css; charset=utf-8"
 		default:

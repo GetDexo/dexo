@@ -1,8 +1,4 @@
-const tokenFromLink = new URLSearchParams(location.hash.slice(1)).get("token");
-if (tokenFromLink) {
-  sessionStorage.setItem("dexoToken", tokenFromLink);
-  history.replaceState(null, "", location.pathname + location.search);
-}
+const launchCode = DexoBootstrap.launchCode();
 let token = sessionStorage.getItem("dexoToken");
 const jobsNode = document.getElementById("jobs");
 const listMessage = document.getElementById("list-message");
@@ -321,9 +317,16 @@ settingsForm.addEventListener("submit", async (event) => {
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("show-all").addEventListener("change", refresh);
 document.getElementById("category-filter").addEventListener("change", refresh);
-setConnected(Boolean(token));
-if (token) {
-  refresh();
-  loadSettings().catch((error) => setMessage(settingsMessage, error.message, true));
-  setInterval(() => { if (!document.hidden && !jobsNode.contains(document.activeElement)) refresh(); }, 3000);
+async function initialize() {
+  if (launchCode) {
+    try { token = await DexoBootstrap.exchangeLaunchCode(launchCode); }
+    catch (error) { if (!token) setMessage(document.getElementById("auth-message"), error.message, true); }
+  }
+  setConnected(Boolean(token));
+  if (token) {
+    refresh();
+    loadSettings().catch((error) => setMessage(settingsMessage, error.message, true));
+    setInterval(() => { if (!document.hidden && !jobsNode.contains(document.activeElement)) refresh(); }, 3000);
+  }
 }
+initialize();

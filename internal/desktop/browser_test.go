@@ -9,7 +9,7 @@ import (
 )
 
 func TestFindBrowserAcrossSupportedPlatforms(t *testing.T) {
-	const url = "http://127.0.0.1:39009/ui/#token=test"
+	const url = "http://127.0.0.1:39009/ui/#code=one-time-launch-code"
 	tests := []struct {
 		goos string
 		env  map[string]string

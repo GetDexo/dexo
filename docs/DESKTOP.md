@@ -4,7 +4,7 @@
 
 The launcher is a portable Go executable included in the macOS, Linux, and Windows archives and copied by `dexo-install`. It needs no embedded browser runtime or proprietary build SDK. It does require an installed Chromium-family browser for the separate app-style window. It is not yet a native `.app`, Linux desktop entry, Windows Start Menu shortcut, or signed installer. On Windows, launching the portable executable from Explorer may briefly show a console window. Closing the app window does not stop the download service; use `dxo shutdown` when you want to stop it.
 
-The local URL contains the service token in a fragment. Dexo's UI removes that fragment after loading. As with `dxo ui`, the token is passed to the browser process at launch, so run the launcher only on a computer account you trust. The service binds to `127.0.0.1` and checks the token on API calls.
+The launch URL contains a one-minute, one-time code in its fragment rather than the persistent service token. The UI removes the fragment and exchanges the code with the loopback service, then keeps the token in browser session storage for reloads. The service binds to `127.0.0.1`, checks the API token on ordinary calls, and requires the UI origin for code exchange.
 
 ## Native webview option later
 
