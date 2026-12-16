@@ -1,0 +1,17 @@
+name: Public Windows Scoop install smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned public release through Scoop
+        shell: pwsh
+        run: ./scripts/scoop_live_smoke.ps1
