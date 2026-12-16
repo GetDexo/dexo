@@ -202,6 +202,9 @@ func installDesktopLauncher(target, goos string) error {
 		return err
 	}
 	if _, err := os.Lstat(spec.path); err == nil {
+		if goos == "windows" {
+			return createWindowsShortcut(spec.path, filepath.Join(target, "dexo-desktop.exe"), true)
+		}
 		if goos != "darwin" || verifyDesktopLauncherFiles(spec) == nil {
 			return nil
 		}
@@ -212,7 +215,7 @@ func installDesktopLauncher(target, goos string) error {
 		return err
 	}
 	if goos == "windows" {
-		return createWindowsShortcut(spec.path, filepath.Join(target, "dexo-desktop.exe"))
+		return createWindowsShortcut(spec.path, filepath.Join(target, "dexo-desktop.exe"), false)
 	}
 	if data, single := spec.files[""]; single {
 		file, err := os.CreateTemp(filepath.Dir(spec.path), ".dexo-desktop-*")
