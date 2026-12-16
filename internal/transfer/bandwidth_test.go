@@ -135,6 +135,41 @@ func TestDynamicBandwidthLimiterUpdatesExistingReader(t *testing.T) {
 	}
 }
 
+func TestDynamicBandwidthLimiterLowerRateUnblocksPendingRead(t *testing.T) {
+	limiter, err := NewDynamicBandwidthLimiter(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limiter.mu.Lock()
+	limiter.tokens = 0
+	limiter.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	done := make(chan struct {
+		count int
+		err   error
+	}, 1)
+	go func() {
+		count, err := limiter.take(ctx, 8)
+		done <- struct {
+			count int
+			err   error
+		}{count, err}
+	}()
+	time.Sleep(20 * time.Millisecond)
+	if err := limiter.SetRate(4); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case result := <-done:
+		if result.err != nil || result.count != 1 {
+			t.Fatalf("pending read after lower rate = %d, %v; want one byte", result.count, result.err)
+		}
+	case <-ctx.Done():
+		t.Fatal("pending read could not fit the new smaller burst")
+	}
+}
+
 func TestJobLimitRemainsLowerThanGlobalLimit(t *testing.T) {
 	global, err := NewDynamicBandwidthLimiter(4096)
 	if err != nil {

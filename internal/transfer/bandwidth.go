@@ -92,47 +92,41 @@ func (r *limitedReader) Read(p []byte) (int, error) {
 	if r.limiter.unlimited.Load() {
 		return r.source.Read(p)
 	}
-	r.limiter.mu.Lock()
-	burst := r.limiter.burst
-	r.limiter.mu.Unlock()
-	if burst == 0 {
-		return r.source.Read(p)
-	}
-	if len(p) > burst {
-		p = p[:burst]
-	}
-	if err := r.limiter.take(r.ctx, len(p)); err != nil {
+	count, err := r.limiter.take(r.ctx, len(p))
+	if err != nil {
 		return 0, err
 	}
+	p = p[:count]
 	n, err := r.source.Read(p)
-	if n < len(p) {
-		r.limiter.refund(len(p) - n)
+	if n < count {
+		r.limiter.refund(count - n)
 	}
 	return n, err
 }
 
-func (l *BandwidthLimiter) take(ctx context.Context, count int) error {
+func (l *BandwidthLimiter) take(ctx context.Context, requested int) (int, error) {
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return 0, err
 		}
 		l.mu.Lock()
 		if l.rate == 0 {
 			l.mu.Unlock()
-			return nil
+			return requested, nil
 		}
+		count := min(requested, l.burst)
 		now := time.Now()
 		l.tokens = math.Min(float64(l.burst), l.tokens+now.Sub(l.last).Seconds()*l.rate)
 		l.last = now
 		if l.tokens >= float64(count) {
 			l.tokens -= float64(count)
 			l.mu.Unlock()
-			return nil
+			return count, nil
 		}
 		wait := time.Duration(math.Ceil((float64(count) - l.tokens) / l.rate * float64(time.Second)))
 		l.mu.Unlock()
 		if err := waitRetry(ctx, wait); err != nil {
-			return err
+			return 0, err
 		}
 	}
 }
