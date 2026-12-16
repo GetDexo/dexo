@@ -18,8 +18,10 @@ if (extensionArchive && (!path.isAbsolute(extensionArchive) || path.extname(exte
   throw new Error("DEXO_EXTENSION_ARCHIVE must be an absolute path to a Firefox XPI.");
 }
 const captureStoreAsset = process.argv.includes("--capture-store-asset");
-if (process.argv.some((argument) => argument.startsWith("--") && argument !== "--capture-store-asset")) {
-  throw new Error("Only --capture-store-asset is supported.");
+const testDownloadHandoff = process.argv.includes("--test-download-handoff");
+if (captureStoreAsset && testDownloadHandoff) throw new Error("Choose one Firefox smoke mode.");
+if (process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-asset", "--test-download-handoff"].includes(argument))) {
+  throw new Error("Only --capture-store-asset and --test-download-handoff are supported.");
 }
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,9 +84,24 @@ try {
   const xpi = extensionArchive || path.join(temp, "dexo-firefox.xpi");
   const xpiSHA256 = createHash("sha256").update(await readFile(xpi)).digest("hex");
   const body = Buffer.from("Dexo real Firefox native handoff\n");
-  fixture = createServer((_request, response) => {
-    response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": body.length });
-    response.end(body);
+  const browserBody = Buffer.alloc(512 * 1024);
+  for (let index = 0; index < browserBody.length; index++) browserBody[index] = index % 251;
+  fixture = createServer((request, response) => {
+    if (request.url === "/page") {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end('<a id="fixture" href="/browser.bin">Download browser fixture</a>');
+      return;
+    }
+    const browserDownload = request.url === "/browser.bin";
+    const content = browserDownload ? browserBody : body;
+    if (browserDownload) response.setHeader("Content-Disposition", 'attachment; filename="browser-fixture.bin"');
+    response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": content.length });
+    if (browserDownload && /Firefox\//.test(request.headers["user-agent"] || "")) {
+      // Leave Firefox's own copy in progress until Dexo accepts the URL.
+      response.write(content.subarray(0, 128 * 1024));
+      const timer = setTimeout(() => response.end(content.subarray(128 * 1024)), 30000);
+      response.once("close", () => clearTimeout(timer));
+    } else response.end(content);
   });
   await new Promise((resolve) => fixture.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${fixture.address().port}/firefox-real.bin`;
@@ -150,6 +167,41 @@ try {
   const downloaded = files.find((name) => name.startsWith("firefox-real-dexo-") && name.endsWith(".bin"));
   assert.ok(downloaded, `missing downloaded file in ${files.join(", ")}`);
   assert.deepEqual(await readFile(path.join(home, "Downloads", downloaded)), body);
+  if (testDownloadHandoff) {
+    const popupWindow = await command("GET", prefix + "/window");
+    const toggle = await command("POST", prefix + "/element", { using: "css selector", value: "#auto-handoff" });
+    await command("POST", prefix + `/element/${toggle["element-6066-11e4-a52e-4f735466cecf"]}/click`, {});
+    await until("Firefox Downloads permission opt-in", async () => (await command("POST", prefix + "/execute/async", {
+      script: "const done = arguments[arguments.length - 1]; browser.permissions.contains({permissions:['downloads']}).then(permission => browser.storage.local.get({autoHandoff:false}).then(state => done(permission && state.autoHandoff)));",
+      args: [],
+    })) === true, 20000);
+    const browserWindow = await command("POST", prefix + "/window/new", { type: "tab" });
+    await command("POST", prefix + "/window", { handle: browserWindow.handle });
+    await command("POST", prefix + "/url", { url: `http://127.0.0.1:${fixture.address().port}/page` });
+    const link = await command("POST", prefix + "/element", { using: "css selector", value: "#fixture" });
+    await command("POST", prefix + `/element/${link["element-6066-11e4-a52e-4f735466cecf"]}/click`, {});
+    await command("POST", prefix + "/window", { handle: popupWindow });
+    const browserURL = `http://127.0.0.1:${fixture.address().port}/browser.bin`;
+    const handoff = await until("Firefox browser-download handoff", async () => {
+      const result = await command("POST", prefix + "/execute/async", {
+        script: "const done = arguments[arguments.length - 1]; Promise.all([browser.storage.local.get({recentJobs:[]}), browser.downloads.search({})]).then(([state,downloads]) => done({recentJobs:state.recentJobs,downloads}));",
+        args: [],
+      });
+      const job = result.recentJobs.find((entry) => entry.url === browserURL);
+      const item = result.downloads.find((entry) => entry.url === browserURL);
+      return job && item?.state === "interrupted" ? { job, item } : null;
+    }, 30000);
+    assert.equal(handoff.item.error, "USER_CANCELED");
+    await until("completed browser-handoff Dexo job", () => {
+      const jobs = JSON.parse(run(executable("dxo"), ["ps", "-a", "-json"], env, 10000));
+      return jobs.find((item) => item.id === handoff.job.id && item.state === "completed");
+    });
+    const browserFiles = await readdir(path.join(home, "Downloads"));
+    const transferred = browserFiles.find((name) => name.startsWith(`browser-dexo-${handoff.job.id}`) && name.endsWith(".bin"));
+    assert.ok(transferred, `missing Dexo browser-handoff file in ${browserFiles.join(", ")}`);
+    assert.deepEqual(await readFile(path.join(home, "Downloads", transferred)), browserBody);
+    console.log(`Firefox Downloads permission accepted; browser download ${handoff.item.id} canceled after Dexo queued ${handoff.job.id} and completed exact bytes.`);
+  }
   if (captureStoreAsset) {
     await command("POST", prefix + "/execute/sync", {
       script: "document.querySelector('#refresh').click();", args: [],

@@ -1,0 +1,31 @@
+name: Public Firefox permission handoff smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Public Dexo release tag to test
+        required: true
+        default: v0.2.13
+
+permissions:
+  contents: read
+
+jobs:
+  firefox:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify public XPI, grant Downloads, and hand off browser download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEXO_RELEASE_TAG: ${{ inputs.tag }}
+        run: ./scripts/firefox_windows_live_smoke.ps1 -Tag $env:DEXO_RELEASE_TAG -PermissionHandoff

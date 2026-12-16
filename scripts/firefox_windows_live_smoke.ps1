@@ -1,6 +1,9 @@
 # Exercise the exact unsigned release XPI in real Firefox on a disposable
 # GitHub-hosted Windows runner. This is a temporary development install.
-param([Parameter(Mandatory = $true)][ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+$')][string]$Tag)
+param(
+    [Parameter(Mandatory = $true)][ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+$')][string]$Tag,
+    [switch]$PermissionHandoff
+)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or !$env:RUNNER_TEMP) {
     throw 'This smoke requires a disposable GitHub-hosted Windows runner.'
@@ -30,7 +33,9 @@ try {
     $env:FIREFOX_BINARY = $firefox
     $env:GECKODRIVER = $driver
     $env:DEXO_EXTENSION_ARCHIVE = $xpi
-    node scripts/firefox_live_smoke.mjs
+    $smokeArgs = @('scripts/firefox_live_smoke.mjs')
+    if ($PermissionHandoff) { $smokeArgs += '--test-download-handoff' }
+    node @smokeArgs
     if ($LASTEXITCODE -ne 0) { throw 'Real Firefox native handoff smoke failed' }
 } finally {
     Remove-Item $packageDir -Recurse -Force -ErrorAction Stop
