@@ -317,6 +317,7 @@ form.addEventListener("submit", async (event) => {
     if (torrent) clearTorrentPreview();
     if (site) {
       form.elements.format.value = "";
+      form.elements.audioFormat.value = "";
       form.elements.subtitleLang.value = "";
       form.elements.subtitleFormat.value = "";
       form.elements.autoSubtitles.checked = false;

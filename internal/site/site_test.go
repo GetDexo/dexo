@@ -74,7 +74,7 @@ func TestSubtitleArgsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSuffix := []string{"--no-playlist", "--write-subs", "--sub-langs", "pt-BR", "--write-auto-subs", "--sub-format", "vtt", "--", "https://example.com/watch"}
+	wantSuffix := []string{"--no-playlist", "--write-subs", "--sub-langs", "^pt-BR$", "--write-auto-subs", "--sub-format", "vtt", "--", "https://example.com/watch"}
 	if !reflect.DeepEqual(args[len(args)-len(wantSuffix):], wantSuffix) {
 		t.Fatalf("subtitle arguments = %q", args)
 	}

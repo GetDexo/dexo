@@ -69,7 +69,7 @@ func (c Config) Args() ([]string, error) {
 		args = append(args, "--extract-audio", "--audio-format", c.AudioFormat)
 	}
 	if c.SubtitleLang != "" {
-		args = append(args, "--write-subs", "--sub-langs", c.SubtitleLang)
+		args = append(args, "--write-subs", "--sub-langs", "^"+c.SubtitleLang+"$")
 		if c.AutoSubtitles {
 			args = append(args, "--write-auto-subs")
 		}
