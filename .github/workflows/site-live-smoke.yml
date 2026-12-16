@@ -30,3 +30,28 @@ jobs:
           ffprobe -version
       - name: Check real site adapter, audio, and retry
         run: go run ./scripts/site_live_smoke -audio
+
+  site-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install current yt-dlp for this disposable runner
+        run: |
+          python -m pip install --disable-pip-version-check yt-dlp
+          yt-dlp --version
+      - name: Install FFmpeg if missing
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+          ffmpeg -version
+          ffprobe -version
+      - name: Check real site adapter, audio, and retry
+        run: go run ./scripts/site_live_smoke -audio
