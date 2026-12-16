@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -56,6 +57,7 @@ func TestEnqueueUsesLocalServiceAndSafeOutput(t *testing.T) {
 			t.Error("missing token")
 		}
 		var body struct {
+			Type   string `json:"type"`
 			URL    string `json:"url"`
 			Output string `json:"output"`
 			Parts  int    `json:"parts"`
@@ -63,7 +65,7 @@ func TestEnqueueUsesLocalServiceAndSafeOutput(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		if body.URL != "https://example.com/a%3Cb%3E.zip" || body.Parts != 4 {
+		if body.Type != "file" || body.URL != "https://example.com/a%3Cb%3E.zip" || body.Parts != 4 {
 			t.Errorf("body = %+v", body)
 		}
 		gotOutput = body.Output
@@ -79,6 +81,39 @@ func TestEnqueueUsesLocalServiceAndSafeOutput(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(state, "token")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEnqueueSiteUsesSharedSiteQueue(t *testing.T) {
+	state := t.TempDir()
+	downloads := filepath.Join(t.TempDir(), "Downloads")
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "POST" || r.URL.Path != "/v1/jobs" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		}
+		var body struct {
+			Type     string `json:"type"`
+			URL      string `json:"url"`
+			Dir      string `json:"dir"`
+			Playlist bool   `json:"playlist"`
+			Output   string `json:"output"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Type != "site" || body.URL != "https://example.com/watch?v=1" || body.Dir != downloads || body.Playlist || body.Output != "" {
+			t.Errorf("site payload = %+v", body)
+		}
+		response, _ := json.Marshal(map[string]string{"id": "abcdef123456", "state": "queued", "output": downloads})
+		return &http.Response{StatusCode: 201, Body: io.NopCloser(bytes.NewReader(response)), Header: make(http.Header)}, nil
+	})}
+	reply := Handle(context.Background(), Config{StateDir: state, DownloadDir: downloads, Client: client, CheckSiteTool: func() error { return nil }}, Message{Type: "enqueue_site", URL: "https://example.com/watch?v=1"})
+	if !reply.OK || reply.JobID != "abcdef123456" || reply.Output != downloads {
+		t.Fatalf("site reply = %+v", reply)
+	}
+	missing := Handle(context.Background(), Config{StateDir: state, DownloadDir: downloads, Client: client, CheckSiteTool: func() error { return errors.New("not found") }}, Message{Type: "enqueue_site", URL: "https://example.com/watch"})
+	if missing.OK || !strings.Contains(missing.Error, "yt-dlp") {
+		t.Fatalf("missing yt-dlp reply = %+v", missing)
 	}
 }
 

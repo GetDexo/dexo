@@ -45,10 +45,11 @@ type Reply struct {
 }
 
 type Config struct {
-	StateDir     string
-	DownloadDir  string
-	Client       *http.Client
-	StartService func(context.Context) error
+	StateDir      string
+	DownloadDir   string
+	Client        *http.Client
+	StartService  func(context.Context) error
+	CheckSiteTool func() error
 }
 
 // Run reads browser-native length-prefixed JSON messages and responds in kind.
@@ -111,7 +112,7 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 	switch message.Type {
 	case "ping":
 		return Reply{OK: true}
-	case "enqueue":
+	case "enqueue", "enqueue_site":
 		u, err := url.Parse(message.URL)
 		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
 			return Reply{Error: "a plain HTTP or HTTPS URL is required"}
@@ -127,17 +128,28 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return Reply{Error: err.Error()}
 		}
-		name, err := safeFilename(u)
-		if err != nil {
-			return Reply{Error: err.Error()}
+		payload := map[string]any{"type": "site", "url": message.URL, "dir": dir, "playlist": false}
+		if message.Type == "enqueue_site" {
+			check := cfg.CheckSiteTool
+			if check == nil {
+				check = func() error { _, err := exec.LookPath("yt-dlp"); return err }
+			}
+			if err := check(); err != nil {
+				return Reply{Error: "yt-dlp is required for page media; install it and retry"}
+			}
+		} else {
+			name, err := safeFilename(u)
+			if err != nil {
+				return Reply{Error: err.Error()}
+			}
+			payload = map[string]any{"type": "file", "url": message.URL, "output": filepath.Join(dir, name), "parts": 4}
 		}
-		output := filepath.Join(dir, name)
 		var job struct {
 			ID     string `json:"id"`
 			State  string `json:"state"`
 			Output string `json:"output"`
 		}
-		if err := request(ctx, cfg, "POST", "/v1/jobs", map[string]any{"url": message.URL, "output": output, "parts": 4}, &job); err != nil {
+		if err := request(ctx, cfg, "POST", "/v1/jobs", payload, &job); err != nil {
 			return Reply{Error: err.Error()}
 		}
 		return Reply{OK: true, JobID: job.ID, State: job.State, Output: job.Output}
