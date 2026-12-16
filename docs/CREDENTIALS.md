@@ -1,6 +1,7 @@
 # Credential storage design
 
-Dexo supports HTTPS Basic authentication for queued file jobs through an
+Dexo supports HTTPS Basic authentication and implicit-TLS FTPS credentials
+for queued file jobs through an
 interactive terminal prompt. Run `dxo add -type file -o FILE -auth-basic URL`.
 The local UI has an equivalent checkbox and username/password fields for an
 HTTPS file job. It clears both fields before sending a bounded JSON request to
@@ -21,6 +22,9 @@ in the current user's native vault, and sends only its opaque `dexo-secret:v1:`
 reference to the local service. The reference is saved in `jobs.json`; API
 responses, `dxo ps`, and `dxo inspect` omit it. Plain HTTP authentication is
 rejected because it would send Basic credentials without transport encryption.
+For FTPS, use `dxo add -type ftps -o FILE -auth-ftps ftps://host/file`.
+The same native-vault reference model applies. Dexo verifies control and
+data TLS before transfer and never sends credentials over `ftp://`.
 
 The worker resolves the vault item when a job starts or resumes. It attaches
 Basic auth only to requests for the original URL's exact HTTPS origin (scheme,

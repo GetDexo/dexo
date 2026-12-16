@@ -7,6 +7,14 @@ const DexoAuth = (() => {
     }
   }
 
+  function validateFTPSURL(raw) {
+    let url;
+    try { url = new URL(raw); } catch { throw new Error("Authenticated FTPS files require an ftps:// URL."); }
+    if (url.protocol !== "ftps:" || !url.hostname || url.username || url.password || url.hash || url.search) {
+      throw new Error("Authenticated FTPS files require an ftps:// URL without embedded credentials, query, or fragment.");
+    }
+  }
+
   async function capture(api, usernameInput, passwordInput) {
     const credentials = { username: usernameInput.value, password: passwordInput.value };
     usernameInput.value = "";
@@ -24,7 +32,7 @@ const DexoAuth = (() => {
     }
   }
 
-  return { validateURL, capture };
+  return { validateURL, validateFTPSURL, capture };
 })();
 
 if (typeof module !== "undefined") module.exports = DexoAuth;

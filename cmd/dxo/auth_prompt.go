@@ -17,6 +17,14 @@ import (
 // captureBasicCredential reads from the controlling terminal, never argv,
 // environment variables, stdin pipes, or the local service API.
 func captureBasicCredential(ctx context.Context) (secretref.Ref, error) {
+	return captureCredential(ctx, "HTTP", "-auth-basic")
+}
+
+func captureFTPSCredential(ctx context.Context) (secretref.Ref, error) {
+	return captureCredential(ctx, "FTPS", "-auth-ftps")
+}
+
+func captureCredential(ctx context.Context, protocol, flagName string) (secretref.Ref, error) {
 	device := "/dev/tty"
 	if runtime.GOOS == "windows" {
 		device = "CONIN$"
@@ -26,10 +34,10 @@ func captureBasicCredential(ctx context.Context) (secretref.Ref, error) {
 		if tty != nil {
 			tty.Close()
 		}
-		return "", errors.New("interactive terminal required for -auth-basic")
+		return "", fmt.Errorf("interactive terminal required for %s", flagName)
 	}
 	defer tty.Close()
-	if _, err := fmt.Fprint(tty, "HTTP username: "); err != nil {
+	if _, err := fmt.Fprintf(tty, "%s username: ", protocol); err != nil {
 		return "", err
 	}
 	reader := bufio.NewReaderSize(tty, 4096)
@@ -38,7 +46,7 @@ func captureBasicCredential(ctx context.Context) (secretref.Ref, error) {
 		return "", errors.New("could not read username")
 	}
 	username = strings.TrimSuffix(strings.TrimSuffix(username, "\n"), "\r")
-	if _, err := fmt.Fprint(tty, "HTTP password: "); err != nil {
+	if _, err := fmt.Fprintf(tty, "%s password: ", protocol); err != nil {
 		return "", err
 	}
 	password, err := term.ReadPassword(int(tty.Fd()))

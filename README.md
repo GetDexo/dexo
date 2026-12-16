@@ -12,6 +12,7 @@ go build -o dxo ./cmd/dxo
 ./dxo add -type site -dir ./downloads 'https://example.com/watch?v=123'
 ./dxo add -type metalink -dir ./downloads https://example.com/release.meta4
 ./dxo add -type ftp -o ./archive.zip ftp://example.com/pub/archive.zip
+./dxo add -type ftps -o ./archive.zip -auth-ftps ftps://example.com/pub/archive.zip
 ./dxo add -type sftp -o ./archive.zip sftp://user@example.com/var/pub/archive.zip
 ./dxo add -type torrent -dir ./downloads 'magnet:?xt=urn:btih:…'
 ./dxo add -type torrent -dir ./downloads ./release.torrent

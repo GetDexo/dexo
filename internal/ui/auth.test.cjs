@@ -1,13 +1,23 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const test = require("node:test");
-const { validateURL, capture } = require("./auth.js");
+const { validateURL, validateFTPSURL, capture } = require("./auth.js");
 
 test("authenticated file URLs require HTTPS without userinfo or fragments", () => {
   validateURL("https://example.com/file?download=1");
   for (const raw of ["http://example.com/file", "https://user:pass@example.com/file", "https://example.com/file#part", "not a URL"]) {
     assert.throws(() => validateURL(raw));
   }
+});
+
+test("authenticated FTPS URLs reject embedded credentials and URL extras", () => {
+  validateFTPSURL("ftps://example.com/file");
+  for (const raw of ["ftp://example.com/file", "ftps://user:pass@example.com/file", "ftps://example.com/file?token=x", "ftps://example.com/file#part", "not a URL"]) {
+    assert.throws(() => validateFTPSURL(raw));
+  }
+  const script = fs.readFileSync(require.resolve("./app.js"), "utf8");
+  assert.match(script, /DexoAuth\.validateFTPSURL\(body\.url\)/);
+  assert.match(script, /\["file", "ftps"\]\.includes\(form\.elements\.type\.value\)/);
 });
 
 test("capture clears both fields before network use and returns only an opaque reference", async () => {

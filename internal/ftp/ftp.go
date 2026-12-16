@@ -1,11 +1,12 @@
-// Package ftp downloads files from anonymous FTP servers in passive mode.
-// FTP is unencrypted; URLs with credentials are intentionally rejected.
+// Package ftp downloads passive FTP files. ftps:// uses implicit TLS on both
+// control and data connections; credentials are never accepted in URLs.
 package ftp
 
 import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 type Config struct {
@@ -25,6 +27,9 @@ type Config struct {
 	Output     string
 	ResumePath string
 	OnProgress func(done, total int64)
+	Username   string
+	Password   string
+	TLSConfig  *tls.Config // optional trust roots for callers; verification stays enabled
 }
 
 type metadata struct {
@@ -34,11 +39,11 @@ type metadata struct {
 	Hash string `json:"sha256,omitempty"`
 }
 
-// ValidateURL accepts only anonymous FTP file URLs, safe to persist in jobs.json.
+// ValidateURL accepts credential-free FTP or implicit-TLS FTPS file URLs.
 func ValidateURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "ftp" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-		return nil, errors.New("FTP URL must be an absolute anonymous ftp:// file URL without credentials, query, or fragment")
+	if err != nil || (u.Scheme != "ftp" && u.Scheme != "ftps") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return nil, errors.New("FTP URL must be an absolute ftp:// or ftps:// file URL without credentials, query, or fragment")
 	}
 	if u.Port() != "" {
 		port, err := strconv.Atoi(u.Port())
@@ -60,12 +65,25 @@ func Download(ctx context.Context, cfg Config) error {
 	if cfg.Output == "" || cfg.ResumePath == "" {
 		return errors.New("output and resume path are required")
 	}
+	if cfg.Username != "" && (u.Scheme != "ftps" || cfg.Password == "" || !validLogin(cfg.Username) || !validLogin(cfg.Password)) {
+		return errors.New("FTP credentials require ftps:// and valid username and password")
+	}
+	if cfg.Password != "" && cfg.Username == "" {
+		return errors.New("FTP username is required for a password")
+	}
+	if cfg.TLSConfig != nil && cfg.TLSConfig.InsecureSkipVerify {
+		return errors.New("FTPS certificate verification cannot be disabled")
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	address := u.Host
 	if u.Port() == "" {
-		address = net.JoinHostPort(u.Hostname(), "21")
+		port := "21"
+		if u.Scheme == "ftps" {
+			port = "990"
+		}
+		address = net.JoinHostPort(u.Hostname(), port)
 	}
 	control, err := (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", address)
 	if err != nil {
@@ -74,18 +92,46 @@ func Download(ctx context.Context, cfg Config) error {
 	defer control.Close()
 	stopControl := closeOnCancel(ctx, control)
 	defer close(stopControl)
+	var tlsConfig *tls.Config
+	if u.Scheme == "ftps" {
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: u.Hostname()}
+		if cfg.TLSConfig != nil {
+			tlsConfig = cfg.TLSConfig.Clone()
+			tlsConfig.ServerName = u.Hostname()
+			if tlsConfig.MinVersion < tls.VersionTLS12 {
+				tlsConfig.MinVersion = tls.VersionTLS12
+			}
+		}
+		secure := tls.Client(control, tlsConfig)
+		if err := secure.HandshakeContext(ctx); err != nil {
+			return fmt.Errorf("FTPS control TLS handshake: %w", err)
+		}
+		control = secure
+	}
 	c := &session{conn: control, reader: bufio.NewReader(control)}
 	if code, _, err := c.response(); err != nil || code != 220 {
 		return protocolError("greeting", code, err)
 	}
-	if code, _, err := c.command("USER anonymous"); err != nil {
-		return err
+	username, password := "anonymous", "anonymous@"
+	if cfg.Username != "" {
+		username, password = cfg.Username, cfg.Password
+	}
+	if code, _, err := c.command("USER " + username); err != nil {
+		return errors.New("FTP login failed")
 	} else if code == 331 {
-		if code, _, err := c.command("PASS anonymous@"); err != nil || code != 230 {
-			return protocolError("anonymous login", code, err)
+		if code, _, err := c.command("PASS " + password); err != nil || code != 230 {
+			return errors.New("FTP login failed")
 		}
 	} else if code != 230 {
-		return protocolError("anonymous login", code, nil)
+		return errors.New("FTP login failed")
+	}
+	if u.Scheme == "ftps" {
+		if code, _, err := c.command("PBSZ 0"); err != nil || code != 200 {
+			return protocolError("private data setup", code, err)
+		}
+		if code, _, err := c.command("PROT P"); err != nil || code != 200 {
+			return protocolError("private data setup", code, err)
+		}
 	}
 	if code, _, err := c.command("TYPE I"); err != nil || code != 200 {
 		return protocolError("binary mode", code, err)
@@ -156,6 +202,13 @@ func Download(ctx context.Context, cfg Config) error {
 	if code, _, err := c.command("RETR " + filePath); err != nil || (code != 125 && code != 150) {
 		return protocolError("retrieve file", code, err)
 	}
+	if tlsConfig != nil {
+		secure := tls.Client(data, tlsConfig.Clone())
+		if err := secure.HandshakeContext(ctx); err != nil {
+			return fmt.Errorf("FTPS data TLS handshake: %w", err)
+		}
+		data = secure
+	}
 	buf := make([]byte, 64<<10)
 	done := offset
 	for {
@@ -213,6 +266,13 @@ func Download(ctx context.Context, cfg Config) error {
 	_ = os.Remove(cfg.ResumePath + ".json")
 	published = true
 	return nil
+}
+
+func validLogin(value string) bool {
+	if len(value) > 2048 || value == "" {
+		return false
+	}
+	return utf8.ValidString(value) && strings.IndexFunc(value, unicode.IsControl) < 0
 }
 
 func openPartial(path string, want metadata) (*os.File, int64, error) {
@@ -320,7 +380,7 @@ func (c *session) response() (int, string, error) {
 		return 0, "", err
 	}
 	if len(line) < 4 || line[0] < '0' || line[0] > '9' || line[1] < '0' || line[1] > '9' || line[2] < '0' || line[2] > '9' || (line[3] != ' ' && line[3] != '-') {
-		return 0, "", fmt.Errorf("invalid FTP response %q", strings.TrimSpace(line))
+		return 0, "", errors.New("invalid FTP response")
 	}
 	code, _ := strconv.Atoi(line[:3])
 	message := strings.TrimSpace(line[4:])

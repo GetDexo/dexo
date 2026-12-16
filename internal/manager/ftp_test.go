@@ -2,6 +2,7 @@ package manager
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/GetDexo/dexo/internal/ftp"
+	"github.com/GetDexo/dexo/internal/secretref"
 )
 
 func TestFTPJobAPIAndCredentialBoundary(t *testing.T) {
@@ -72,4 +77,119 @@ func TestFTPJobAPIAndCredentialBoundary(t *testing.T) {
 	if err != nil || strings.Contains(string(data), "secret") {
 		t.Fatalf("persistent queue includes credentials or cannot be read: %v", err)
 	}
+}
+
+func TestFTPSCredentialReferencePersistsAndFailsClosedWhenVaultUnavailable(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "state")
+	m, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, ref := testCredential(t)
+	m.secrets = store
+	output := filepath.Join(dir, "file.bin")
+	body, _ := json.Marshal(map[string]any{"type": "ftps", "url": "ftps://localhost:1/file.bin", "output": output, "parts": 1, "secret_ref": string(ref)})
+	req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer secret")
+	res := httptest.NewRecorder()
+	Handler(m, "secret").ServeHTTP(res, req)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("FTPS enqueue: %d %s", res.Code, res.Body)
+	}
+	if strings.Contains(res.Body.String(), string(ref)) || strings.Contains(res.Body.String(), "private-password") {
+		t.Fatal("API response leaked vault data")
+	}
+	var job Job
+	if err := json.Unmarshal(res.Body.Bytes(), &job); err != nil {
+		t.Fatal(err)
+	}
+	if job.Type != "ftps" {
+		t.Fatalf("job type: %s", job.Type)
+	}
+	data, err := os.ReadFile(filepath.Join(state, "jobs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), string(ref)) || strings.Contains(string(data), "private-password") {
+		t.Fatal("queue must persist only opaque reference")
+	}
+	m2, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m2.secrets = secretref.NewStore(nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { m2.Run(ctx); close(done) }()
+	deadline := time.After(3 * time.Second)
+	for {
+		current, _ := m2.Get(job.ID)
+		if current.State == Failed {
+			if current.Error != "credential unavailable in native vault" {
+				t.Fatalf("unexpected failure: %q", current.Error)
+			}
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("vault failure did not fail job")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	<-done
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("output published after vault failure: %v", err)
+	}
+}
+
+func TestFTPSAPIRejectsTypeSchemeMismatchAndPlainFTPReference(t *testing.T) {
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ref := testCredential(t)
+	for _, tc := range []struct{ typ, raw string }{
+		{"ftp", "ftp://localhost/file.bin"}, {"ftps", "ftp://localhost/file.bin"}, {"ftp", "ftps://localhost/file.bin"},
+	} {
+		body, _ := json.Marshal(map[string]any{"type": tc.typ, "url": tc.raw, "output": filepath.Join(t.TempDir(), "file.bin"), "parts": 1, "secret_ref": string(ref)})
+		req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer secret")
+		res := httptest.NewRecorder()
+		Handler(m, "secret").ServeHTTP(res, req)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("%s %s status %d", tc.typ, tc.raw, res.Code)
+		}
+	}
+}
+
+func TestFTPSWorkerResolvesCredentialOnlyAtRunTime(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(filepath.Join(dir, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, ref := testCredential(t)
+	m.secrets = store
+	job, err := m.addFTPWithAuthAt("ftps://localhost/file.bin", filepath.Join(dir, "file.bin"), "", nil, string(ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+	configs := make(chan ftp.Config, 1)
+	m.ftpRun = func(_ context.Context, cfg ftp.Config) error { configs <- cfg; return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	select {
+	case cfg := <-configs:
+		if cfg.URL != job.URL || cfg.Username != "alice" || cfg.Password != "private-password" {
+			t.Fatal("worker did not resolve vault credential")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("FTPS worker did not start")
+	}
+	cancel()
+	<-done
 }

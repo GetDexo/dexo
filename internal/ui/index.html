@@ -29,7 +29,7 @@
         <div><h2 id="add-title">New download</h2><p>Add an HTTP file, anonymous FTP file, SSH-agent SFTP file, Metalink manifest, torrent, or site URL handled by an installed yt-dlp.</p></div>
         <form id="add-form">
           <label for="type">Download type</label>
-          <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="torrent">Torrent</option><option value="site">Site media</option></select>
+          <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="ftps">FTPS file</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="torrent">Torrent</option><option value="site">Site media</option></select>
           <label for="category">Category (optional)</label>
           <input id="category" name="category" type="text" maxlength="48" placeholder="For example, Work" autocomplete="off" aria-describedby="category-help"><small id="category-help">Up to 48 letters, numbers, spaces, periods, hyphens, or underscores.</small>
           <label for="not-before">Start after (optional)</label>
@@ -44,7 +44,7 @@
           <div id="bandwidth-field"><label for="limit-bps">Speed limit in bytes/second (optional)</label><input id="limit-bps" name="limitBps" type="number" min="0" step="1" value="0" aria-describedby="limit-help"><small id="limit-help">0 means unlimited. Applies to all connections in this job.</small></div>
           <div id="proxy-field"><label for="proxy-url">HTTP proxy (optional)</label><input id="proxy-url" name="proxyUrl" type="url" placeholder="http://proxy.example:8080" autocomplete="off" aria-describedby="proxy-help"><small id="proxy-help">HTTP and HTTPS file or Metalink jobs only. Proxy credentials are not supported.</small></div>
           <div id="mirrors-field"><label for="mirrors">Mirror URLs (optional)</label><textarea id="mirrors" name="mirrors" rows="3" placeholder="https://mirror.example.com/archive.zip" autocomplete="off" aria-describedby="mirrors-help"></textarea><small id="mirrors-help">One HTTP or HTTPS URL per line, up to 8. Dexo tries them in order if the primary source fails.</small></div>
-          <div id="auth-field"><label class="check"><input id="auth-basic" name="authBasic" type="checkbox" autocomplete="off"> This HTTPS file needs a username and password</label><small>Credentials go to your device's native vault. Mirrors receive no credentials.</small></div>
+          <div id="auth-field"><label class="check"><input id="auth-basic" name="authBasic" type="checkbox" autocomplete="off"> <span id="auth-label">This HTTPS file needs a username and password</span></label><small id="auth-help">Credentials go to your device's native vault. Mirrors receive no credentials.</small></div>
           <div id="auth-inputs" class="hidden">
             <div class="form-row"><div class="grow"><label for="auth-username">Username</label><input id="auth-username" name="authUsername" type="text" maxlength="1024" autocomplete="off"></div><div class="grow"><label for="auth-password">Password</label><input id="auth-password" name="authPassword" type="password" maxlength="1024" autocomplete="off"></div></div>
           </div>

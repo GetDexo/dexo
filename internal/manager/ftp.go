@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/GetDexo/dexo/internal/ftp"
+	"github.com/GetDexo/dexo/internal/secretref"
 )
 
 // AddFTP queues an anonymous, single-stream FTP download.
@@ -15,8 +16,21 @@ func (m *Manager) AddFTP(rawURL, output string, category ...string) (Job, error)
 }
 
 func (m *Manager) addFTPAt(rawURL, output, category string, notBefore *time.Time) (Job, error) {
-	if _, err := ftp.ValidateURL(rawURL); err != nil {
+	return m.addFTPWithAuthAt(rawURL, output, category, notBefore, "")
+}
+
+func (m *Manager) addFTPWithAuthAt(rawURL, output, category string, notBefore *time.Time, authRef string) (Job, error) {
+	u, err := ftp.ValidateURL(rawURL)
+	if err != nil {
 		return Job{}, err
+	}
+	if authRef != "" {
+		if u.Scheme != "ftps" {
+			return Job{}, errors.New("FTP credentials require ftps://")
+		}
+		if _, err := secretref.Parse(authRef); err != nil {
+			return Job{}, errors.New("invalid credential reference")
+		}
 	}
 	if output == "" {
 		return Job{}, errors.New("output is required")
@@ -33,5 +47,5 @@ func (m *Manager) addFTPAt(rawURL, output, category string, notBefore *time.Time
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "ftp", URL: rawURL, Output: absolute, Category: category, Parts: 1, NotBefore: notBefore})
+	return m.enqueue(Job{Type: u.Scheme, URL: rawURL, Output: absolute, Category: category, Parts: 1, NotBefore: notBefore, SecretRef: authRef})
 }

@@ -202,7 +202,7 @@ func TestCanceledDownloadResumes(t *testing.T) {
 }
 
 func TestRejectsCredentialsAndCommandInjection(t *testing.T) {
-	for _, raw := range []string{"ftp://user:secret@example.com/file", "ftp://example.com/file%0d%0aQUIT", "ftp://example.com/", "ftps://example.com/file"} {
+	for _, raw := range []string{"ftp://user:secret@example.com/file", "ftp://example.com/file%0d%0aQUIT", "ftp://example.com/", "ftps://user:secret@example.com/file"} {
 		if _, err := ValidateURL(raw); err == nil {
 			t.Errorf("accepted %q", raw)
 		}

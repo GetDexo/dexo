@@ -118,7 +118,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
-		jobType := f.String("type", "file", "file, site, metalink, torrent, ftp, or sftp")
+		jobType := f.String("type", "file", "file, site, metalink, torrent, ftp, ftps, or sftp")
 		output := f.String("o", "", "destination file")
 		directory := f.String("dir", ".", "site, Metalink, or torrent output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
@@ -140,6 +140,7 @@ func run(ctx context.Context, args []string) error {
 		notBefore := f.String("not-before", "", "start after this RFC3339 time")
 		sha256 := f.String("sha256", "", "expected SHA-256 hex digest for a file")
 		authBasic := f.Bool("auth-basic", false, "prompt for HTTPS Basic credentials and save them in the native vault")
+		authFTPS := f.Bool("auth-ftps", false, "prompt for FTPS credentials and save them in the native vault")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
@@ -244,12 +245,12 @@ func run(ctx context.Context, args []string) error {
 				}
 				payload["url"] = source
 			}
-		case "ftp", "sftp":
+		case "ftp", "ftps", "sftp":
 			if len(mirrors) > 0 {
 				return errors.New("-mirror is available for HTTP file jobs only")
 			}
 			if *output == "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || *proxyURL != "" || (partsExplicit && *parts != 1) {
-				return errors.New("FTP and SFTP jobs require -o FILE and use one connection; -playlist, -sha256, -format, -limit-bps, and -proxy are unsupported")
+				return errors.New("FTP, FTPS, and SFTP jobs require -o FILE and use one connection; -playlist, -sha256, -format, -limit-bps, and -proxy are unsupported")
 			}
 			absolute, err := filepath.Abs(*output)
 			if err != nil {
@@ -257,9 +258,12 @@ func run(ctx context.Context, args []string) error {
 			}
 			payload["output"], payload["parts"] = absolute, 1
 		default:
-			return errors.New("type must be file, site, metalink, torrent, ftp, or sftp")
+			return errors.New("type must be file, site, metalink, torrent, ftp, ftps, or sftp")
 		}
 		var authRef secretref.Ref
+		if *authBasic && *authFTPS {
+			return errors.New("choose only one authentication option")
+		}
 		if *authBasic {
 			if *jobType != "file" {
 				return errors.New("-auth-basic is available for HTTPS file jobs only")
@@ -269,6 +273,20 @@ func run(ctx context.Context, args []string) error {
 				return errors.New("-auth-basic requires an HTTPS URL without embedded credentials")
 			}
 			authRef, err = captureBasicCredential(ctx)
+			if err != nil {
+				return err
+			}
+			payload["secret_ref"] = string(authRef)
+		}
+		if *authFTPS {
+			if *jobType != "ftps" {
+				return errors.New("-auth-ftps is available for FTPS jobs only")
+			}
+			u, err := url.Parse(f.Arg(0))
+			if err != nil || u.Scheme != "ftps" || u.User != nil {
+				return errors.New("-auth-ftps requires an ftps:// URL without embedded credentials")
+			}
+			authRef, err = captureFTPSCredential(ctx)
 			if err != nil {
 				return err
 			}
@@ -691,4 +709,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | doctor | version"

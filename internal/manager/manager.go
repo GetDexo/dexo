@@ -75,6 +75,7 @@ type Manager struct {
 	client               *http.Client
 	siteRun              func(context.Context, site.Config) ([]string, error)
 	torrentRun           func(context.Context, torrentadapter.Config) ([]string, error)
+	ftpRun               func(context.Context, ftp.Config) error
 	settings             Settings
 	settingsPath         string
 	globalLimiter        *transfer.BandwidthLimiter
@@ -92,7 +93,7 @@ func Open(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run, secrets: secretref.NativeStore(), pendingCredentials: make(map[string]pendingCredential), pendingCredentialTTL: pendingCredentialTTL}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run, ftpRun: ftp.Download, secrets: secretref.NativeStore(), pendingCredentials: make(map[string]pendingCredential), pendingCredentialTTL: pendingCredentialTTL}
 	m.globalLimiter, _ = transfer.NewDynamicBandwidthLimiter(0)
 	if err := m.loadSettings(); err != nil {
 		return nil, err
@@ -123,8 +124,8 @@ func Open(dir string) (*Manager, error) {
 			dirty = true
 		}
 		if j.SecretRef != "" {
-			if j.Type != "file" {
-				return nil, errors.New("read jobs: credentials only supported for file jobs")
+			if j.Type != "file" && j.Type != "ftps" {
+				return nil, errors.New("read jobs: credentials only supported for file and FTPS jobs")
 			}
 			if _, err := secretref.Parse(j.SecretRef); err != nil {
 				return nil, errors.New("read jobs: invalid secret reference")
@@ -484,7 +485,7 @@ func (m *Manager) removeJobPartials(j Job) {
 		for i := range j.Mirrors {
 			removeFileMirrorPartial(j, i+1)
 		}
-	} else if j.Type == "ftp" {
+	} else if j.Type == "ftp" || j.Type == "ftps" {
 		ftp.Cleanup(partialPath(j))
 	} else if j.Type == "sftp" {
 		sftptransfer.Cleanup(partialPath(j))
@@ -533,14 +534,30 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 		}
 		defer closeClient()
 		err = m.runFile(jobCtx, job, client)
-	case "ftp":
-		err = ftp.Download(jobCtx, ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
+	case "ftp", "ftps":
+		cfg := ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
 				current.BytesDone, current.TotalBytes = done, total
 			}
 			m.mu.Unlock()
-		}})
+		}}
+		if job.SecretRef != "" {
+			secret, getErr := m.secrets.Get(jobCtx, secretref.Ref(job.SecretRef))
+			if getErr != nil {
+				err = errors.New("credential unavailable in native vault")
+				break
+			}
+			var credential BasicCredential
+			decodeErr := json.Unmarshal(secret, &credential)
+			clear(secret)
+			if decodeErr != nil || validateBasicCredential(credential.Username, credential.Password) != nil {
+				err = errors.New("invalid credential in native vault")
+				break
+			}
+			cfg.Username, cfg.Password = credential.Username, credential.Password
+		}
+		err = m.ftpRun(jobCtx, cfg)
 	case "sftp":
 		err = sftptransfer.Download(jobCtx, sftptransfer.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
 			m.mu.Lock()
