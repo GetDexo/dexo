@@ -6,6 +6,17 @@ Run `dexo-install status` to inspect the helper-managed installation at the defa
 
 Dexo currently ships as portable archives with a per-user installation helper. There is no signed system installer, automatic update mechanism, or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Release drafts are for maintainer review and are not public downloads.
 
+Run `dxo update check` to compare your installed `dxo` version with the
+latest public GitHub release. Use `dxo update check -json` for machine-readable
+output. The check makes one bounded, read-only HTTPS request to the public
+[GitHub latest-release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+It ignores drafts and prereleases, verifies the release
+tag as semantic version data, and never downloads or installs a binary.
+Development builds (`dev`) report an unknown comparison rather than claiming
+an update is available. If GitHub has no public release or cannot be reached,
+the command reports an error. Install an update manually using the verified
+archive steps below.
+
 The archive and per-user installation include third-party license texts in `third_party/NOTICES.md`, the accompanying GNU GPLv3 text in `third_party/LICENSE.GPL-3.0`, and source copies for the LGPLv3 and MPL 2.0 modules listed in `third_party/SOURCE.md`.
 
 ## Verify the archive
