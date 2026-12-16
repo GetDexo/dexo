@@ -16,6 +16,8 @@ Before signing, configure your Apple Developer team in Xcode and register the `g
 xcodebuild -project safari/DexoSafari.xcodeproj -scheme DexoSafari -configuration Debug build
 ```
 
+For an unsigned build that does not use your Xcode DerivedData directory, run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project safari/DexoSafari.xcodeproj -scheme DexoSafari -configuration Debug -sdk macosx CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/dexo-safari-derived build`. This compiles the containing app and extension, but does not establish that Safari can install or run them.
+
 For source-level checks without full Xcode, run `node --test safari/tests/*.test.cjs`, `node --check safari/Extension/Resources/background.js`, `node --check safari/Extension/Resources/popup.js`, and the Swift protocol checks below. Set `CLANG_MODULE_CACHE_PATH` and `SWIFT_MODULE_CACHE_PATH` to writable directories if your shell cannot write the default compiler caches.
 
 ```sh
@@ -28,9 +30,9 @@ Run `dxo ui` to start Dexo, open the containing app, choose Dexo's `token` file 
 
 ## Current boundaries
 
-- CI has completed an unsigned Xcode build, but this local environment has Apple Command Line Tools rather than full Xcode. The app has not been signed, installed, or smoke-tested inside Safari. The project is generated with XcodeGen; local source checks can validate Swift, JSON, and JavaScript behavior.
+- CI and a local Xcode 27.3 build have compiled the unsigned containing app and extension. The local Swift bridge protocol checks also pass. The app has not been signed, installed, or smoke-tested inside Safari. The project is generated with XcodeGen; source checks validate Swift, JSON, and JavaScript behavior. The current local keychain has no valid code-signing identity.
 - The app and extension now declare App Sandbox, outgoing-network, and App Group entitlements. Only the app declares user-selected read-only file access for `NSOpenPanel`. The app has no broad home-folder or Downloads entitlement and does not run a bundled executable. Its loopback request uses a local-network ATS exception. The separately installed Dexo service must be started by the user.
-- The extension and containing app have source-controlled icon assets. This does not make the app App Store ready: obtain a matching Apple Developer team/App Group and signing profiles, build and run the signed sandboxed app and extension, verify the selected Downloads path and App Group access on supported macOS releases, capture actual App Store screenshots, then submit for review. This machine has Command Line Tools but no full Xcode installation, so `xcodebuild` and signed sandbox runtime checks remain unavailable. See [browser marketplace checklist](../store/README.md).
+- The extension and containing app have source-controlled icon assets. This does not make the app App Store ready: obtain a matching Apple Developer team/App Group and signing profiles, build and run the signed sandboxed app and extension, verify the selected Downloads path and App Group access on supported macOS releases, capture actual App Store screenshots, then submit for review. See [browser marketplace checklist](../store/README.md).
 - Media page submission uses the shared queue's `site` job type. Supported sites and formats depend on the installed `yt-dlp` and FFmpeg versions.
 - The containing app rechecks the saved App Group token when opened or reconnected. The user must choose the current token again after rotation. Automatic launch at login and a token rotation notification are later lifecycle work.
 
