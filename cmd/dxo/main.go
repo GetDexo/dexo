@@ -193,6 +193,38 @@ func run(ctx context.Context, args []string) error {
 		}
 		data, _ := json.MarshalIndent(j, "", "  ")
 		fmt.Println(string(data))
+	case "watch":
+		if len(args) != 2 {
+			return usage()
+		}
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		last := ""
+		for {
+			var j manager.Job
+			if err := request(ctx, dir, "GET", "/v1/jobs/"+args[1], nil, &j); err != nil {
+				return err
+			}
+			line := fmt.Sprintf("%s\t%s\t%s\t%s", j.ID, j.State, progressText(j), j.Output)
+			if j.Error != "" {
+				line += "\t" + j.Error
+			}
+			if line != last {
+				fmt.Println(line)
+				last = line
+			}
+			if j.State == manager.Completed || j.State == manager.Failed || j.State == manager.Canceled {
+				if j.State == manager.Failed {
+					return fmt.Errorf("job %s failed: %s", j.ID, j.Error)
+				}
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-ticker.C:
+			}
+		}
 	case "pause", "resume", "cancel":
 		if len(args) != 2 {
 			return usage()
@@ -451,4 +483,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"
