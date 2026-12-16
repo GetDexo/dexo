@@ -20,10 +20,12 @@ The command builds a disposable `dxo`, checks that port `127.0.0.1:39009` is fre
 
 The fixture is a live external site. A failed run may mean Commons changed or is unavailable, yt-dlp needs an update, or Dexo's adapter regressed. Check the reported step before changing product code. The test is deliberately absent from pull-request and release gates so temporary site failures cannot block unrelated work.
 
-Maintainers can also dispatch the [manual Linux workflow](../.github/workflows/site-live-smoke.yml) from GitHub Actions. It installs a current yt-dlp and FFmpeg on a disposable Ubuntu runner, then executes the smoke with `-audio`; it never changes a developer's local installation.
+Maintainers can also dispatch the [manual Linux and Windows workflow](../.github/workflows/site-live-smoke.yml) from GitHub Actions. It installs a current yt-dlp and FFmpeg on disposable runners, then executes the smoke with `-audio`; it never changes a developer's local installation.
 
 On 2026-12-16, the smoke passed on macOS arm64 with the official yt-dlp `2026.12.12` binary, whose published SHA-256 checksum was verified. It saved a 15,558-byte WebM through the direct and queued paths and exercised failed-job retry after a missing-tool error. This is one site and one host, not evidence that every site or desktop platform works.
 
 The `-audio` run also passed on 2026-12-16 with FFmpeg `9.1` built in a disposable directory from the [official source archive](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz). Its detached signature verified against FFmpeg's published release key `FCF986EA15E6E293A5644F10B4322F04D67658D8`; the archive SHA-256 was `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`. The fixture contained Vorbis audio, and both Dexo paths produced the same 1,788,238-byte PCM WAV. This validates one format conversion on this host, not every audio format or site.
 
 The [hosted Linux audio run](https://github.com/GetDexo/dexo/actions/runs/49854050055) passed on 2026-12-16 with yt-dlp `2026.12.12` and Ubuntu FFmpeg `8.0.1`. Its direct and queued paths produced the same decodable 1,788,238-byte WAV; the WebM, metadata, missing-tool, and retry checks also passed.
+
+The [hosted Linux and Windows audio run](https://github.com/GetDexo/dexo/actions/runs/49854806631) passed on 2026-12-16 with yt-dlp `2026.12.12`. Both runners produced the same decodable 1,788,238-byte WAV through direct and queued paths, and each verified the 15,558-byte WebM, metadata, missing-tool failure, and retry. The Windows runner used FFmpeg `9.1` from its Chocolatey installation; the Ubuntu runner used FFmpeg `8.0.1`.
