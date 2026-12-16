@@ -44,7 +44,7 @@ func TestDoctorReadOnlyAndNoSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := output.String()
-	for _, want := range []string{"CLI/service binary: OK", "Desktop binary: OK", "yt-dlp: OK (2026.12.01)", "Local service: running", "Chrome: not registered"} {
+	for _, want := range []string{"CLI/service binary: OK", "Desktop binary: OK", "yt-dlp: OK (2026.12.01)", "ffmpeg: found", "ffprobe: found", "Local service: running", "Chrome: not registered"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q from %q", want, got)
 		}
@@ -54,6 +54,23 @@ func TestDoctorReadOnlyAndNoSecrets(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "jobs.json")); !os.IsNotExist(err) {
 		t.Fatal("doctor changed service state")
+	}
+}
+
+func TestDoctorReportsMissingSiteDependencies(t *testing.T) {
+	env, root := doctorTestEnv(t, "linux")
+	env.lookPath = func(name string) (string, error) {
+		if name == "ffprobe" {
+			return "", os.ErrNotExist
+		}
+		return "/fake/" + name, nil
+	}
+	var output bytes.Buffer
+	if err := runDoctor(context.Background(), filepath.Join(root, "state"), &output, env); err != nil {
+		t.Fatal(err)
+	}
+	if got := output.String(); !strings.Contains(got, "ffmpeg: found") || !strings.Contains(got, "ffprobe: missing") {
+		t.Fatalf("missing dependency status: %s", got)
 	}
 }
 

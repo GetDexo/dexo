@@ -68,6 +68,13 @@ func runDoctor(ctx context.Context, dir string, out io.Writer, env doctorEnv) er
 	} else {
 		fmt.Fprintln(out, "yt-dlp: missing (optional for site downloads); install it and put it on PATH")
 	}
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := env.lookPath(tool); err == nil {
+			fmt.Fprintln(out, tool+": found (needed for audio extraction and some site formats)")
+		} else {
+			fmt.Fprintln(out, tool+": missing (needed for audio extraction and some site formats); install FFmpeg and put it on PATH")
+		}
+	}
 	serviceStatus := "stopped; run dxo ui or dxo serve"
 	if token, err := env.readFile(filepath.Join(dir, "token")); err == nil {
 		trimmed := strings.TrimSpace(string(token))
