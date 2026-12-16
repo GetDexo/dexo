@@ -2,7 +2,7 @@
 
 Dexo can queue a single SFTP file with `sftp://user@host/absolute/path/to/file`. The service API accepts `POST /v1/jobs` with `{"type":"sftp","url":"sftp://user@host/path/to/file","output":"/path/to/local/file","parts":1}`. The job uses the same list, inspect, pause, resume, and cancel controls as other queued downloads.
 
-The machine must have an SSH agent available through `SSH_AUTH_SOCK`, with a key already loaded for the remote account. Dexo asks that agent to sign SSH authentication challenges. It does not read or store private keys or passwords. Passwords in SFTP URLs are rejected before a job is saved.
+The machine must have an SSH agent available through `SSH_AUTH_SOCK` (or the default OpenSSH agent pipe on Windows), with a key already loaded for the remote account. Dexo asks that agent to sign SSH authentication challenges. It does not read or store private keys or passwords. Passwords in SFTP URLs are rejected before a job is saved.
 
 Dexo verifies the remote host against `~/.ssh/known_hosts` using the OpenSSH file format. An absent, untrusted, changed, or revoked host key stops the transfer. Verify a server's fingerprint through a trusted channel before adding it to `known_hosts`; a key collected from the same unverified connection does not establish trust.
 

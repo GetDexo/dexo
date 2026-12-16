@@ -4,7 +4,7 @@ Dexo runs on your computer. The current build has no Dexo account, cloud sync, a
 
 ## Data on your computer
 
-The local service saves job URLs, destination paths, states, errors, and progress in `jobs.json` under your user config directory (`dexo`, or `DEXO_HOME` when set). It also stores a private service token there. Temporary download parts and recovery data may remain until a job finishes or you remove them. Anyone with access to these files may be able to see your download history; keep the token private.
+The local service saves job URLs, destination paths, states, errors, and progress in `jobs.json` under your user config directory (`dexo`, or `DEXO_HOME` when set). It stores queue limits in `settings.json` and a private service token in the same directory. Temporary download parts and recovery data may remain until a job finishes or you remove them. Anyone with access to these files may be able to see your download history; keep the token private.
 
 The service listens on `127.0.0.1:39009` and requires that token for its API. The CLI, local UI, and browser native messaging host use the same service. The current UI is a local browser page served by Dexo. Do not expose the service port or token to other machines.
 
@@ -14,7 +14,7 @@ The browser extensions act only when you select a link command or popup action. 
 
 ## Network requests
 
-For direct files, Dexo contacts the supplied download URL and may follow redirects. The destination server and intermediaries can observe the usual request metadata, such as your IP address. Anonymous FTP downloads use unencrypted FTP, so network intermediaries may also see requested paths and file data. For site jobs, Dexo invokes an optional, separately installed `yt-dlp` executable with the URL; yt-dlp and any helper it uses may contact the site and other services. Dexo does not add browser cookies or authorization headers to these requests in the current build.
+For direct files, Dexo contacts the supplied download URL and may follow redirects. The destination server and intermediaries can observe the usual request metadata, such as your IP address. Anonymous FTP downloads use unencrypted FTP, so network intermediaries may also see requested paths and file data. SFTP asks your local SSH agent to authenticate and checks `known_hosts`; Dexo does not store your private keys or passwords. For site jobs, Dexo invokes an optional, separately installed `yt-dlp` executable with the URL; yt-dlp and any helper it uses may contact the site and other services. Dexo does not add browser cookies or authorization headers to these requests in the current build.
 
 ## Your control
 

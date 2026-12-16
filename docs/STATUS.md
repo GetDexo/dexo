@@ -9,7 +9,7 @@ This tracks the first public desktop release. A feature is done only when its CL
 | Desktop UI | Local control panel with live HTTP progress, checksum input, Metalink and batch submission, and queue controls | Accessibility review and desktop packaging |
 | Site downloads | yt-dlp jobs share queue and CLI/UI controls; format listing and selection; live current-item progress | Dependency setup and broad site testing |
 | Browser extensions | Chrome, Edge, Firefox explicit handoff, recent-job popup, unsigned archives | Browser store release, signed Safari macOS container and packaging |
-| Other inputs | Bounded batch URLs; Metalink v4 HTTP(S) manifests with mirror fallback; anonymous FTP in shared queue | Authenticated FTP/FTPS with credential storage, SFTP, BitTorrent and magnets |
+| Other inputs | Bounded batch URLs; Metalink v4 HTTP(S) manifests with mirror fallback; anonymous FTP and SSH-agent SFTP in shared queue | Authenticated FTP/FTPS with credential storage, BitTorrent and magnets |
 | Installation | Cross-platform CI builds, verified portable archives, per-user installer and safe native host uninstall | Signed installers, service registration, browser store releases, Safari packaging |
 | Open-source project | Public Apache-2.0 repository, contribution guide, privacy note, private security reporting | Optional donation link and release notes |
 

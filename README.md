@@ -12,6 +12,7 @@ go build -o dxo ./cmd/dxo
 ./dxo add -type site -dir ./downloads 'https://example.com/watch?v=123'
 ./dxo add -type metalink -dir ./downloads https://example.com/release.meta4
 ./dxo add -type ftp -o ./archive.zip ftp://example.com/pub/archive.zip
+./dxo add -type sftp -o ./archive.zip sftp://user@example.com/var/pub/archive.zip
 ./dxo batch -dir ./downloads urls.txt
 ./dxo formats 'https://example.com/watch?v=123'
 ./dxo add -type site -format 18 -dir ./downloads 'https://example.com/watch?v=123'
@@ -46,7 +47,7 @@ Site downloads use an optional installed [yt-dlp](https://github.com/yt-dlp/yt-d
 
 Some site formats require FFmpeg. yt-dlp can change as websites change, and supported sites can temporarily break.
 
-Anonymous FTP downloads also use the shared queue. FTP is unencrypted and lacks a strong content hash, so Dexo rejects embedded credentials and resumes only after checking server metadata and saved partial data. See [FTP.md](docs/FTP.md). Site format discovery and selection are described in [SITE_FORMATS.md](docs/SITE_FORMATS.md).
+Anonymous FTP and SSH-agent SFTP downloads also use the shared queue. FTP is unencrypted and lacks a strong content hash, so Dexo rejects embedded credentials and resumes only after checking server metadata and saved partial data. SFTP requires a loaded SSH agent and a trusted `known_hosts` entry; Dexo does not store keys or passwords. See [FTP.md](docs/FTP.md) and [SFTP.md](docs/SFTP.md). Site format discovery and selection are described in [SITE_FORMATS.md](docs/SITE_FORMATS.md).
 
 ## Verify
 

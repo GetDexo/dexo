@@ -72,7 +72,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
-		jobType := f.String("type", "file", "file, site, metalink, or ftp")
+		jobType := f.String("type", "file", "file, site, metalink, ftp, or sftp")
 		output := f.String("o", "", "destination file")
 		directory := f.String("dir", ".", "site output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
@@ -135,9 +135,9 @@ func run(ctx context.Context, args []string) error {
 				return err
 			}
 			payload["dir"], payload["parts"], payload["bandwidth_limit"] = absolute, *parts, *limitBPS
-		case "ftp":
+		case "ftp", "sftp":
 			if *output == "" || *playlist || *sha256 != "" || *format != "" || *limitBPS != 0 || (partsExplicit && *parts != 1) {
-				return errors.New("FTP jobs require -o FILE and use one connection; -playlist, -sha256, and -limit-bps are unsupported")
+				return errors.New("FTP and SFTP jobs require -o FILE and use one connection; -playlist, -sha256, -format, and -limit-bps are unsupported")
 			}
 			absolute, err := filepath.Abs(*output)
 			if err != nil {
@@ -145,7 +145,7 @@ func run(ctx context.Context, args []string) error {
 			}
 			payload["output"], payload["parts"] = absolute, 1
 		default:
-			return errors.New("type must be file, site, metalink, or ftp")
+			return errors.New("type must be file, site, metalink, ftp, or sftp")
 		}
 		var j manager.Job
 		if err := request(ctx, dir, "POST", "/v1/jobs", payload, &j); err != nil {
@@ -451,4 +451,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] | -type ftp|sftp -o FILE] [-json] URL | batch [-dir DIR] [-parts N] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] URL | site [-format ID] URL | formats URL | serve | version"

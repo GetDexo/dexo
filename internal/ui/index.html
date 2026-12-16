@@ -22,10 +22,10 @@
         <button type="button" id="refresh" class="secondary">Refresh</button>
       </div>
       <section class="card add-card" aria-labelledby="add-title">
-        <div><h2 id="add-title">New download</h2><p>Add a direct file, anonymous FTP file, Metalink manifest, or site URL handled by an installed yt-dlp.</p></div>
+        <div><h2 id="add-title">New download</h2><p>Add an HTTP file, anonymous FTP file, SSH-agent SFTP file, Metalink manifest, or site URL handled by an installed yt-dlp.</p></div>
         <form id="add-form">
           <label for="type">Download type</label>
-          <select id="type" name="type"><option value="file">File</option><option value="ftp">FTP file</option><option value="metalink">Metalink</option><option value="site">Site media</option></select>
+          <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="site">Site media</option></select>
           <label for="url">Download URL</label>
           <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url">
           <div class="form-row">
