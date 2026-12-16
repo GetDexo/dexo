@@ -10,6 +10,12 @@ The popup switch **Send new browser downloads to Dexo** is off by default. Enabl
 
 The browser download is canceled **only after** the native host confirms a queued or running Dexo job with an ID. If the native host is unavailable or rejects the URL, the browser download continues. A fast browser download can finish while Dexo is queueing; in that race, both copies may exist and the badge reports the duplicate. A cancellation error can also leave both copies. Turning the switch off stops handoff and removes the optional permission. The browser's security checks for its own downloads may not apply to the separate Dexo transfer; keep the switch off if you want the browser to handle downloads normally.
 
+## Verify the handoff
+
+Run `go test ./internal/bridge` to exercise length-prefixed native messages through enqueue, status, and rejected service responses. Run `node --test extensions/test_handoff.cjs` to check the Chrome/Edge and Firefox background handlers, including that a missing native host, an error response, or a malformed success reply leaves the browser download running. These are automated protocol and browser-API mock tests.
+
+For a real browser smoke, load the unpacked extension in a separate test profile, register its actual extension ID with `dexo-host-install`, then enable **Send new browser downloads to Dexo** in the popup. Download a controlled HTTP(S) test file large enough to observe the transition: Dexo should show a queued file job before the browser copy is canceled. With the Dexo host unavailable, repeat the download and confirm the browser copy continues. Check the extension badge and recent-job view. A fast completion can create two copies, as described above.
+
 ## Package extensions
 
 Run `python3 scripts/package_extensions.py` to create deterministic unsigned `dist/extensions/dexo-chrome.zip`, `dexo-edge.zip`, and `dexo-firefox.xpi`. Run `python3 -m unittest discover -s scripts -p 'test_package_extensions.py'` to check archive contents. The Chrome and Edge archives contain the same Chromium source. These are upload/development artifacts, not signed store releases; Firefox store distribution requires Mozilla signing. The browser store ID must be registered with the native host after publication.

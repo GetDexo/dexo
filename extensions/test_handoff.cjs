@@ -8,14 +8,19 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
 const item = { id: 7, state: "in_progress", danger: "safe", url: "https://example.com/archive.zip" };
 const queued = { ok: true, job_id: "abc123abc123", state: "queued" };
 
-function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress" } = {}) {
+function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress", nativeError = "" } = {}) {
   const calls = { native: [], canceled: [], badges: [] };
   const state = { autoHandoff: enabled, recentJobs: [] };
   let onCreated;
   let onAdded;
   let searches = 0;
   const chrome = {
-    runtime: { onInstalled: { addListener() {} }, sendNativeMessage(_host, request, callback) { calls.native.push(request); callback(reply); } },
+    runtime: { onInstalled: { addListener() {} }, sendNativeMessage(_host, request, callback) {
+      calls.native.push(request);
+      if (nativeError) chrome.runtime.lastError = { message: nativeError };
+      callback(nativeError ? undefined : reply);
+      delete chrome.runtime.lastError;
+    } },
     contextMenus: { create() {}, onClicked: { addListener() {} } },
     action: { setBadgeText(value) { calls.badges.push(value.text); }, setBadgeBackgroundColor() {}, setTitle() {} },
     storage: { local: {
@@ -34,14 +39,18 @@ function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAv
   return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, chrome };
 }
 
-function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress" } = {}) {
+function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress", nativeError = "" } = {}) {
   const calls = { native: [], canceled: [], badges: [] };
   const state = { autoHandoff: enabled, recentJobs: [] };
   let onCreated;
   let onAdded;
   let searches = 0;
   const browser = {
-    runtime: { onInstalled: { addListener() {} }, async sendNativeMessage(_host, request) { calls.native.push(request); return reply; } },
+    runtime: { onInstalled: { addListener() {} }, async sendNativeMessage(_host, request) {
+      calls.native.push(request);
+      if (nativeError) throw new Error(nativeError);
+      return reply;
+    } },
     contextMenus: { create() {}, onClicked: { addListener() {} } },
     action: { async setBadgeText(value) { calls.badges.push(value.text); }, async setBadgeBackgroundColor() {}, async setTitle() {} },
     storage: { local: {
@@ -71,6 +80,24 @@ for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefo
 
   test(`${name}: failed native handoff never cancels browser download`, async () => {
     const app = fixture({ reply: { ok: false, error: "service unavailable" } });
+    app.onCreated(item);
+    await tick();
+    assert.equal(app.calls.native.length, 1);
+    assert.equal(app.calls.canceled.length, 0);
+    assert.equal(app.calls.badges.at(-1), "ERR");
+  });
+
+  test(`${name}: native host transport error leaves browser download running`, async () => {
+    const app = fixture({ nativeError: "native host not found" });
+    app.onCreated(item);
+    await tick();
+    assert.equal(app.calls.native.length, 1);
+    assert.equal(app.calls.canceled.length, 0);
+    assert.equal(app.calls.badges.at(-1), "ERR");
+  });
+
+  test(`${name}: malformed success reply leaves browser download running`, async () => {
+    const app = fixture({ reply: { ok: true, state: "queued" } });
     app.onCreated(item);
     await tick();
     assert.equal(app.calls.native.length, 1);

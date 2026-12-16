@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -126,5 +127,85 @@ func TestRejectsUnsafeMessage(t *testing.T) {
 	}
 	if reply := Handle(context.Background(), Config{}, Message{Type: "status", ID: "../../secret"}); reply.OK {
 		t.Fatal("accepted unsafe ID")
+	}
+}
+
+func TestNativeFramesEnqueueStatusAndRejectedQueue(t *testing.T) {
+	const jobID = "abcdef123456"
+	var posts, statuses int
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			t.Error("missing service token")
+		}
+		var body string
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/v1/jobs":
+			posts++
+			var request struct {
+				Type string `json:"type"`
+				URL  string `json:"url"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Error(err)
+			}
+			if request.Type != "file" || request.URL != "https://example.com/archive.zip" {
+				t.Errorf("unexpected queue body: %+v", request)
+			}
+			if posts == 1 {
+				body = `{"id":"abcdef123456","state":"queued"}`
+			} else {
+				// A successful HTTP status without a valid job is not a confirmed handoff.
+				body = `{"id":"","state":"queued"}`
+			}
+		case r.Method == "GET" && r.URL.Path == "/v1/jobs/"+jobID:
+			statuses++
+			if statuses == 1 {
+				body = `{"id":"abcdef123456","state":"running"}`
+			} else {
+				body = `{"id":"000000000000","state":"running"}`
+			}
+		default:
+			t.Errorf("unexpected service request: %s %s", r.Method, r.URL)
+			body = `{}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})}
+
+	var input, output bytes.Buffer
+	for _, message := range []string{
+		`{"type":"enqueue","url":"https://example.com/archive.zip"}`,
+		`{"type":"status","id":"abcdef123456"}`,
+		`{"type":"enqueue","url":"https://example.com/archive.zip"}`,
+		`{"type":"status","id":"abcdef123456"}`,
+	} {
+		input.Write(frame([]byte(message)))
+	}
+	if err := Run(context.Background(), &input, &output, Config{
+		StateDir: t.TempDir(), DownloadDir: t.TempDir(), Client: client,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for index, expected := range []struct {
+		ok, state string
+	}{
+		{"true", "queued"}, {"true", "running"}, {"false", ""}, {"false", ""},
+	} {
+		message, err := readFrame(&output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var reply Reply
+		if err := json.Unmarshal(message, &reply); err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprint(reply.OK) != expected.ok || reply.State != expected.state {
+			t.Fatalf("reply %d = %+v", index, reply)
+		}
+		if index >= 2 && reply.Error == "" {
+			t.Fatal("malformed service response was not explained")
+		}
+	}
+	if output.Len() != 0 {
+		t.Fatal("unexpected extra native message")
 	}
 }

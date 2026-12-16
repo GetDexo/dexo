@@ -152,6 +152,9 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 		if err := request(ctx, cfg, "POST", "/v1/jobs", payload, &job); err != nil {
 			return Reply{Error: err.Error()}
 		}
+		if !validID(job.ID) || (job.State != "queued" && job.State != "running") {
+			return Reply{Error: "Dexo service did not confirm a queued job"}
+		}
 		return Reply{OK: true, JobID: job.ID, State: job.State, Output: job.Output}
 	case "status":
 		if !validID(message.ID) {
@@ -164,6 +167,9 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 		}
 		if err := request(ctx, cfg, "GET", "/v1/jobs/"+message.ID, nil, &job); err != nil {
 			return Reply{Error: err.Error()}
+		}
+		if job.ID != message.ID || job.State == "" {
+			return Reply{Error: "Dexo service returned an invalid job status"}
 		}
 		return Reply{OK: true, JobID: job.ID, State: job.State, Output: job.Output}
 	default:
