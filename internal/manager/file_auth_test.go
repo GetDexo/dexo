@@ -120,7 +120,11 @@ func TestAuthenticatedFilePersistsReferenceAndResumes(t *testing.T) {
 		t.Fatal("API job leaks credential reference or secret")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	go m.Run(ctx)
+	runDone := make(chan struct{})
+	go func() {
+		m.Run(ctx)
+		close(runDone)
+	}()
 	select {
 	case <-started:
 	case <-time.After(3 * time.Second):
@@ -131,6 +135,11 @@ func TestAuthenticatedFilePersistsReferenceAndResumes(t *testing.T) {
 	}
 	waitForState(t, m, job.ID, Paused)
 	cancel()
+	select {
+	case <-runDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first scheduler did not stop before reopening the queue")
+	}
 	reopened, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)

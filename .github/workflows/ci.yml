@@ -76,7 +76,9 @@ jobs:
           target="$(go env GOOS)/$(go env GOARCH)"
           go run ./scripts/release -version v0.0.0-ci -targets "$target" -out "$RUNNER_TEMP/dexo-installed-archive"
           go run ./scripts/release/verify -version v0.0.0-ci -targets "$target" -dir "$RUNNER_TEMP/dexo-installed-archive"
-          go run ./scripts/release/smoke -version v0.0.0-ci -dir "$RUNNER_TEMP/dexo-installed-archive"
+          smoke_args=()
+          if [[ "$(go env GOOS)" == windows ]]; then smoke_args+=(-windows-autostart); fi
+          go run ./scripts/release/smoke -version v0.0.0-ci -dir "$RUNNER_TEMP/dexo-installed-archive" "${smoke_args[@]}"
       - name: Check browser and UI scripts
         if: matrix.os == 'ubuntu-latest'
         run: |

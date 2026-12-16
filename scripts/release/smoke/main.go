@@ -29,11 +29,15 @@ import (
 func main() {
 	version := flag.String("version", "", "release version")
 	dir := flag.String("dir", "dist", "directory containing the current platform archive")
+	windowsAutostart := flag.Bool("windows-autostart", false, "exercise the real Windows HKCU Run entry (CI only)")
 	flag.Parse()
 	if *version == "" || flag.NArg() != 0 {
 		fail(errors.New("usage: go run ./scripts/release/smoke -version VERSION -dir ARCHIVE_DIR"))
 	}
-	if err := smoke(*version, *dir); err != nil {
+	if *windowsAutostart && (runtime.GOOS != "windows" || os.Getenv("GITHUB_ACTIONS") != "true") {
+		fail(errors.New("-windows-autostart requires Windows GitHub Actions runner"))
+	}
+	if err := smoke(*version, *dir, *windowsAutostart); err != nil {
 		fail(err)
 	}
 }
@@ -43,7 +47,7 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-func smoke(version, dir string) error {
+func smoke(version, dir string, windowsAutostart bool) error {
 	root := fmt.Sprintf("dexo-%s-%s-%s", version, runtime.GOOS, runtime.GOARCH)
 	extension := ".tar.gz"
 	programExtension := ""
@@ -71,8 +75,8 @@ func smoke(version, dir string) error {
 		return err
 	}
 	env := isolatedHomeEnv(home)
-	autostart := runtime.GOOS != "windows"
-	if err := checkStatus(installer, env, target, "not_installed", "absent", expectedAutostartState(false)); err != nil {
+	autostart := runtime.GOOS != "windows" || windowsAutostart
+	if err := checkStatus(installer, env, target, "not_installed", "absent", expectedAutostartState(false, windowsAutostart)); err != nil {
 		return fmt.Errorf("before install: %w", err)
 	}
 	installArgs := []string{"install", "-to", target, "-desktop"}
@@ -82,14 +86,14 @@ func smoke(version, dir string) error {
 	if err := command(env, installer, installArgs...); err != nil {
 		return err
 	}
-	if err := checkStatus(installer, env, target, "ok", "ok", expectedAutostartState(autostart)); err != nil {
+	if err := checkStatus(installer, env, target, "ok", "ok", expectedAutostartState(autostart, windowsAutostart)); err != nil {
 		return fmt.Errorf("after install: %w", err)
 	}
 	// A second install is an upgrade and must retain receipt-owned launchers.
 	if err := command(env, installer, "install", "-to", target); err != nil {
 		return err
 	}
-	if err := checkStatus(installer, env, target, "ok", "ok", expectedAutostartState(autostart)); err != nil {
+	if err := checkStatus(installer, env, target, "ok", "ok", expectedAutostartState(autostart, windowsAutostart)); err != nil {
 		return fmt.Errorf("after upgrade: %w", err)
 	}
 	cli := filepath.Join(target, "dxo"+programExtension)
@@ -111,7 +115,7 @@ func smoke(version, dir string) error {
 	if err := command(env, installer, "uninstall", "-to", target); err != nil {
 		return err
 	}
-	if err := checkStatus(installer, env, target, "not_installed", "absent", expectedAutostartState(false)); err != nil {
+	if err := checkStatus(installer, env, target, "not_installed", "absent", expectedAutostartState(false, windowsAutostart)); err != nil {
 		return fmt.Errorf("after uninstall: %w", err)
 	}
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
@@ -246,9 +250,9 @@ func smokeInstalledQueue(env []string, cli, home string) error {
 	return nil
 }
 
-func expectedAutostartState(enabled bool) string {
-	if runtime.GOOS == "windows" {
-		return "" // Windows HKCU Run entries are outside the temporary HOME.
+func expectedAutostartState(enabled, windowsAutostart bool) string {
+	if runtime.GOOS == "windows" && !windowsAutostart {
+		return "" // A local run must not inspect or change the user's HKCU Run entry.
 	}
 	if enabled {
 		return "ok"
