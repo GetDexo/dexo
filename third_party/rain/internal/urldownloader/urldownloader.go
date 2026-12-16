@@ -11,7 +11,7 @@ import (
 
 	"github.com/cenkalti/rain/v2/internal/bufferpool"
 	"github.com/cenkalti/rain/v2/internal/piece"
-	"github.com/juju/ratelimit"
+	"github.com/cenkalti/rain/v2/internal/ratelimit"
 )
 
 // URLDownloader downloads files from a HTTP source.

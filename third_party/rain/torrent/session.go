@@ -25,7 +25,7 @@ import (
 	"github.com/cenkalti/rain/v2/internal/storage"
 	"github.com/cenkalti/rain/v2/internal/tracker"
 	"github.com/cenkalti/rain/v2/internal/trackermanager"
-	"github.com/juju/ratelimit"
+	"github.com/cenkalti/rain/v2/internal/ratelimit"
 	"github.com/mitchellh/go-homedir"
 	"github.com/nictuku/dht"
 	"go.etcd.io/bbolt"

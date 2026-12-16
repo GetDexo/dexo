@@ -11,7 +11,7 @@ import (
 	"github.com/cenkalti/rain/v2/internal/logger"
 	"github.com/cenkalti/rain/v2/internal/peerconn/peerreader"
 	"github.com/cenkalti/rain/v2/internal/peerprotocol"
-	"github.com/juju/ratelimit"
+	"github.com/cenkalti/rain/v2/internal/ratelimit"
 )
 
 const keepAlivePeriod = 2 * time.Minute

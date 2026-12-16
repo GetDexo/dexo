@@ -9,7 +9,7 @@ import (
 	"github.com/cenkalti/rain/v2/internal/peerconn/peerreader"
 	"github.com/cenkalti/rain/v2/internal/peerconn/peerwriter"
 	"github.com/cenkalti/rain/v2/internal/peerprotocol"
-	"github.com/juju/ratelimit"
+	"github.com/cenkalti/rain/v2/internal/ratelimit"
 )
 
 // Conn is a peer connection that provides a channel for receiving messages and methods for sending messages.

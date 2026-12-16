@@ -17,7 +17,7 @@ an update is available. If GitHub has no public release or cannot be reached,
 the command reports an error. Install an update manually using the verified
 archive steps below.
 
-The archive and per-user installation include third-party license texts in `third_party/NOTICES.md`, the accompanying GNU GPLv3 text in `third_party/LICENSE.GPL-3.0`, and source copies for the LGPLv3 and MPL 2.0 modules listed in `third_party/SOURCE.md`.
+The archive and per-user installation include third-party license texts in `third_party/NOTICES.md`, and source copies for the MPL 2.0 modules listed in `third_party/SOURCE.md`.
 
 ## Verify the archive
 

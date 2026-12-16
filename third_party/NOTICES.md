@@ -1,10 +1,10 @@
 # Third-party notices for Dexo Go binaries
 
-These notices cover the upstream Go modules in the compiled dependency graph of `dxo`, `dexo-desktop`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` at the versions in `go.mod` on 2026-12-16. The pre-credential 27-module graph was checked with `go list -deps` for all six release targets (darwin, linux, and windows on amd64 and arm64) with CGO disabled. `github.com/danieljoos/wincred`, `github.com/ebitengine/purego`, and `github.com/godbus/dbus/v5` are platform-specific dependencies of `internal/secretref`, now linked into `dxo` for authenticated HTTPS file jobs. Their exact licenses are supplied separately as `LICENSE.wincred`, `LICENSE.purego`, and `LICENSE.godbus`. Purego includes files copied from the Go runtime under the Go BSD-3 license, included as `LICENSE.Go-BSD-3` and identified in [its README](https://github.com/ebitengine/purego/tree/v0.9.0#external-code). The text below is copied from each other module's top-level `LICENSE` file in its downloaded, pinned Go module archive. SHA-256 identifies the source license file used. Dexo's own license is in the repository root `LICENSE`.
+These notices cover the upstream Go modules in the compiled dependency graph of `dxo`, `dexo-desktop`, `dexo-native-host`, `dexo-host-install`, and `dexo-install` at the versions in `go.mod` on 2026-12-16. The compiled graph was checked with `go list -deps` for all six release targets (darwin, linux, and windows on amd64 and arm64) with CGO disabled. `github.com/danieljoos/wincred`, `github.com/ebitengine/purego`, and `github.com/godbus/dbus/v5` are platform-specific dependencies of `internal/secretref`, now linked into `dxo` for authenticated HTTPS file jobs. Their exact licenses are supplied separately as `LICENSE.wincred`, `LICENSE.purego`, and `LICENSE.godbus`. Purego includes files copied from the Go runtime under the Go BSD-3 license, included as `LICENSE.Go-BSD-3` and identified in [its README](https://github.com/ebitengine/purego/tree/v0.9.0#external-code). The text below is copied from each other module's top-level `LICENSE` file in its downloaded, pinned Go module archive. SHA-256 identifies the source license file used. Dexo's own license is in the repository root `LICENSE`.
 
-**Local replacements:** `github.com/nictuku/nettools` is resolved by the `replace` directive in `go.mod` to Dexo-authored `./third_party/nettools`, which is licensed under Apache-2.0 (see `third_party/nettools/LICENSE`). The upstream `nettools` archive has no discoverable license; none of its source files are included in this replacement. Its old transitive dependency, `github.com/youtube/vitess`, is also absent from the compiled graph. The module path and version remain in `go.mod` because Rain's DHT dependency imports that API, but the built source is the local replacement. Rain v2.2.1 itself is resolved to the modified local MIT source in `./third_party/rain`; see `third_party/rain/DEXO_CHANGES.md` and its preserved `LICENSE` in the Dexo source repository. Binary archives include Rain's MIT text below.
+**Local replacements:** Dexo’s Rain fork now uses an Apache-2.0 token bucket in `third_party/rain/internal/ratelimit` instead of `github.com/juju/ratelimit`. `github.com/nictuku/nettools` is resolved by the `replace` directive in `go.mod` to Dexo-authored `./third_party/nettools`, which is licensed under Apache-2.0 (see `third_party/nettools/LICENSE`). The upstream `nettools` archive has no discoverable license; none of its source files are included in this replacement. Its old transitive dependency, `github.com/youtube/vitess`, is also absent from the compiled graph. The module path and version remain in `go.mod` because Rain's DHT dependency imports that API, but the built source is the local replacement. Rain v2.2.1 itself is resolved to the modified local MIT source in `./third_party/rain`; see `third_party/rain/DEXO_CHANGES.md` and its preserved `LICENSE` in the Dexo source repository. Binary archives include Rain's MIT text below.
 
-**Release review:** `github.com/juju/ratelimit` carries LGPLv3 with a special static-linking exception in its `LICENSE` text. `github.com/hashicorp/errwrap` and `github.com/hashicorp/go-multierror` carry MPL 2.0. Their exact pinned source ZIPs are bundled alongside this file and listed in [`SOURCE.md`](SOURCE.md). The GNU GPLv3 text referred to by LGPLv3 is supplied separately as [`LICENSE.GPL-3.0`](LICENSE.GPL-3.0). Review the obligations in those exact texts for binary distribution. This file reproduces the module license texts but is not a determination of compliance. The module paths and versions below also identify source archives available through the Go module proxy (`go mod download module@version`).
+**Release review:** `github.com/hashicorp/errwrap` and `github.com/hashicorp/go-multierror` carry MPL 2.0. Their exact pinned source ZIPs are bundled alongside this file and listed in [`SOURCE.md`](SOURCE.md). Review the obligations in those exact texts for binary distribution. This file reproduces the module license texts but is not a determination of compliance. The module paths and versions below also identify source archives available through the Go module proxy (`go mod download module@version`).
 
 ## Module index
 
@@ -22,7 +22,6 @@ These notices cover the upstream Go modules in the compiled dependency graph of 
 | `github.com/hashicorp/errwrap@v1.1.0` | Included below | `bef1747eda88b9ed46e94830b0d978c3499dad5dfe38d364971760881901dadd` |
 | `github.com/hashicorp/go-multierror@v1.1.1` | Included below | `a830016911a348a54e89bd54f2f8b0d8fffdeac20aecfba8e36ebbf38a03f5ff` |
 | `github.com/jackpal/bencode-go@v1.0.0` | Included below | `b813586979dffa125e7e495e1a7b4715408ae8ec41bc4912a1802261d0ca9e1e` |
-| `github.com/juju/ratelimit@v1.0.2` | Included below | `a92f49abd3f15a3523b022a9b74fb885b53c228f8244c817add3a835427b10d9` |
 | `github.com/klauspost/cpuid/v2@v2.0.9` | Included below | `5d966570d7a442d4e969892860a914e542c97f262c873baee8f0aa48e1f40212` |
 | `github.com/kr/fs@v0.1.0` | Included below | `dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d` |
 | `github.com/mattn/go-isatty@v0.0.12` | Included below | `08eab1118c80885fa1fa6a6dd7303f65a379fcb3733e063d20d1bbc2c76e6fa1` |
@@ -1310,204 +1309,6 @@ Source: `github.com/jackpal/bencode-go@v1.0.0/LICENSE`
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-## github.com/juju/ratelimit@v1.0.2
-
-Source: `github.com/juju/ratelimit@v1.0.2/LICENSE`
-
-```text
-All files in this repository are licensed as follows. If you contribute
-to this repository, it is assumed that you license your contribution
-under the same license unless you state otherwise.
-
-All files Copyright (C) 2015 Canonical Ltd. unless otherwise specified in the file.
-
-This software is licensed under the LGPLv3, included below.
-
-As a special exception to the GNU Lesser General Public License version 3
-("LGPL3"), the copyright holders of this Library give you permission to
-convey to a third party a Combined Work that links statically or dynamically
-to this Library without providing any Minimal Corresponding Source or
-Minimal Application Code as set out in 4d or providing the installation
-information set out in section 4e, provided that you comply with the other
-provisions of LGPL3 and provided that you meet, for the Application the
-terms and conditions of the license(s) which apply to the Application.
-
-Except as stated in this special exception, the provisions of LGPL3 will
-continue to comply in full to this Library. If you modify this Library, you
-may apply this exception to your version of this Library, but you are not
-obliged to do so. If you do not wish to do so, delete this exception
-statement from your version. This exception does not (and cannot) modify any
-license terms which apply to the Application, with which you must still
-comply.
-
-
-                   GNU LESSER GENERAL PUBLIC LICENSE
-                       Version 3, 29 June 2007
-
- Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
- Everyone is permitted to copy and distribute verbatim copies
- of this license document, but changing it is not allowed.
-
-
-  This version of the GNU Lesser General Public License incorporates
-the terms and conditions of version 3 of the GNU General Public
-License, supplemented by the additional permissions listed below.
-
-  0. Additional Definitions.
-
-  As used herein, "this License" refers to version 3 of the GNU Lesser
-General Public License, and the "GNU GPL" refers to version 3 of the GNU
-General Public License.
-
-  "The Library" refers to a covered work governed by this License,
-other than an Application or a Combined Work as defined below.
-
-  An "Application" is any work that makes use of an interface provided
-by the Library, but which is not otherwise based on the Library.
-Defining a subclass of a class defined by the Library is deemed a mode
-of using an interface provided by the Library.
-
-  A "Combined Work" is a work produced by combining or linking an
-Application with the Library.  The particular version of the Library
-with which the Combined Work was made is also called the "Linked
-Version".
-
-  The "Minimal Corresponding Source" for a Combined Work means the
-Corresponding Source for the Combined Work, excluding any source code
-for portions of the Combined Work that, considered in isolation, are
-based on the Application, and not on the Linked Version.
-
-  The "Corresponding Application Code" for a Combined Work means the
-object code and/or source code for the Application, including any data
-and utility programs needed for reproducing the Combined Work from the
-Application, but excluding the System Libraries of the Combined Work.
-
-  1. Exception to Section 3 of the GNU GPL.
-
-  You may convey a covered work under sections 3 and 4 of this License
-without being bound by section 3 of the GNU GPL.
-
-  2. Conveying Modified Versions.
-
-  If you modify a copy of the Library, and, in your modifications, a
-facility refers to a function or data to be supplied by an Application
-that uses the facility (other than as an argument passed when the
-facility is invoked), then you may convey a copy of the modified
-version:
-
-   a) under this License, provided that you make a good faith effort to
-   ensure that, in the event an Application does not supply the
-   function or data, the facility still operates, and performs
-   whatever part of its purpose remains meaningful, or
-
-   b) under the GNU GPL, with none of the additional permissions of
-   this License applicable to that copy.
-
-  3. Object Code Incorporating Material from Library Header Files.
-
-  The object code form of an Application may incorporate material from
-a header file that is part of the Library.  You may convey such object
-code under terms of your choice, provided that, if the incorporated
-material is not limited to numerical parameters, data structure
-layouts and accessors, or small macros, inline functions and templates
-(ten or fewer lines in length), you do both of the following:
-
-   a) Give prominent notice with each copy of the object code that the
-   Library is used in it and that the Library and its use are
-   covered by this License.
-
-   b) Accompany the object code with a copy of the GNU GPL and this license
-   document.
-
-  4. Combined Works.
-
-  You may convey a Combined Work under terms of your choice that,
-taken together, effectively do not restrict modification of the
-portions of the Library contained in the Combined Work and reverse
-engineering for debugging such modifications, if you also do each of
-the following:
-
-   a) Give prominent notice with each copy of the Combined Work that
-   the Library is used in it and that the Library and its use are
-   covered by this License.
-
-   b) Accompany the Combined Work with a copy of the GNU GPL and this license
-   document.
-
-   c) For a Combined Work that displays copyright notices during
-   execution, include the copyright notice for the Library among
-   these notices, as well as a reference directing the user to the
-   copies of the GNU GPL and this license document.
-
-   d) Do one of the following:
-
-       0) Convey the Minimal Corresponding Source under the terms of this
-       License, and the Corresponding Application Code in a form
-       suitable for, and under terms that permit, the user to
-       recombine or relink the Application with a modified version of
-       the Linked Version to produce a modified Combined Work, in the
-       manner specified by section 6 of the GNU GPL for conveying
-       Corresponding Source.
-
-       1) Use a suitable shared library mechanism for linking with the
-       Library.  A suitable mechanism is one that (a) uses at run time
-       a copy of the Library already present on the user's computer
-       system, and (b) will operate properly with a modified version
-       of the Library that is interface-compatible with the Linked
-       Version.
-
-   e) Provide Installation Information, but only if you would otherwise
-   be required to provide such information under section 6 of the
-   GNU GPL, and only to the extent that such information is
-   necessary to install and execute a modified version of the
-   Combined Work produced by recombining or relinking the
-   Application with a modified version of the Linked Version. (If
-   you use option 4d0, the Installation Information must accompany
-   the Minimal Corresponding Source and Corresponding Application
-   Code. If you use option 4d1, you must provide the Installation
-   Information in the manner specified by section 6 of the GNU GPL
-   for conveying Corresponding Source.)
-
-  5. Combined Libraries.
-
-  You may place library facilities that are a work based on the
-Library side by side in a single library together with other library
-facilities that are not Applications and are not covered by this
-License, and convey such a combined library under terms of your
-choice, if you do both of the following:
-
-   a) Accompany the combined library with a copy of the same work based
-   on the Library, uncombined with any other library facilities,
-   conveyed under the terms of this License.
-
-   b) Give prominent notice with the combined library that part of it
-   is a work based on the Library, and explaining where to find the
-   accompanying uncombined form of the same work.
-
-  6. Revised Versions of the GNU Lesser General Public License.
-
-  The Free Software Foundation may publish revised and/or new versions
-of the GNU Lesser General Public License from time to time. Such new
-versions will be similar in spirit to the present version, but may
-differ in detail to address new problems or concerns.
-
-  Each version is given a distinguishing version number. If the
-Library as you received it specifies that a certain numbered version
-of the GNU Lesser General Public License "or any later version"
-applies to it, you have the option of following the terms and
-conditions either of that published version or of any later version
-published by the Free Software Foundation. If the Library as you
-received it does not specify a version number of the GNU Lesser
-General Public License, you may choose any version of the GNU Lesser
-General Public License ever published by the Free Software Foundation.
-
-  If the Library as you received it specifies that a proxy can decide
-whether future versions of the GNU Lesser General Public License shall
-apply, that proxy's public statement of acceptance of any version is
-permanent authorization for you to choose that version for the
-Library.
 ```
 
 ## github.com/klauspost/cpuid/v2@v2.0.9

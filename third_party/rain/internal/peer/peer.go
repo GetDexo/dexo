@@ -18,7 +18,7 @@ import (
 	"github.com/cenkalti/rain/v2/internal/piece"
 	"github.com/cenkalti/rain/v2/internal/sliceset"
 	"github.com/cenkalti/rain/v2/internal/stringutil"
-	"github.com/juju/ratelimit"
+	"github.com/cenkalti/rain/v2/internal/ratelimit"
 	"github.com/rcrowley/go-metrics"
 )
 
