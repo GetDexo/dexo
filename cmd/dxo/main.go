@@ -23,6 +23,7 @@ import (
 )
 
 const address = "127.0.0.1:39009"
+var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -42,12 +43,20 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "version", "--version":
+		fmt.Println("dxo", version)
+		return nil
+	case "help", "--help", "-h":
+		fmt.Println("Dexo download manager")
+		fmt.Println(usageText)
+		return nil
 	case "serve":
 		return serve(ctx, dir)
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
 		output := f.String("o", "", "destination file")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
+		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -58,10 +67,12 @@ func run(ctx context.Context, args []string) error {
 		if err := request(ctx, dir, "POST", "/v1/jobs", map[string]any{"url": f.Arg(0), "output": *output, "parts": *parts}, &j); err != nil {
 			return err
 		}
+		if *jsonOutput { return json.NewEncoder(os.Stdout).Encode(j) }
 		fmt.Printf("%s\t%s\t%s\n", j.ID, j.State, j.Output)
 	case "ps":
 		f := flag.NewFlagSet("ps", flag.ContinueOnError)
 		all := f.Bool("a", false, "include finished jobs")
+		allLong := f.Bool("all", false, "include finished jobs")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
@@ -70,7 +81,7 @@ func run(ctx context.Context, args []string) error {
 			return usage()
 		}
 		path := "/v1/jobs"
-		if *all {
+		if *all || *allLong {
 			path += "?all=true"
 		}
 		var jobs []manager.Job
@@ -269,5 +280,7 @@ func serviceReady(ctx context.Context, token string) (bool, error) {
 }
 
 func usage() error {
-	return errors.New("usage: dxo serve | add -o FILE [-parts N] URL | ps [-a] [-json] | inspect ID | pause ID | resume ID | cancel ID | get -o FILE URL | site URL")
+	return errors.New(usageText)
 }
+
+const usageText = "usage: dxo add -o FILE [-parts N] [-json] URL | ps [-a|--all] [-json] | inspect ID | pause ID | resume ID | cancel ID | get -o FILE URL | site URL | serve | version"
