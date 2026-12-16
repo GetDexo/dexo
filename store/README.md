@@ -77,8 +77,14 @@ changes.
 - `assets/dexo-300.png` is a 300×300 square logo for Edge listing upload. The
   extension archives include 16/32/48/128 PNG icons. Safari's app target has
   a macOS AppIcon asset catalog generated from the same mark.
-- Capture at least one **real** 1280×800 Chrome screenshot showing the popup
-  and Dexo queue; up to five may be uploaded. The current Chrome dashboard
+- `assets/chrome-extension-popup-1280x800.png` and
+  `assets/chrome-dexo-queue-1280x800.png` are **real** Chrome for Testing
+  captures of the extension popup and authenticated Dexo queue after three
+  local HTTP fixture jobs completed. The queue image is cropped from a real
+  full-page screenshot; it contains no simulated jobs or repainted UI. Review
+  these images in each publisher dashboard before upload. The localhost URLs
+  and disposable output paths in them are test data.
+- Chrome requires at least one 1280×800 screenshot, up to five. The current Chrome dashboard
   calls its 440×280 promotional tile optional. Edge accepts up to
   six 640×480 or 1280×800 screenshots and may accept a 440×280 tile. Do not
   submit a mockup as a product screenshot.
@@ -99,6 +105,30 @@ two names; each store applies its own signing. The script rejects missing or
 malformed icon assets and symlinks. Re-run
 `python3 scripts/generate_extension_icons.py` only when changing the mark,
 then review and commit the resulting assets.
+
+### Reproduce the Chrome/Edge screenshots
+
+On a clean macOS build user with Chrome for Testing, Go, Node 24+, and
+ImageMagick installed, run:
+
+```sh
+TMPDIR=/private/tmp \
+CHROME_FOR_TESTING='/path/to/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \
+node scripts/chromium_live_smoke.mjs --capture-store-assets
+```
+
+This launches a disposable Chrome profile with `--use-mock-keychain` (so
+Chrome for Testing does not ask to reset the macOS login keychain), a local Dexo service, local HTTP
+fixture, and native messaging host. It submits three file jobs through the
+real popup and verifies their completed state, captures the popup at
+1280×800, closes that browser, then opens the real Dexo UI in a second
+isolated Chrome process using Dexo's one-time launch code. The script crops
+the queue from its full-page screenshot to 1280×800 and validates both PNG
+dimensions. It removes temporary profiles and the local service afterward.
+The browser may assign new IDs and ephemeral ports on each run, so the image
+bytes are not expected to match. The script refuses to run if the clean build
+user already has a Dexo native host registration, preventing accidental use
+of an existing host. Do not use a personal browser profile for store capture.
 
 ## Publisher checklist
 
