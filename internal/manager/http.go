@@ -183,6 +183,22 @@ func Handler(m *Manager, token string) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, j)
 	})
+	mux.HandleFunc("DELETE /v1/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {
+		err := m.Delete(r.PathValue("id"))
+		if errors.Is(err, ErrJobNotFound) {
+			http.Error(w, "job not found", http.StatusNotFound)
+			return
+		}
+		if errors.Is(err, ErrJobNotFinished) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		if err != nil {
+			http.Error(w, "could not save job history", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /v1/jobs/{id}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		j, err := m.Action(r.PathValue("id"), r.PathValue("action"))
 		if errors.Is(err, os.ErrNotExist) {
