@@ -25,6 +25,7 @@ type Config struct {
 	ExpectedSize   *int64            // exact manifest size; nil when unspecified
 	BandwidthLimit int64             // bytes per second; zero is unlimited
 	Limiter        *BandwidthLimiter // optional shared limiter across Metalink files
+	GlobalLimiter  *BandwidthLimiter // shared across all HTTP jobs
 	OnProgress     func(Progress)
 }
 
@@ -78,6 +79,7 @@ func Download(ctx context.Context, cfg Config) error {
 	}
 	tracker := newProgressTracker(cfg.OnProgress)
 	tracker.limiter = limiter
+	tracker.globalLimiter = cfg.GlobalLimiter
 	if meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
 		tracker.set(0, meta.size)
 	} else {
@@ -260,7 +262,7 @@ func fetchPartOnce(ctx context.Context, client *http.Client, rawURL string, file
 		return 0, fmt.Errorf("range %d-%d changed or returned invalid metadata", start, end)
 	}
 	w := &trackingWriter{writer: io.NewOffsetWriter(file, start), tracker: tracker}
-	if _, err := io.CopyN(w, tracker.limiter.reader(ctx, resp.Body), end-start+1); err != nil {
+	if _, err := io.CopyN(w, tracker.reader(ctx, resp.Body), end-start+1); err != nil {
 		return w.written, err
 	}
 	var extra [1]byte
@@ -312,7 +314,7 @@ func singleOnce(ctx context.Context, client *http.Client, rawURL string, file *o
 	}
 	w := &trackingWriter{writer: file, tracker: tracker}
 	if resp.ContentLength > 0 {
-		if _, err := io.CopyN(w, tracker.limiter.reader(ctx, resp.Body), resp.ContentLength); err != nil {
+		if _, err := io.CopyN(w, tracker.reader(ctx, resp.Body), resp.ContentLength); err != nil {
 			return err
 		}
 		var extra [1]byte
@@ -323,6 +325,6 @@ func singleOnce(ctx context.Context, client *http.Client, rawURL string, file *o
 		}
 		return nil
 	}
-	_, err = io.Copy(w, tracker.limiter.reader(ctx, resp.Body))
+	_, err = io.Copy(w, tracker.reader(ctx, resp.Body))
 	return err
 }

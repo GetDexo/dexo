@@ -63,17 +63,18 @@ type Job struct {
 }
 
 type Manager struct {
-	mu           sync.Mutex
-	stopping     bool
-	path         string
-	jobs         map[string]*Job
-	cancel       map[string]context.CancelFunc
-	wake         chan struct{}
-	client       *http.Client
-	siteRun      func(context.Context, site.Config) ([]string, error)
-	torrentRun   func(context.Context, torrentadapter.Config) ([]string, error)
-	settings     Settings
-	settingsPath string
+	mu            sync.Mutex
+	stopping      bool
+	path          string
+	jobs          map[string]*Job
+	cancel        map[string]context.CancelFunc
+	wake          chan struct{}
+	client        *http.Client
+	siteRun       func(context.Context, site.Config) ([]string, error)
+	torrentRun    func(context.Context, torrentadapter.Config) ([]string, error)
+	settings      Settings
+	settingsPath  string
+	globalLimiter *transfer.BandwidthLimiter
 }
 
 func Open(dir string) (*Manager, error) {
@@ -81,6 +82,7 @@ func Open(dir string) (*Manager, error) {
 		return nil, err
 	}
 	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run}
+	m.globalLimiter, _ = transfer.NewDynamicBandwidthLimiter(0)
 	if err := m.loadSettings(); err != nil {
 		return nil, err
 	}

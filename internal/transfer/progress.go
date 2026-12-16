@@ -1,6 +1,7 @@
 package transfer
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -21,11 +22,16 @@ type Progress struct {
 }
 
 type progressTracker struct {
-	mu       sync.Mutex
-	value    Progress
-	callback func(Progress)
-	last     time.Time
-	limiter  *BandwidthLimiter
+	mu            sync.Mutex
+	value         Progress
+	callback      func(Progress)
+	last          time.Time
+	limiter       *BandwidthLimiter
+	globalLimiter *BandwidthLimiter
+}
+
+func (t *progressTracker) reader(ctx context.Context, source io.Reader) io.Reader {
+	return t.limiter.reader(ctx, t.globalLimiter.reader(ctx, source))
 }
 
 func newProgressTracker(callback func(Progress)) *progressTracker {

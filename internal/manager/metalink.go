@@ -171,7 +171,7 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 				err := transfer.Download(ctx, transfer.Config{
 					URL: mirror.URL, Output: output, Parts: j.Parts, Client: client,
 					ResumePath: metalinkPartialPath(j, index), ExpectedSHA256: file.SHA256,
-					ExpectedSize: file.Size, Limiter: limiter, OnProgress: func(p transfer.Progress) {
+					ExpectedSize: file.Size, Limiter: limiter, GlobalLimiter: m.globalLimiter, OnProgress: func(p transfer.Progress) {
 						m.mu.Lock()
 						if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
 							current.BytesDone = completed + p.Done

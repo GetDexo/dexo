@@ -67,7 +67,7 @@ func (m *Manager) runFile(ctx context.Context, j Job, client *http.Client) error
 		err := transfer.Download(ctx, transfer.Config{
 			URL: source, Output: j.Output, Parts: j.Parts, Client: client,
 			ResumePath: fileMirrorPartialPath(j, index), ExpectedSHA256: j.SHA256,
-			BandwidthLimit: j.BandwidthLimit, OnProgress: func(p transfer.Progress) {
+			BandwidthLimit: j.BandwidthLimit, GlobalLimiter: m.globalLimiter, OnProgress: func(p transfer.Progress) {
 				m.mu.Lock()
 				if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
 					current.BytesDone, current.TotalBytes = p.Done, p.Total

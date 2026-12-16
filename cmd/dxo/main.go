@@ -339,6 +339,7 @@ func run(ctx context.Context, args []string) error {
 		f := flag.NewFlagSet("settings", flag.ContinueOnError)
 		maxConcurrent := f.Int("max-concurrent", 0, "maximum simultaneous jobs (1 to 16)")
 		perHost := f.Int("per-host", 0, "maximum simultaneous jobs per host")
+		globalLimitBPS := f.Int64("global-limit-bps", 0, "aggregate HTTP download limit in bytes per second (0 is unlimited)")
 		jsonOutput := f.Bool("json", false, "print JSON")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
@@ -347,8 +348,9 @@ func run(ctx context.Context, args []string) error {
 			return usage()
 		}
 		var current struct {
-			MaxConcurrent int `json:"max_concurrent"`
-			PerHost       int `json:"per_host"`
+			MaxConcurrent        int   `json:"max_concurrent"`
+			PerHost              int   `json:"per_host"`
+			GlobalBandwidthLimit int64 `json:"global_bandwidth_limit"`
 		}
 		if err := request(ctx, dir, "GET", "/v1/settings", nil, &current); err != nil {
 			return err
@@ -360,11 +362,16 @@ func run(ctx context.Context, args []string) error {
 				current.MaxConcurrent, changed = *maxConcurrent, true
 			case "per-host":
 				current.PerHost, changed = *perHost, true
+			case "global-limit-bps":
+				current.GlobalBandwidthLimit, changed = *globalLimitBPS, true
 			}
 		})
 		if changed {
 			if current.MaxConcurrent < 1 || current.MaxConcurrent > 16 || current.PerHost < 1 || current.PerHost > current.MaxConcurrent {
 				return errors.New("settings require 1 <= per-host <= max-concurrent <= 16")
+			}
+			if current.GlobalBandwidthLimit < 0 {
+				return errors.New("global-limit-bps must be non-negative")
 			}
 			if err := request(ctx, dir, "PUT", "/v1/settings", current, &current); err != nil {
 				return err
@@ -373,7 +380,7 @@ func run(ctx context.Context, args []string) error {
 		if *jsonOutput {
 			return json.NewEncoder(os.Stdout).Encode(current)
 		}
-		fmt.Printf("MAX_CONCURRENT\tPER_HOST\n%d\t%d\n", current.MaxConcurrent, current.PerHost)
+		fmt.Printf("MAX_CONCURRENT\tPER_HOST\tGLOBAL_LIMIT_BPS\n%d\t%d\t%d\n", current.MaxConcurrent, current.PerHost, current.GlobalBandwidthLimit)
 	default:
 		return usage()
 	}
@@ -588,4 +595,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | version"
+const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] | -type site [-dir DIR] [-playlist] [-format ID] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] URL | formats URL | serve | shutdown | version"

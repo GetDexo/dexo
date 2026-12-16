@@ -295,19 +295,25 @@ async function loadSettings() {
   const settings = await api("/v1/settings");
   settingsForm.elements.maxConcurrent.value = String(settings.max_concurrent);
   settingsForm.elements.perHost.value = String(settings.per_host);
+	settingsForm.elements.globalLimitBps.value = String(settings.global_bandwidth_limit ?? 0);
 }
 settingsForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = settingsForm.querySelector("button");
   const maxConcurrent = Number(settingsForm.elements.maxConcurrent.value);
   const perHost = Number(settingsForm.elements.perHost.value);
+	const globalLimitBps = Number(settingsForm.elements.globalLimitBps.value);
   if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 16 || !Number.isInteger(perHost) || perHost < 1 || perHost > maxConcurrent) {
     setMessage(settingsMessage, "Use 1 to 16 simultaneous jobs and no more jobs per host than the global limit.", true);
     return;
   }
+	if (!Number.isSafeInteger(globalLimitBps) || globalLimitBps < 0) {
+		setMessage(settingsMessage, "Use a non-negative whole number of bytes per second; 0 means unlimited.", true);
+		return;
+	}
   button.disabled = true;
   try {
-    await api("/v1/settings", { method: "PUT", body: { max_concurrent: maxConcurrent, per_host: perHost } });
+	await api("/v1/settings", { method: "PUT", body: { max_concurrent: maxConcurrent, per_host: perHost, global_bandwidth_limit: globalLimitBps } });
     setMessage(settingsMessage, "Queue limits saved.");
   } catch (error) { setMessage(settingsMessage, error.message, true); }
   finally { button.disabled = false; }

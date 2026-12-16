@@ -12,8 +12,9 @@ import (
 // Decreasing a limit lets already running jobs finish or be paused; it only
 // prevents new starts until occupancy falls below the new limit.
 type Settings struct {
-	MaxConcurrent int `json:"max_concurrent"`
-	PerHost       int `json:"per_host"`
+	MaxConcurrent        int   `json:"max_concurrent"`
+	PerHost              int   `json:"per_host"`
+	GlobalBandwidthLimit int64 `json:"global_bandwidth_limit"` // bytes per second; zero is unlimited
 }
 
 func DefaultSettings() Settings { return Settings{MaxConcurrent: 4, PerHost: 2} }
@@ -24,6 +25,9 @@ func (s Settings) validate() error {
 	}
 	if s.PerHost < 1 || s.PerHost > s.MaxConcurrent {
 		return errors.New("per_host must be between 1 and max_concurrent")
+	}
+	if s.GlobalBandwidthLimit < 0 {
+		return errors.New("global_bandwidth_limit must be non-negative bytes per second")
 	}
 	return nil
 }
@@ -46,6 +50,7 @@ func (m *Manager) SetSettings(settings Settings) error {
 		m.settings = old
 		return err
 	}
+	_ = m.globalLimiter.SetRate(settings.GlobalBandwidthLimit)
 	m.signal()
 	return nil
 }
@@ -66,6 +71,7 @@ func (m *Manager) loadSettings() error {
 		return fmt.Errorf("read settings: %w", err)
 	}
 	m.settings = settings
+	_ = m.globalLimiter.SetRate(settings.GlobalBandwidthLimit)
 	return nil
 }
 

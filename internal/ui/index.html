@@ -78,8 +78,9 @@
           <div class="form-row">
             <div class="parts"><label for="max-concurrent">Simultaneous jobs</label><input id="max-concurrent" name="maxConcurrent" type="number" min="1" max="16" required aria-describedby="settings-help"></div>
             <div class="parts"><label for="per-host">Jobs per host</label><input id="per-host" name="perHost" type="number" min="1" max="16" required aria-describedby="settings-help"></div>
+			<div class="parts"><label for="global-limit-bps">HTTP bandwidth (bytes/s)</label><input id="global-limit-bps" name="globalLimitBps" type="number" min="0" step="1" required aria-describedby="settings-help"></div>
           </div>
-          <small id="settings-help">Lower limits let running jobs finish before new ones start.</small>
+          <small id="settings-help">Use 0 for unlimited HTTP bandwidth. Bandwidth changes also apply to running jobs.</small>
           <div class="form-actions"><button type="submit">Save limits</button><p id="settings-message" class="message" role="status" aria-live="polite"></p></div>
         </form>
       </section>

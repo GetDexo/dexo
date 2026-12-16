@@ -102,3 +102,52 @@ func TestBandwidthLimiterValidation(t *testing.T) {
 		t.Fatalf("unlimited bandwidth = %v, %v", limiter, err)
 	}
 }
+
+func TestDynamicBandwidthLimiterUpdatesExistingReader(t *testing.T) {
+	limiter, err := NewDynamicBandwidthLimiter(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := limiter.reader(context.Background(), bytes.NewReader(bytes.Repeat([]byte("x"), 1024)))
+	first := make([]byte, 256)
+	if _, err := io.ReadFull(reader, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := limiter.SetRate(512); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := io.ReadFull(reader, make([]byte, 512)); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed < 550*time.Millisecond {
+		t.Fatalf("active reader ignored new rate: %s", elapsed)
+	}
+	if err := limiter.SetRate(0); err != nil {
+		t.Fatal(err)
+	}
+	start = time.Now()
+	if _, err := io.ReadFull(reader, make([]byte, 256)); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+		t.Fatalf("active reader remained throttled after unlimited setting: %s", elapsed)
+	}
+}
+
+func TestJobLimitRemainsLowerThanGlobalLimit(t *testing.T) {
+	global, err := NewDynamicBandwidthLimiter(4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return response(200, nil, bytes.Repeat([]byte("x"), 1024)), nil
+	})}
+	start := time.Now()
+	if err := Download(context.Background(), Config{URL: "https://example.com/file", Output: filepath.Join(t.TempDir(), "file"), Parts: 1, Client: client, BandwidthLimit: 512, GlobalLimiter: global}); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed < 1300*time.Millisecond {
+		t.Fatalf("per-job 512 B/s cap was overridden by 4096 B/s global cap: %s", elapsed)
+	}
+}
