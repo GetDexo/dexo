@@ -53,20 +53,25 @@ type Job struct {
 }
 
 type Manager struct {
-	mu      sync.Mutex
-	path    string
-	jobs    map[string]*Job
-	cancel  map[string]context.CancelFunc
-	wake    chan struct{}
-	client  *http.Client
-	siteRun func(context.Context, site.Config) ([]string, error)
+	mu           sync.Mutex
+	path         string
+	jobs         map[string]*Job
+	cancel       map[string]context.CancelFunc
+	wake         chan struct{}
+	client       *http.Client
+	siteRun      func(context.Context, site.Config) ([]string, error)
+	settings     Settings
+	settingsPath string
 }
 
 func Open(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{path: filepath.Join(dir, "jobs.json"), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult}
+	if err := m.loadSettings(); err != nil {
+		return nil, err
+	}
 	data, err := os.ReadFile(m.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
@@ -323,101 +328,72 @@ func removeJobPartials(j Job) {
 }
 
 func (m *Manager) Run(ctx context.Context) {
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		m.mu.Lock()
-		var next *Job
-		for _, j := range m.jobs {
-			if j.State == Queued && (next == nil || j.CreatedAt.Before(next.CreatedAt)) {
-				next = j
-			}
-		}
-		if next == nil {
-			m.mu.Unlock()
-			select {
-			case <-ctx.Done():
-				return
-			case <-m.wake:
-				continue
-			}
-		}
-		id := next.ID
-		next.State = Running
-		next.UpdatedAt = time.Now().UTC()
-		if err := m.saveLocked(); err != nil {
-			next.State = Failed
-			next.Error = err.Error()
-			m.mu.Unlock()
-			return
-		}
-		job := *next
-		jobCtx, stop := context.WithCancel(ctx)
-		m.cancel[id] = stop
-		m.mu.Unlock()
+	m.runScheduler(ctx)
+}
 
-		var err error
-		var files []string
-		switch job.Type {
-		case "site":
-			files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format, OnProgress: func(p site.Progress) {
-				m.mu.Lock()
-				if current := m.jobs[id]; current != nil && current.State == Running {
-					current.BytesDone, current.TotalBytes = p.Done, p.Total
-				}
-				m.mu.Unlock()
-			}})
-		case "file":
-			err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, BandwidthLimit: job.BandwidthLimit, OnProgress: func(p transfer.Progress) {
-				m.mu.Lock()
-				if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
-					current.BytesDone, current.TotalBytes = p.Done, p.Total
-				}
-				m.mu.Unlock()
-			}})
-		case "ftp":
-			err = ftp.Download(jobCtx, ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
-				m.mu.Lock()
-				if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
-					current.BytesDone, current.TotalBytes = done, total
-				}
-				m.mu.Unlock()
-			}})
-		case "metalink":
-			files, err = m.runMetalink(jobCtx, job)
-		default:
-			err = fmt.Errorf("unknown job type %q", job.Type)
-		}
-		stop()
-		m.mu.Lock()
-		delete(m.cancel, id)
-		current := m.jobs[id]
-		if current.State == Canceled {
-			removeJobPartials(*current)
-		}
-		if err == nil && (current.State == Paused || current.State == Canceled) {
-			// The transfer published just before the control action arrived.
+func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.CancelFunc) {
+	defer m.signal()
+	id := job.ID
+	var err error
+	var files []string
+	switch job.Type {
+	case "site":
+		files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format, OnProgress: func(p site.Progress) {
+			m.mu.Lock()
+			if current := m.jobs[id]; current != nil && current.State == Running {
+				current.BytesDone, current.TotalBytes = p.Done, p.Total
+			}
+			m.mu.Unlock()
+		}})
+	case "file":
+		err = transfer.Download(jobCtx, transfer.Config{URL: job.URL, Output: job.Output, Parts: job.Parts, Client: m.client, ResumePath: partialPath(job), ExpectedSHA256: job.SHA256, BandwidthLimit: job.BandwidthLimit, OnProgress: func(p transfer.Progress) {
+			m.mu.Lock()
+			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
+				current.BytesDone, current.TotalBytes = p.Done, p.Total
+			}
+			m.mu.Unlock()
+		}})
+	case "ftp":
+		err = ftp.Download(jobCtx, ftp.Config{URL: job.URL, Output: job.Output, ResumePath: partialPath(job), OnProgress: func(done, total int64) {
+			m.mu.Lock()
+			if current := m.jobs[id]; current != nil && (current.State == Running || current.State == Paused) {
+				current.BytesDone, current.TotalBytes = done, total
+			}
+			m.mu.Unlock()
+		}})
+	case "metalink":
+		files, err = m.runMetalink(jobCtx, job)
+	default:
+		err = fmt.Errorf("unknown job type %q", job.Type)
+	}
+	stop()
+	m.mu.Lock()
+	delete(m.cancel, id)
+	current := m.jobs[id]
+	if current.State == Canceled {
+		removeJobPartials(*current)
+	}
+	if err == nil && (current.State == Paused || current.State == Canceled || current.State == Queued) {
+		// The transfer published just before the control action arrived.
+		current.State = Completed
+		current.Files = files
+		current.UpdatedAt = time.Now().UTC()
+		_ = m.saveLocked()
+	} else if current.State == Running {
+		if err == nil {
 			current.State = Completed
 			current.Files = files
-			current.UpdatedAt = time.Now().UTC()
-			_ = m.saveLocked()
-		} else if current.State == Running {
-			if ctx.Err() != nil {
-				current.State = Queued
-			} else if err == nil {
-				current.State = Completed
-				current.Files = files
-			} else {
-				current.State = Failed
-				current.Error = err.Error()
-			}
-			current.UpdatedAt = time.Now().UTC()
-			_ = m.saveLocked()
-		} else if current.State == Paused || current.State == Canceled {
-			current.UpdatedAt = time.Now().UTC()
-			_ = m.saveLocked()
+		} else if ctx.Err() != nil {
+			current.State = Queued
+		} else {
+			current.State = Failed
+			current.Error = err.Error()
 		}
-		m.mu.Unlock()
+		current.UpdatedAt = time.Now().UTC()
+		_ = m.saveLocked()
+	} else if current.State == Paused || current.State == Canceled {
+		current.UpdatedAt = time.Now().UTC()
+		_ = m.saveLocked()
 	}
+	m.mu.Unlock()
 }
