@@ -92,9 +92,6 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if cfg.SelectedFiles != nil && (len(cfg.SelectedFiles) == 0 || IsMagnet(cfg.Source)) {
 		return nil, errors.New("experimental file selection requires a nonempty list and a local .torrent file")
 	}
-	if cfg.SelectedFiles != nil && runtime.GOOS == "windows" {
-		return nil, errors.New("experimental torrent file selection is unavailable on Windows until path containment is verified")
-	}
 	if err := os.MkdirAll(filepath.Join(cfg.StateDir, "torrent"), 0700); err != nil {
 		return nil, err
 	}

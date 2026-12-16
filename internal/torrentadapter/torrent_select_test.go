@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -113,9 +112,6 @@ func localSelectionSeeder(t *testing.T) (meta []byte, middle []byte, uploaded fu
 
 func selectionConfig(t *testing.T, meta []byte) Config {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("experimental selection is unavailable on Windows pending atomic path containment")
-	}
 	state, output := t.TempDir(), t.TempDir()
 	id := "selection-test"
 	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
