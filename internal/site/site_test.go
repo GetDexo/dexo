@@ -18,7 +18,7 @@ func TestArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--ignore-config", "--quiet", "--windows-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--", "https://example.com/watch?v=1"}
+	want := []string{"--ignore-config", "--quiet", "--windows-filenames", "--restrict-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--", "https://example.com/watch?v=1"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %q; want %q", got, want)
 	}
@@ -30,7 +30,7 @@ func TestFormatArgsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--ignore-config", "--quiet", "--windows-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--format", "137", "--", "https://example.com/watch"}
+	want := []string{"--ignore-config", "--quiet", "--windows-filenames", "--restrict-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", dir, "--print", "after_move:" + filePrefix + "%(filepath)s", "--no-playlist", "--format", "137", "--", "https://example.com/watch"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %q; want %q", got, want)
 	}

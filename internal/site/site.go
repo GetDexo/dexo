@@ -69,10 +69,10 @@ func (c Config) Args() ([]string, error) {
 		}
 		return append(args, "--", c.URL), nil
 	}
-	// Use one filename policy on every platform. Without this, yt-dlp can
-	// report a Windows path with punctuation removed while writing a filename
-	// with replacement Unicode punctuation instead.
-	args := []string{"--ignore-config", "--quiet", "--windows-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", c.Dir, "--print", "after_move:" + filePrefix + "%(filepath)s"}
+	// Use one portable filename policy on every platform. Without restricted
+	// names, yt-dlp can report a Windows path with punctuation removed while
+	// writing a filename with replacement Unicode punctuation instead.
+	args := []string{"--ignore-config", "--quiet", "--windows-filenames", "--restrict-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", c.Dir, "--print", "after_move:" + filePrefix + "%(filepath)s"}
 	if !c.Playlist {
 		args = append(args, "--no-playlist")
 	}
