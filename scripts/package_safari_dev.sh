@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Build a certificate-free Safari containing app for local development only.
+set -euo pipefail
+
+if [[ $# -lt 1 || $# -gt 2 || ! "$1" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "usage: scripts/package_safari_dev.sh vVERSION [output-directory]" >&2
+  exit 2
+fi
+
+version="${1#v}"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+output_dir="${2:-$repo_root/dist/safari}"
+
+if ! xcodebuild -version >/dev/null 2>&1; then
+  if [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+  else
+    echo "Full Xcode is required to build Dexo for Safari." >&2
+    exit 1
+  fi
+fi
+
+build_root="$(mktemp -d "${TMPDIR:-/tmp}/dexo-safari-dev.XXXXXX")"
+trap 'rm -rf "$build_root"' EXIT
+
+xcodebuild \
+  -project "$repo_root/safari/DexoSafari.xcodeproj" \
+  -scheme DexoSafari \
+  -configuration Release \
+  -sdk macosx \
+  -destination 'generic/platform=macOS' \
+  -derivedDataPath "$build_root/derived" \
+  CODE_SIGNING_ALLOWED=NO \
+  MARKETING_VERSION="$version" \
+  CURRENT_PROJECT_VERSION=1 \
+  build -quiet
+
+app="$build_root/derived/Build/Products/Release/DexoSafari.app"
+extension="$app/Contents/PlugIns/DexoSafariExtension.appex"
+test -x "$app/Contents/MacOS/DexoSafari"
+test -x "$extension/Contents/MacOS/DexoSafariExtension"
+for resource in manifest.json background.js popup.html popup.js popup.css theme.js; do
+  test -f "$extension/Contents/Resources/$resource"
+done
+for resource in icons/dexo-16.png icons/dexo-128.png fonts/manrope-latin.woff2; do
+  test -f "$extension/Contents/Resources/$resource"
+done
+# The Xcode bundle version is overridden above; match the Web Extension's
+# internal manifest version to it before creating this unsigned package.
+python3 - "$extension/Contents/Resources/manifest.json" "$version" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+manifest = json.loads(path.read_text())
+if manifest.get("manifest_version") != 3:
+    raise SystemExit("expected a Manifest V3 Safari extension")
+manifest["version"] = sys.argv[2]
+path.write_text(json.dumps(manifest, indent=2) + "\n")
+PY
+for bundle in "$app" "$extension"; do
+  actual="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")"
+  [[ "$actual" == "$version" ]] || { echo "Unexpected bundle version: $actual" >&2; exit 1; }
+done
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" == net.getdexo.DexoSafari ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$extension/Contents/Info.plist")" == net.getdexo.DexoSafariExtension ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$extension/Contents/Info.plist")" == com.apple.Safari.web-extension ]]
+
+mkdir -p "$output_dir"
+archive="$output_dir/dexo-safari-v${version}-unsigned-dev.zip"
+[[ ! -e "$archive" ]] || { echo "Refusing to replace $archive" >&2; exit 1; }
+ditto -c -k --keepParent "$app" "$build_root/archive.zip"
+ditto -x -k "$build_root/archive.zip" "$build_root/unpacked"
+test -x "$build_root/unpacked/DexoSafari.app/Contents/MacOS/DexoSafari"
+test -f "$build_root/unpacked/DexoSafari.app/Contents/PlugIns/DexoSafariExtension.appex/Contents/Resources/manifest.json"
+python3 - "$build_root/unpacked/DexoSafari.app/Contents/PlugIns/DexoSafariExtension.appex/Contents/Resources/manifest.json" "$version" <<'PY'
+import json
+import sys
+
+if json.load(open(sys.argv[1]))["version"] != sys.argv[2]:
+    raise SystemExit("packaged Safari manifest version does not match the app")
+PY
+mv "$build_root/archive.zip" "$archive"
+shasum -a 256 "$archive"
+echo "Developer package: $archive"
