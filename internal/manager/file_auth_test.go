@@ -159,6 +159,94 @@ func TestAuthenticatedFilePersistsReferenceAndResumes(t *testing.T) {
 	}
 }
 
+func TestAuthenticatedFileLockedVaultAcrossRestartAndRecovery(t *testing.T) {
+	vault := &memoryVault{values: map[secretref.Ref][]byte{}}
+	store := secretref.NewStore(vault)
+	encoded, err := EncodeBasicCredential("alice", "private-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := store.Put(context.Background(), encoded)
+	clear(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "state")
+	output := filepath.Join(t.TempDir(), "download.bin")
+	initial, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial.secrets = store
+	job, err := initial.addFileWithAuthAt("https://example.com/file", output, 1, "", 0, "", "", nil, nil, string(ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a locked native vault before the service first starts. The
+	// persisted job has a reference, but no usable credential in this session.
+	vault.mu.Lock()
+	vault.unavailable = true
+	vault.mu.Unlock()
+	locked, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked.secrets = store
+	var requests atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		if r.Header.Get("Authorization") != "Basic YWxpY2U6cHJpdmF0ZS1wYXNzd29yZA==" {
+			t.Error("recovered request lacked the vault credential")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("recovered"))}, nil
+	})}
+	locked.client = client
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { locked.Run(ctx); close(done) }()
+	waitForState(t, locked, job.ID, Failed)
+	failed, err := locked.Get(job.ID)
+	if err != nil || failed.Error != "credential unavailable in native vault" || requests.Load() != 0 {
+		t.Fatalf("locked job = %+v, requests = %d, error = %v", failed, requests.Load(), err)
+	}
+	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("locked job published output: %v", err)
+	}
+	cancel()
+	<-done
+
+	// A second service start sees the same failed job. Unlocking the vault and
+	// resuming it must fetch with auth and publish the expected bytes.
+	vault.mu.Lock()
+	vault.unavailable = false
+	vault.mu.Unlock()
+	recovered, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovered.secrets = store
+	recovered.client = client
+	if persisted, err := recovered.Get(job.ID); err != nil || persisted.State != Failed {
+		t.Fatalf("failed state did not survive restart: %+v, %v", persisted, err)
+	}
+	if _, err := recovered.Action(job.ID, "resume"); err != nil {
+		t.Fatal(err)
+	}
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	go recovered.Run(ctx2)
+	waitForState(t, recovered, job.ID, Completed)
+	data, err := os.ReadFile(output)
+	if err != nil || string(data) != "recovered" || requests.Load() == 0 {
+		t.Fatalf("recovered output = %q, requests = %d, error = %v", data, requests.Load(), err)
+	}
+	persisted, err := os.ReadFile(filepath.Join(state, "jobs.json"))
+	if err != nil || !bytes.Contains(persisted, []byte(ref)) || bytes.Contains(persisted, []byte("private-password")) {
+		t.Fatalf("queue exposed or lost credential reference: %v", err)
+	}
+}
+
 func TestAuthenticatedFileRedirectAndMirrorIsolation(t *testing.T) {
 	store, ref := testCredential(t)
 	var redirectLeak, mirrorLeak atomic.Bool
