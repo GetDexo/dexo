@@ -100,6 +100,8 @@ For Firefox, run `./dexo-host-install -host "$PWD/dexo-native-host" -firefox` af
 
 ## Windows
 
+Windows users with Scoop can install the pinned v0.2.12 release through the [Scoop manifest and setup guide](../packaging/scoop/README.md). Scoop installs CLI shims and a Start Menu shortcut and verifies the archive hash. The following portable helper instructions apply outside Scoop.
+
 Extract `dexo-VERSION-windows-ARCH.zip` to a temporary directory. Open PowerShell in the extracted archive folder and run `.\dexo-install.exe install`. The default destination is `%LOCALAPPDATA%\Dexo\app`; use `-to C:\path\to\folder` for another location. Run `.\dxo.exe version` and `.\dxo.exe ui` from the installed folder, or `.\dexo-desktop.exe` for a separate app-style window when Edge, Chrome, or Chromium is installed. Add that folder to your user `PATH` if you want to run `dxo` from any terminal. Keep the binaries together.
 
 The same `-chrome-id ID`, `-edge-id ID`, and `-firefox` install options register browser hosts after the files are copied. On Windows, the helper refuses to overwrite an unrelated browser registry value.
