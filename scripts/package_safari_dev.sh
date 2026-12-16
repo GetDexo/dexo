@@ -39,6 +39,13 @@ app="$build_root/derived/Build/Products/Release/DexoSafari.app"
 extension="$app/Contents/PlugIns/DexoSafariExtension.appex"
 test -x "$app/Contents/MacOS/DexoSafari"
 test -x "$extension/Contents/MacOS/DexoSafariExtension"
+for executable in "$app/Contents/MacOS/DexoSafari" "$extension/Contents/MacOS/DexoSafariExtension"; do
+  architectures="$(lipo -archs "$executable")"
+  [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]] || {
+    echo "Expected universal arm64 and x86_64 executable: $executable ($architectures)" >&2
+    exit 1
+  }
+done
 for resource in manifest.json background.js popup.html popup.js popup.css theme.js; do
   test -f "$extension/Contents/Resources/$resource"
 done
@@ -69,7 +76,7 @@ done
 
 mkdir -p "$output_dir"
 archive="$output_dir/dexo-safari-v${version}-unsigned-dev.zip"
-[[ ! -e "$archive" ]] || { echo "Refusing to replace $archive" >&2; exit 1; }
+[[ ! -e "$archive" && ! -L "$archive" ]] || { echo "Refusing to replace $archive" >&2; exit 1; }
 ditto -c -k --keepParent "$app" "$build_root/archive.zip"
 ditto -x -k "$build_root/archive.zip" "$build_root/unpacked"
 test -x "$build_root/unpacked/DexoSafari.app/Contents/MacOS/DexoSafari"
