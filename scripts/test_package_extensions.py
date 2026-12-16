@@ -15,7 +15,12 @@ class PackageTests(unittest.TestCase):
         for directory in ("extensions/chromium", "extensions/firefox", "safari/Extension/Resources"):
             for size in (16, 32, 48, 128):
                 self.assertEqual((ROOT / directory / "icons" / f"dexo-{size}.png").read_bytes(), png(size))
+                self.assertEqual((ROOT / directory / "icons" / f"dexo-{size}-dark.png").read_bytes(), png(size, "dark"))
         self.assertEqual((ROOT / "store/assets/dexo-300.png").read_bytes(), png(300))
+        self.assertEqual((ROOT / "store/assets/dexo-300-dark.png").read_bytes(), png(300, "dark"))
+        for directory, name in (("site/assets", "dexo-icon"), ("internal/ui", "logo")):
+            self.assertEqual((ROOT / directory / f"{name}.png").read_bytes(), png(300))
+            self.assertEqual((ROOT / directory / f"{name}-dark.png").read_bytes(), png(300, "dark"))
 
     def test_archives_have_valid_root_and_are_reproducible(self):
         with tempfile.TemporaryDirectory() as temp:

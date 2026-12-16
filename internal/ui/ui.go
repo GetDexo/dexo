@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-//go:embed index.html app.js batch.js mirrors.js auth.js torrent.js bootstrap.js theme.js style.css logo.png fonts/*
+//go:embed index.html app.js batch.js mirrors.js auth.js torrent.js bootstrap.js theme.js style.css logo.png logo-dark.png fonts/*
 var assets embed.FS
 
 // Handler serves only the UI shell and static assets. Mount it at /ui/ beside
@@ -42,6 +42,8 @@ func Handler() http.Handler {
 			name, contentType = "style.css", "text/css; charset=utf-8"
 		case "/ui/logo.png":
 			name, contentType = "logo.png", "image/png"
+		case "/ui/logo-dark.png":
+			name, contentType = "logo-dark.png", "image/png"
 		case "/ui/fonts/manrope-latin.woff2":
 			name, contentType = "fonts/manrope-latin.woff2", "font/woff2"
 		case "/ui/fonts/newsreader-latin.woff2":

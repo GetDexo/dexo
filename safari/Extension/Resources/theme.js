@@ -27,6 +27,9 @@
   function render() {
     if (preference === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", preference);
+    const icon = document.querySelector(".brand img");
+    if (icon) icon.src = preference === "dark" || (preference === "system" && system?.matches)
+      ? "icons/dexo-32-dark.png" : "icons/dexo-32.png";
     const next = modes[(modes.indexOf(preference) + 1) % modes.length];
     label.textContent = preference[0].toUpperCase() + preference.slice(1);
     button.setAttribute("aria-label", `Appearance: ${preference}. Activate to use ${next} appearance.`);

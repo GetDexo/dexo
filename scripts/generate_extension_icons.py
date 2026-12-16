@@ -12,16 +12,20 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKGROUND = (17, 37, 64, 255)
-ARROW = (92, 223, 222, 255)
-TRAY = (236, 247, 251, 255)
+PALETTES = {
+    # The light theme uses the website's soft orange, action orange, and ink.
+    "light": ((252, 228, 217, 255), (181, 40, 0, 255), (26, 28, 27, 255)),
+    # The dark theme uses its raised surface, peach accent, and soft white.
+    "dark": ((35, 36, 33, 255), (255, 182, 144, 255), (242, 241, 239, 255)),
+}
 
 
 def chunk(kind: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
 
-def png(size: int) -> bytes:
+def png(size: int, theme: str = "light") -> bytes:
+    background, arrow, tray = PALETTES[theme]
     scale = 4 if size <= 300 else 2
     raw = bytearray()
     for y in range(size):
@@ -33,20 +37,20 @@ def png(size: int) -> bytes:
                     u = (x + (sx + .5) / scale) / size
                     v = (y + (sy + .5) / scale) / size
                     color = (0, 0, 0, 0)
-                    # Rounded dark square, down arrow, and receiving tray.
+                    # Rounded square, down arrow, and receiving tray.
                     if .05 <= u <= .95 and .05 <= v <= .95:
                         dx = max(.14 - u, 0, u - .86)
                         dy = max(.14 - v, 0, v - .86)
                         if dx * dx + dy * dy <= .09 * .09:
-                            color = BACKGROUND
+                            color = background
                     if (.44 <= u <= .56 and .23 <= v <= .56) or (
                         .35 <= v <= .65 and abs(u - .5) <= (v - .35) * .72
                     ):
-                        color = ARROW
+                        color = arrow
                     if (.25 <= u <= .75 and .72 <= v <= .79) or (
                         (.25 <= u <= .32 or .68 <= u <= .75) and .62 <= v <= .79
                     ):
-                        color = TRAY
+                        color = tray
                     for index, value in enumerate(color):
                         channels[index] += value
             raw.extend(round(value / (scale * scale)) for value in channels)
@@ -63,9 +67,15 @@ def main() -> None:
         directory.mkdir(parents=True, exist_ok=True)
         for size in (16, 32, 48, 128):
             (directory / f"dexo-{size}.png").write_bytes(png(size))
+            (directory / f"dexo-{size}-dark.png").write_bytes(png(size, "dark"))
     directory = ROOT / "store/assets"
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "dexo-300.png").write_bytes(png(300))
+    (directory / "dexo-300-dark.png").write_bytes(png(300, "dark"))
+    (ROOT / "site/assets/dexo-icon.png").write_bytes(png(300))
+    (ROOT / "site/assets/dexo-icon-dark.png").write_bytes(png(300, "dark"))
+    (ROOT / "internal/ui/logo.png").write_bytes(png(300))
+    (ROOT / "internal/ui/logo-dark.png").write_bytes(png(300, "dark"))
     app_icons = ROOT / "safari/App/Assets.xcassets/AppIcon.appiconset"
     app_icons.mkdir(parents=True, exist_ok=True)
     images = []

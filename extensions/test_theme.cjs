@@ -16,6 +16,7 @@ function fixture(browserName, initial = "system", dark = false, failSave = false
     addEventListener(name, listener) { events.set(name, listener); },
   };
   const label = { textContent: "System" };
+  const icon = { src: "icons/dexo-32.png" };
   const root = {
     setAttribute(name, value) { attributes.set(name, value); },
     removeAttribute(name) { attributes.delete(name); },
@@ -40,10 +41,11 @@ function fixture(browserName, initial = "system", dark = false, failSave = false
   const document = { documentElement: root, querySelector(selector) {
     if (selector === "#theme-toggle") return button;
     if (selector === "#theme-label") return label;
+    if (selector === ".brand img") return icon;
     throw new Error(`Unexpected selector: ${selector}`);
   } };
   vm.runInNewContext(source, { document, matchMedia: () => media, ...(browserName === "firefox" ? { browser: api } : { chrome: api }) });
-  return { attributes, button, label, media, state, saves,
+  return { attributes, button, label, icon, media, state, saves,
     async click() { await events.get("click")(); },
     changeSystem(value) { media.matches = value; events.get("media:change")(); },
   };
@@ -57,8 +59,10 @@ for (const browserName of ["chromium", "firefox"]) {
     assert.equal(app.label.textContent, "System");
     assert.equal(app.attributes.has("data-theme"), false);
     assert.equal(app.attributes.get("data-effective-theme"), "dark");
+    assert.equal(app.icon.src, "icons/dexo-32-dark.png");
     app.changeSystem(false);
     assert.equal(app.attributes.get("data-effective-theme"), "light");
+    assert.equal(app.icon.src, "icons/dexo-32.png");
     await app.click();
     assert.equal(app.state.theme, "light");
     assert.equal(app.attributes.get("data-theme"), "light");
@@ -66,6 +70,7 @@ for (const browserName of ["chromium", "firefox"]) {
     assert.equal(app.attributes.get("data-theme"), "light");
     await app.click();
     assert.equal(app.attributes.get("data-theme"), "dark");
+    assert.equal(app.icon.src, "icons/dexo-32-dark.png");
     await app.click();
     assert.equal(app.attributes.has("data-theme"), false);
     assert.deepEqual(app.saves, ["light", "dark", "system"]);
@@ -77,6 +82,7 @@ for (const browserName of ["chromium", "firefox"]) {
     await tick();
     assert.equal(stored.attributes.get("data-theme"), "dark");
     assert.equal(stored.label.textContent, "Dark");
+    assert.equal(stored.icon.src, "icons/dexo-32-dark.png");
     const invalid = fixture(browserName, "unknown", false);
     await tick();
     assert.equal(invalid.attributes.has("data-theme"), false);

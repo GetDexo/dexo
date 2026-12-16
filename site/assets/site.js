@@ -7,6 +7,10 @@
   }
   function paint(theme) {
     document.documentElement.setAttribute('data-theme', theme);
+    var icon = theme === 'dark' ? '/assets/dexo-icon-dark.png' : '/assets/dexo-icon.png';
+    document.querySelectorAll('.brand img').forEach(function (image) { image.src = icon; });
+    var favicon = document.querySelector('link[rel="icon"]');
+    if (favicon) favicon.href = icon;
     var themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) themeColor.setAttribute('content', theme === 'dark' ? '#1a1a18' : '#f9f9f7');
     button.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');

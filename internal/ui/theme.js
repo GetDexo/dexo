@@ -16,6 +16,8 @@
   const activeTheme = () => preference || (media?.matches ? "dark" : "light");
   const updateButton = () => {
     const button = document.getElementById("theme-toggle");
+    const icon = document.querySelector(".brand .mark");
+    if (icon) icon.src = activeTheme() === "dark" ? "/ui/logo-dark.png" : "/ui/logo.png";
     if (!button) return;
     const next = activeTheme() === "dark" ? "light" : "dark";
     button.textContent = `${next[0].toUpperCase()}${next.slice(1)} mode`;
