@@ -7,9 +7,15 @@ browser.runtime.onInstalled.addListener(() => {
 
 async function showResult(tabId, response, error, kind) {
   const ok = !error && response && response.ok;
-  await browser.action.setBadgeText({ tabId, text: ok ? "OK" : "ERR" });
-  await browser.action.setBadgeBackgroundColor({ tabId, color: ok ? "#16845b" : "#b42318" });
-  await browser.action.setTitle({ tabId, title: ok ? `Dexo queued ${kind} job ${response.job_id}` : `Dexo: ${error || response?.error || "No response"}` });
+  const target = tabId == null ? {} : { tabId };
+  await browser.action.setBadgeText({ ...target, text: ok ? "OK" : "ERR" });
+  await browser.action.setBadgeBackgroundColor({ ...target, color: ok ? "#16845b" : "#b42318" });
+  await browser.action.setTitle({ ...target, title: ok ? `Dexo queued ${kind} job ${response.job_id}` : `Dexo: ${error || response?.error || "No response"}` });
+  if (ok && response.job_id) {
+    const { recentJobs = [] } = await browser.storage.local.get({ recentJobs: [] });
+    const job = { id: response.job_id, kind, url: response.url, state: response.state || "queued" };
+    await browser.storage.local.set({ recentJobs: [job, ...recentJobs.filter((entry) => entry.id !== job.id)].slice(0, 10) });
+  }
 }
 
 async function enqueue(tabId, url, type) {
@@ -20,13 +26,13 @@ async function enqueue(tabId, url, type) {
   }
   try {
     const response = await browser.runtime.sendNativeMessage(HOST, { type, url });
+    if (response) response.url = url;
     await showResult(tabId, response, null, kind);
   } catch (error) {
     await showResult(tabId, null, error.message, kind);
   }
 }
 
-browser.action.onClicked.addListener((tab) => enqueue(tab.id, tab.url, "enqueue_site"));
 browser.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_ID) enqueue(tab?.id, info.linkUrl, "enqueue");
 });

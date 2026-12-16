@@ -1,6 +1,12 @@
 # Browser handoff (early build)
 
-The Chrome and Edge extension is in `extensions/chromium`; the Firefox extension is in `extensions/firefox`. Clicking the toolbar action **Find media on this page with Dexo** submits the current page as a queued `yt-dlp` site job. Right-clicking a link and choosing **Download link with Dexo** submits that link as a normal HTTP file job. Both actions are explicit. There is no automatic interception, cookie reading, or page scraping.
+The Chrome and Edge extension is in `extensions/chromium`; the Firefox extension is in `extensions/firefox`. The toolbar popup offers **Find media on this page**, which submits the current page as a queued `yt-dlp` site job, and a field to submit a pasted HTTP(S) link as a file job. Right-clicking a link and choosing **Download link with Dexo** also submits a file job. All actions are explicit. There is no automatic interception, cookie reading, or page scraping.
+
+The popup shows the last 10 jobs submitted from that browser. **Refresh** asks the local Dexo service for each job's current state. This is a recent-submissions view, not the entire queue; use `dxo ps -a` or the desktop UI for the full queue. The extension stores those job IDs and URLs in browser-local extension storage. Its permissions are `activeTab`, `contextMenus`, `nativeMessaging`, and `storage`; it does not request host-wide browsing access.
+
+## Package extensions
+
+Run `python3 scripts/package_extensions.py` to create deterministic unsigned `dist/extensions/dexo-chrome.zip`, `dexo-edge.zip`, and `dexo-firefox.xpi`. Run `python3 -m unittest discover -s scripts -p 'test_package_extensions.py'` to check archive contents. The Chrome and Edge archives contain the same Chromium source. These are upload/development artifacts, not signed store releases; Firefox store distribution requires Mozilla signing. The browser store ID must be registered with the native host after publication.
 
 ## Build the native host
 
@@ -33,6 +39,6 @@ To unregister the host, run `./dist/dexo-host-install -uninstall -chrome -edge -
 
 File downloads go to the user's `Downloads` directory with a unique Dexo suffix in the filename. Site jobs use the same directory and require `yt-dlp` installed on `PATH`; some formats need FFmpeg. The bridge checks for `yt-dlp` before queueing a site job and shows an error if it is missing. A site job may still fail if the page is unsupported or the site changes; inspect its job in Dexo for the error. The bridge accepts only plain HTTP and HTTPS URLs and sends no cookies or authentication headers.
 
-The badge shows **OK** when a job is queued or **ERR** when submission fails. Hover over the toolbar action for details. Safari needs a containing macOS app and Safari Web Extension packaging.
+The context-menu action sets an **OK** or **ERR** badge and a hover title. Popup submissions show their result in the popup. Safari needs a containing macOS app and Safari Web Extension packaging.
 
 Native messaging references: [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging), [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging), [Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging). Firefox uses background scripts because it does not yet support MV3 `background.service_worker` ([MDN](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background)).

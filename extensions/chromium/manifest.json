@@ -3,7 +3,7 @@
   "name": "Dexo Download Manager",
   "version": "0.1.0",
   "description": "Send a link as a file download or the current page as a media job to Dexo.",
-  "permissions": ["activeTab", "contextMenus", "nativeMessaging"],
+  "permissions": ["activeTab", "contextMenus", "nativeMessaging", "storage"],
   "background": { "service_worker": "background.js" },
-  "action": { "default_title": "Find media on this page with Dexo" }
+  "action": { "default_title": "Open Dexo", "default_popup": "popup.html" }
 }
