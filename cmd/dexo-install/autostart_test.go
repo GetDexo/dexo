@@ -10,6 +10,7 @@ import (
 )
 
 func TestAutostartSpecs(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
 	home := t.TempDir()
 	target := filepath.Join(home, "Dexo & tools")
 	mac, err := autostartSpec(target, home, "darwin")
