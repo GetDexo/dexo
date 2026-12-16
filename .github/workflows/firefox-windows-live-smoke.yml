@@ -2,6 +2,11 @@ name: Public Windows Firefox XPI smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Public Dexo release tag to test
+        required: true
+        default: v0.2.13
 
 permissions:
   contents: read
@@ -22,4 +27,5 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/firefox_windows_live_smoke.ps1
+          DEXO_RELEASE_TAG: ${{ inputs.tag }}
+        run: ./scripts/firefox_windows_live_smoke.ps1 -Tag $env:DEXO_RELEASE_TAG

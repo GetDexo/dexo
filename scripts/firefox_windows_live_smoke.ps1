@@ -1,5 +1,6 @@
 # Exercise the exact unsigned release XPI in real Firefox on a disposable
 # GitHub-hosted Windows runner. This is a temporary development install.
+param([Parameter(Mandatory = $true)][ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+$')][string]$Tag)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or !$env:RUNNER_TEMP) {
     throw 'This smoke requires a disposable GitHub-hosted Windows runner.'
@@ -15,7 +16,7 @@ $packageDir = Join-Path $env:RUNNER_TEMP 'dexo-firefox-public-xpi'
 if (Test-Path $packageDir) { throw "Refusing to reuse: $packageDir" }
 New-Item -ItemType Directory -Path $packageDir | Out-Null
 try {
-    gh release download v0.2.12 -R GetDexo/dexo -D $packageDir -p 'dexo-firefox.xpi' -p 'EXTENSION_SHA256SUMS'
+    gh release download $Tag -R GetDexo/dexo -D $packageDir -p 'dexo-firefox.xpi' -p 'EXTENSION_SHA256SUMS'
     if ($LASTEXITCODE -ne 0) { throw 'Could not download the public Firefox package' }
 
     $xpi = Join-Path $packageDir 'dexo-firefox.xpi'

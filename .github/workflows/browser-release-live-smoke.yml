@@ -2,6 +2,11 @@ name: Browser release package live smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Public Dexo release tag to test
+        required: true
+        default: v0.2.13
 
 permissions:
   contents: read
@@ -25,12 +30,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Download and verify public v0.2.12 extension packages
+      - name: Download and verify public extension packages
         env:
           GH_TOKEN: ${{ github.token }}
+          DEXO_RELEASE_TAG: ${{ inputs.tag }}
         run: |
+          [[ "$DEXO_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           mkdir -p "$RUNNER_TEMP/dexo-extension-release"
-          gh release download v0.2.12 -R GetDexo/dexo \
+          gh release download "$DEXO_RELEASE_TAG" -R GetDexo/dexo \
             -D "$RUNNER_TEMP/dexo-extension-release" \
             -p dexo-chrome.zip -p dexo-edge.zip -p dexo-firefox.xpi \
             -p EXTENSION_SHA256SUMS
