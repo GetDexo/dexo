@@ -6,6 +6,7 @@ reads a keychain. Passing does not replace App Store review or notarization.
 """
 
 import argparse
+import json
 from pathlib import Path
 import plistlib
 import re
@@ -41,6 +42,22 @@ def info(bundle):
             return plistlib.load(source)
     except (OSError, ValueError, plistlib.InvalidFileException) as error:
         raise VerificationError(f"invalid Info.plist in {bundle}: {error}") from error
+
+
+def verify_web_manifest(extension, expected_version):
+    resources = extension / "Contents" / "Resources"
+    path = resources / "manifest.json"
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise VerificationError(f"invalid Safari Web Extension manifest: {error}") from error
+    if not isinstance(manifest, dict) or manifest.get("manifest_version") != 3:
+        raise VerificationError("embedded Safari Web Extension is not Manifest V3")
+    if manifest.get("version") != expected_version:
+        raise VerificationError("Safari Web Extension manifest version differs from the signed app")
+    for resource in ("background.js", "popup.html", "popup.js", "popup.css", "theme.js"):
+        if not (resources / resource).is_file():
+            raise VerificationError(f"Safari Web Extension is missing {resource}")
 
 
 def signature(bundle, expected_team, run=command):
@@ -99,6 +116,9 @@ def verify(app_path, version, team, app_id=APP_ID, extension_id=EXTENSION_ID, gr
             raise VerificationError(f"{bundle.name} has unexpected bundle ID {metadata.get('CFBundleIdentifier')}")
         if metadata.get("CFBundleShortVersionString") != expected_version:
             raise VerificationError(f"{bundle.name} has unexpected version {metadata.get('CFBundleShortVersionString')}")
+        transport = metadata.get("NSAppTransportSecurity")
+        if not isinstance(transport, dict) or transport.get("NSAllowsLocalNetworking") is not True:
+            raise VerificationError(f"{bundle.name} does not allow local service networking")
         if not metadata.get("CFBundleVersion"):
             raise VerificationError(f"{bundle.name} has no build version")
         if build_version is None:
@@ -115,6 +135,8 @@ def verify(app_path, version, team, app_id=APP_ID, extension_id=EXTENSION_ID, gr
         safari_extension = metadata.get("NSExtension")
         if bundle is extension and (not isinstance(safari_extension, dict) or safari_extension.get("NSExtensionPointIdentifier") != "com.apple.Safari.web-extension"):
             raise VerificationError("embedded extension is not a Safari Web Extension")
+        if bundle is extension:
+            verify_web_manifest(extension, expected_version)
         entitlements = signature(bundle, team, run)
         require_entitlements(bundle, entitlements, team, identifier, group, app=bundle is app)
     print(f"verified signed Safari app and extension: {expected_version}, Apple Team {team}")

@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 from pathlib import Path
 import plistlib
 import tempfile
@@ -29,9 +30,15 @@ class SafariSigningPreflightTests(unittest.TestCase):
                 "CFBundleShortVersionString": "0.2.12",
                 "CFBundleVersion": "1",
                 "CFBundleExecutable": executable,
+                "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
             }
             if bundle == self.extension:
                 metadata["NSExtension"] = {"NSExtensionPointIdentifier": "com.apple.Safari.web-extension"}
+                resources = bundle / "Contents" / "Resources"
+                resources.mkdir()
+                (resources / "manifest.json").write_text(json.dumps({"manifest_version": 3, "version": "0.2.12"}))
+                for name in ("background.js", "popup.html", "popup.js", "popup.css", "theme.js"):
+                    (resources / name).write_text("fixture")
             with (bundle / "Contents" / "Info.plist").open("wb") as output:
                 plistlib.dump(metadata, output)
         self.entitlements = {
@@ -83,6 +90,27 @@ class SafariSigningPreflightTests(unittest.TestCase):
     def test_single_architecture_cannot_pass(self):
         self.architectures = b"arm64\n"
         with self.assertRaisesRegex(VerificationError, "not a universal"):
+            verify(self.app, "v0.2.12", TEAM, run=self.fake_codesign)
+
+    def test_stale_web_manifest_version_cannot_pass(self):
+        manifest = self.extension / "Contents" / "Resources" / "manifest.json"
+        manifest.write_text(json.dumps({"manifest_version": 3, "version": "0.1.0"}))
+        with self.assertRaisesRegex(VerificationError, "manifest version differs"):
+            verify(self.app, "v0.2.12", TEAM, run=self.fake_codesign)
+
+    def test_missing_web_resource_cannot_pass(self):
+        (self.extension / "Contents" / "Resources" / "popup.js").unlink()
+        with self.assertRaisesRegex(VerificationError, "missing popup.js"):
+            verify(self.app, "v0.2.12", TEAM, run=self.fake_codesign)
+
+    def test_missing_local_network_exception_cannot_pass(self):
+        path = self.app / "Contents" / "Info.plist"
+        with path.open("rb") as source:
+            metadata = plistlib.load(source)
+        metadata.pop("NSAppTransportSecurity")
+        with path.open("wb") as output:
+            plistlib.dump(metadata, output)
+        with self.assertRaisesRegex(VerificationError, "local service networking"):
             verify(self.app, "v0.2.12", TEAM, run=self.fake_codesign)
 
 
