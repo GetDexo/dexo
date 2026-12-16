@@ -19,9 +19,11 @@ if (extensionArchive && (!path.isAbsolute(extensionArchive) || path.extname(exte
 }
 const captureStoreAsset = process.argv.includes("--capture-store-asset");
 const testDownloadHandoff = process.argv.includes("--test-download-handoff");
-if (captureStoreAsset && testDownloadHandoff) throw new Error("Choose one Firefox smoke mode.");
-if (process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-asset", "--test-download-handoff"].includes(argument))) {
-  throw new Error("Only --capture-store-asset and --test-download-handoff are supported.");
+const testFirstRun = process.argv.includes("--test-first-run");
+if ([captureStoreAsset, testDownloadHandoff, testFirstRun].filter(Boolean).length > 1) throw new Error("Choose one Firefox smoke mode.");
+if (testFirstRun && extensionArchive) throw new Error("First-run setup check requires the current source extension, not an older release XPI.");
+if (process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-asset", "--test-download-handoff", "--test-first-run"].includes(argument))) {
+  throw new Error("Only --capture-store-asset, --test-download-handoff, and --test-first-run are supported.");
 }
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -78,8 +80,10 @@ try {
   for (const [name, packagePath] of [["dxo", "./cmd/dxo"], ["dexo-native-host", "./cmd/dexo-native-host"], ["dexo-host-install", "./cmd/dexo-host-install"]]) {
     run("go", ["build", "-o", executable(name), packagePath], env);
   }
-  run(executable("dexo-host-install"), ["-host", executable("dexo-native-host"), "-firefox"], env);
-  hostRegistered = true;
+  if (!testFirstRun) {
+    run(executable("dexo-host-install"), ["-host", executable("dexo-native-host"), "-firefox"], env);
+    hostRegistered = true;
+  }
   if (!extensionArchive) run("python3", ["scripts/package_extensions.py", "--output", temp], env);
   const xpi = extensionArchive || path.join(temp, "dexo-firefox.xpi");
   const xpiSHA256 = createHash("sha256").update(await readFile(xpi)).digest("hex");
@@ -149,6 +153,19 @@ try {
   await until("Firefox extension popup", async () => (await command("POST", prefix + "/execute/sync", {
     script: "return document.readyState === 'complete' && !!document.querySelector('#link-form');", args: [],
   })) === true);
+  if (testFirstRun) {
+    await until("Firefox missing-host setup panel", async () => (await command("POST", prefix + "/execute/sync", {
+      script: "const panel = document.querySelector('#connection-setup'); return panel && !panel.hidden && document.querySelector('#extension-id').textContent === 'bridge@getdexo.net' && document.querySelector('#connection-status').textContent.includes('native-host setup');",
+      args: [],
+    })) === true);
+    run(executable("dexo-host-install"), ["-host", executable("dexo-native-host"), "-firefox"], env);
+    hostRegistered = true;
+    await command("POST", prefix + "/execute/sync", { script: "document.querySelector('#retry-connection').click();", args: [] });
+    await until("Firefox native-host recovery", async () => (await command("POST", prefix + "/execute/sync", {
+      script: "return document.querySelector('#connection-setup').hidden;", args: [],
+    })) === true);
+    console.log("Firefox showed missing-host setup and extension ID, then connected after native-host registration and retry.");
+  }
   await command("POST", prefix + "/execute/sync", { script: "document.querySelector('#url').value = arguments[0]; document.querySelector('#link-form button[type=submit]').focus(); document.querySelector('#link-form').requestSubmit();", args: [url] });
   const message = await until("popup native handoff", async () => {
     const text = await command("POST", prefix + "/execute/sync", { script: "return document.querySelector('#message').textContent;", args: [] });

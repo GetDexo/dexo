@@ -1,0 +1,31 @@
+name: Firefox source first-run smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-run-and-handoff:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Check missing-host setup, recovery, and exact output bytes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:FIREFOX_BINARY = Join-Path $env:ProgramFiles 'Mozilla Firefox\firefox.exe'
+          $env:GECKODRIVER = Join-Path $env:GECKOWEBDRIVER 'geckodriver.exe'
+          if (!(Test-Path $env:FIREFOX_BINARY) -or !(Test-Path $env:GECKODRIVER)) {
+            throw 'Firefox or GeckoDriver missing from hosted Windows runner'
+          }
+          node scripts/firefox_live_smoke.mjs --test-first-run
+          if ($LASTEXITCODE -ne 0) { throw 'Firefox first-run source smoke failed' }
