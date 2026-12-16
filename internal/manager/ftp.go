@@ -4,12 +4,17 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/GetDexo/dexo/internal/ftp"
 )
 
 // AddFTP queues an anonymous, single-stream FTP download.
 func (m *Manager) AddFTP(rawURL, output string, category ...string) (Job, error) {
+	return m.addFTPAt(rawURL, output, firstCategory(category), nil)
+}
+
+func (m *Manager) addFTPAt(rawURL, output, category string, notBefore *time.Time) (Job, error) {
 	if _, err := ftp.ValidateURL(rawURL); err != nil {
 		return Job{}, err
 	}
@@ -28,5 +33,5 @@ func (m *Manager) AddFTP(rawURL, output string, category ...string) (Job, error)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "ftp", URL: rawURL, Output: absolute, Category: firstCategory(category), Parts: 1})
+	return m.enqueue(Job{Type: "ftp", URL: rawURL, Output: absolute, Category: category, Parts: 1, NotBefore: notBefore})
 }

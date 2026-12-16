@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/GetDexo/dexo/internal/torrentadapter"
 )
@@ -13,7 +14,11 @@ import (
 // AddTorrent enqueues a magnet link or a local .torrent file. Local metainfo is
 // snapshotted so the queued job does not depend on the original file later.
 func (m *Manager) AddTorrent(source, dir string, category ...string) (Job, error) {
-	if err := ValidateCategory(firstCategory(category)); err != nil {
+	return m.addTorrentAt(source, dir, firstCategory(category), nil)
+}
+
+func (m *Manager) addTorrentAt(source, dir, category string, notBefore *time.Time) (Job, error) {
+	if err := ValidateCategory(category); err != nil {
 		return Job{}, err
 	}
 	if dir == "" {
@@ -70,7 +75,7 @@ func (m *Manager) AddTorrent(source, dir string, category ...string) (Job, error
 			return Job{}, closeErr
 		}
 	}
-	job, err := m.enqueue(Job{ID: id, Type: "torrent", URL: source, Output: absolute, Category: firstCategory(category)})
+	job, err := m.enqueue(Job{ID: id, Type: "torrent", URL: source, Output: absolute, Category: category, NotBefore: notBefore})
 	if err != nil {
 		_ = os.Remove(torrentadapter.SnapshotPath(filepath.Dir(m.path), id))
 	}

@@ -116,6 +116,7 @@ func Handler(m *Manager, token string) http.Handler {
 			ProxyURL       string `json:"proxy_url"`
 			Playlist       bool   `json:"playlist"`
 			Format         string `json:"format"`
+			NotBefore      string `json:"not_before"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -125,27 +126,31 @@ func Handler(m *Manager, token string) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		notBefore, err := parseNotBefore(input.NotBefore, time.Now())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if input.Parts == 0 && (input.Type == "ftp" || input.Type == "sftp") {
 			input.Parts = 1
 		} else if input.Parts == 0 {
 			input.Parts = 4
 		}
 		var j Job
-		var err error
 		switch input.Type {
 		case "", "file":
-			j, err = m.AddFileWithProxy(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL, input.Category)
+			j, err = m.addFileWithProxyAt(input.URL, input.Output, input.Parts, input.SHA256, input.BandwidthLimit, input.ProxyURL, input.Category, notBefore)
 		case "ftp":
 			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("FTP jobs require one part, an output file, and no file or site options")
 			} else {
-				j, err = m.AddFTP(input.URL, input.Output, input.Category)
+				j, err = m.addFTPAt(input.URL, input.Output, input.Category, notBefore)
 			}
 		case "sftp":
 			if input.Parts != 1 || input.SHA256 != "" || input.Playlist || input.Dir != "" || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("SFTP jobs require one part, an output file, and no file or site options")
 			} else {
-				j, err = m.AddSFTP(input.URL, input.Output, input.Category)
+				j, err = m.addSFTPAt(input.URL, input.Output, input.Category, notBefore)
 			}
 		case "site":
 			if input.BandwidthLimit != 0 || input.ProxyURL != "" {
@@ -155,12 +160,12 @@ func Handler(m *Manager, token string) http.Handler {
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
-			j, err = m.AddSiteWithFormat(input.URL, input.Dir, input.Playlist, input.Format, input.Category)
+			j, err = m.addSiteWithFormatAt(input.URL, input.Dir, input.Playlist, input.Format, input.Category, notBefore)
 		case "metalink":
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
-			j, err = m.AddMetalinkWithProxy(r.Context(), input.URL, input.Dir, input.Parts, input.BandwidthLimit, input.ProxyURL, input.Category)
+			j, err = m.addMetalinkWithProxyAt(r.Context(), input.URL, input.Dir, input.Parts, input.BandwidthLimit, input.ProxyURL, input.Category, notBefore)
 		case "torrent":
 			if input.SHA256 != "" || input.Playlist || input.Format != "" || input.BandwidthLimit != 0 || input.ProxyURL != "" {
 				err = errors.New("torrent jobs do not accept file or site options")
@@ -168,7 +173,7 @@ func Handler(m *Manager, token string) http.Handler {
 				if input.Dir == "" {
 					input.Dir = input.Output
 				}
-				j, err = m.AddTorrent(input.URL, input.Dir, input.Category)
+				j, err = m.addTorrentAt(input.URL, input.Dir, input.Category, notBefore)
 			}
 		default:
 			http.Error(w, "type must be file, ftp, sftp, site, metalink, or torrent", http.StatusBadRequest)

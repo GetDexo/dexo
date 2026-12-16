@@ -21,7 +21,7 @@ func (m *Manager) runScheduler(ctx context.Context) {
 		}
 		m.mu.Lock()
 		for ctx.Err() == nil && len(m.cancel) < m.settings.MaxConcurrent {
-			next, host := m.nextEligibleLocked(lastHost)
+			next, host := m.nextEligibleLockedAt(lastHost, time.Now())
 			if next == nil {
 				break
 			}
@@ -43,16 +43,36 @@ func (m *Manager) runScheduler(ctx context.Context) {
 			}()
 			lastHost = host
 		}
+		// Future jobs need a timer even when no new queue event arrives.
+		// Running workers and settings changes signal wake separately.
+		due, hasDue := m.nextDueLocked(time.Now())
 		m.mu.Unlock()
+		var timer *time.Timer
+		var timerC <-chan time.Time
+		if hasDue {
+			timer = time.NewTimer(time.Until(due))
+			timerC = timer.C
+		}
 		select {
 		case <-ctx.Done():
+			if timer != nil {
+				timer.Stop()
+			}
 			return
 		case <-m.wake:
+		case <-timerC:
+		}
+		if timer != nil {
+			timer.Stop()
 		}
 	}
 }
 
 func (m *Manager) nextEligibleLocked(lastHost string) (*Job, string) {
+	return m.nextEligibleLockedAt(lastHost, time.Now())
+}
+
+func (m *Manager) nextEligibleLockedAt(lastHost string, now time.Time) (*Job, string) {
 	active := make(map[string]int)
 	for id := range m.cancel {
 		if job := m.jobs[id]; job != nil {
@@ -64,7 +84,7 @@ func (m *Manager) nextEligibleLocked(lastHost string) (*Job, string) {
 	oldest := make(map[string]*Job)
 	for _, job := range m.jobs {
 		_, stillActive := m.cancel[job.ID]
-		if job.State != Queued || stillActive {
+		if job.State != Queued || stillActive || (job.NotBefore != nil && now.Before(*job.NotBefore)) {
 			continue
 		}
 		hosts := jobHosts(job)
@@ -106,6 +126,21 @@ func (m *Manager) nextEligibleLocked(lastHost string) (*Job, string) {
 		index = 0
 	}
 	return oldest[keys[index]], keys[index]
+}
+
+// nextDueLocked ignores jobs that are paused, canceled, failed, or already due.
+// Once a due job is blocked by a host/global slot, worker completion wakes us.
+func (m *Manager) nextDueLocked(now time.Time) (time.Time, bool) {
+	var earliest time.Time
+	for _, job := range m.jobs {
+		if job.State != Queued || job.NotBefore == nil || !now.Before(*job.NotBefore) {
+			continue
+		}
+		if earliest.IsZero() || job.NotBefore.Before(earliest) {
+			earliest = *job.NotBefore
+		}
+	}
+	return earliest, !earliest.IsZero()
 }
 
 func jobLess(a, b *Job) bool {

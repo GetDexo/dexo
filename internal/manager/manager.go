@@ -54,6 +54,7 @@ type Job struct {
 	Playlist       bool            `json:"playlist,omitempty"`
 	Format         string          `json:"format,omitempty"`
 	Files          []string        `json:"files,omitempty"`
+	NotBefore      *time.Time      `json:"not_before,omitempty"`
 	State          State           `json:"state"`
 	Error          string          `json:"error,omitempty"`
 	CreatedAt      time.Time       `json:"created_at"`
@@ -167,6 +168,10 @@ func (m *Manager) AddFileWithLimit(rawURL, output string, parts int, sha256 stri
 }
 
 func (m *Manager) AddFileWithProxy(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL string, category ...string) (Job, error) {
+	return m.addFileWithProxyAt(rawURL, output, parts, sha256, bandwidthLimit, proxyURL, firstCategory(category), nil)
+}
+
+func (m *Manager) addFileWithProxyAt(rawURL, output string, parts int, sha256 string, bandwidthLimit int64, proxyURL, category string, notBefore *time.Time) (Job, error) {
 	if _, err := proxyhttp.Parse(proxyURL); err != nil {
 		return Job{}, err
 	}
@@ -199,7 +204,7 @@ func (m *Manager) AddFileWithProxy(rawURL, output string, parts int, sha256 stri
 	if err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Category: firstCategory(category), Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL})
+	return m.enqueue(Job{Type: "file", URL: rawURL, Output: output, Category: category, Parts: parts, SHA256: sha256, BandwidthLimit: bandwidthLimit, ProxyURL: proxyURL, NotBefore: notBefore})
 }
 
 func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
@@ -207,6 +212,10 @@ func (m *Manager) AddSite(rawURL, dir string, playlist bool) (Job, error) {
 }
 
 func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format string, category ...string) (Job, error) {
+	return m.addSiteWithFormatAt(rawURL, dir, playlist, format, firstCategory(category), nil)
+}
+
+func (m *Manager) addSiteWithFormatAt(rawURL, dir string, playlist bool, format, category string, notBefore *time.Time) (Job, error) {
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
 	}
@@ -217,7 +226,7 @@ func (m *Manager) AddSiteWithFormat(rawURL, dir string, playlist bool, format st
 	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist, Format: format}).Args(); err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Category: firstCategory(category), Playlist: playlist, Format: format})
+	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Category: category, Playlist: playlist, Format: format, NotBefore: notBefore})
 }
 
 func firstCategory(values []string) string {
@@ -247,6 +256,10 @@ func ValidateCategory(category string) error {
 func (m *Manager) enqueue(j Job) (Job, error) {
 	if err := ValidateCategory(j.Category); err != nil {
 		return Job{}, err
+	}
+	if j.NotBefore != nil {
+		at := j.NotBefore.UTC()
+		j.NotBefore = &at
 	}
 	if j.ID == "" {
 		id, err := newJobID()
@@ -281,6 +294,10 @@ func newJobID() (string, error) {
 
 func cloneJob(j Job) Job {
 	j.Files = append([]string(nil), j.Files...)
+	if j.NotBefore != nil {
+		at := *j.NotBefore
+		j.NotBefore = &at
+	}
 	if j.Metalink != nil {
 		files := make([]metalink.File, len(j.Metalink))
 		copy(files, j.Metalink)
