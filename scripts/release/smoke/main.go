@@ -21,6 +21,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/GetDexo/dexo/internal/desktop"
@@ -121,7 +123,7 @@ func smoke(version, dir string, windowsAutostart bool) error {
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("installation remains after uninstall: %v", err)
 	}
-	fmt.Printf("verified install, upgrade, queue, UI, shutdown, status, and uninstall for %s/%s\n", runtime.GOOS, runtime.GOARCH)
+	fmt.Printf("verified install, upgrade, CLI/UI pause and resume across restart, shutdown, status, and uninstall for %s/%s\n", runtime.GOOS, runtime.GOARCH)
 	return nil
 }
 
@@ -231,23 +233,160 @@ func smokeInstalledQueue(env []string, cli, home string) error {
 	if readErr != nil || response.StatusCode != http.StatusOK || !bytes.Contains(apiBody, []byte(job.ID)) {
 		return fmt.Errorf("installed UI API cannot see CLI job: status=%d read=%v", response.StatusCode, readErr)
 	}
+	if err := smokeCrossControl(env, cli, home, client, baseURL, strings.TrimSpace(string(token))); err != nil {
+		return err
+	}
 	if err := command(env, cli, "shutdown"); err != nil {
 		return err
 	}
 	stopped = true
-	deadline = time.Now().Add(5 * time.Second)
+	return awaitFreeLocalPort(5 * time.Second)
+}
+
+// Exercise the UI's authenticated job action, persistence over a service
+// restart, and the CLI's resume action on the same installed job. The first
+// transfer deliberately stalls after sending bytes, so pause cannot race a
+// small fixture's completion.
+func smokeCrossControl(env []string, cli, home string, client *http.Client, baseURL, token string) error {
+	payload := bytes.Repeat([]byte("dexo CLI and UI share one queue\n"), 4096)
+	started := make(chan struct{})
+	var startOnce sync.Once
+	var finish atomic.Bool
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"cross-control-v1"`)
+		if r.Header.Get("Range") != "" {
+			http.ServeContent(w, r, "cross-control.bin", time.Time{}, bytes.NewReader(payload))
+			return
+		}
+		if finish.Load() {
+			http.ServeContent(w, r, "cross-control.bin", time.Time{}, bytes.NewReader(payload))
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(payload)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload[:1024])
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		startOnce.Do(func() { close(started) })
+		<-r.Context().Done()
+	}))
+	defer fixture.Close()
+	destination := filepath.Join(home, "cross-control.bin")
+	output, err := run(env, cli, "add", "-json", "-o", destination, "-parts", "1", fixture.URL)
+	if err != nil {
+		return fmt.Errorf("add cross-control fixture: %s: %w", strings.TrimSpace(string(output)), err)
+	}
+	var job struct {
+		ID    string `json:"id"`
+		State string `json:"state"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(output, &job); err != nil || job.ID == "" {
+		return fmt.Errorf("invalid cross-control add response %q: %v", output, err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		return errors.New("cross-control HTTP transfer did not start")
+	}
+	if err := expectUIJob(client, baseURL, token, job.ID, "running"); err != nil {
+		return fmt.Errorf("UI did not see CLI running job: %w", err)
+	}
+	request, err := http.NewRequest(http.MethodPost, baseURL+"/v1/jobs/"+job.ID+"/pause", nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("pause through UI API: %w", err)
+	}
+	pausedBody, readErr := io.ReadAll(io.LimitReader(response.Body, 16*1024))
+	response.Body.Close()
+	if readErr != nil || response.StatusCode != http.StatusOK || json.Unmarshal(pausedBody, &job) != nil || job.State != "paused" {
+		return fmt.Errorf("UI pause failed: status=%d body=%s read=%v", response.StatusCode, pausedBody, readErr)
+	}
+	if err := command(env, cli, "shutdown"); err != nil {
+		return fmt.Errorf("shutdown paused service: %w", err)
+	}
+	if err := awaitFreeLocalPort(5 * time.Second); err != nil {
+		return err
+	}
+	output, err = run(env, cli, "inspect", job.ID) // starts the service again
+	if err != nil || json.Unmarshal(output, &job) != nil || job.State != "paused" {
+		return fmt.Errorf("paused job after restart: %s: %w", output, err)
+	}
+	finish.Store(true)
+	if err := command(env, cli, "resume", job.ID); err != nil {
+		return fmt.Errorf("CLI resume after UI pause: %w", err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		output, err = run(env, cli, "inspect", job.ID)
+		if err != nil || json.Unmarshal(output, &job) != nil {
+			return fmt.Errorf("inspect resumed job: %s: %w", output, err)
+		}
+		if job.State == "completed" {
+			break
+		}
+		if job.State == "failed" || job.State == "canceled" || time.Now().After(deadline) {
+			return fmt.Errorf("resumed job ended in %s: %s", job.State, job.Error)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	data, err := os.ReadFile(destination)
+	if err != nil || !bytes.Equal(data, payload) {
+		return fmt.Errorf("cross-control transfer wrote incorrect bytes: %v", err)
+	}
+	return expectUIJob(client, baseURL, token, job.ID, "completed")
+}
+
+func expectUIJob(client *http.Client, baseURL, token, id, state string) error {
+	request, err := http.NewRequest(http.MethodGet, baseURL+"/v1/jobs?all=true", nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("queue status %d", response.StatusCode)
+	}
+	var jobs []struct {
+		ID    string `json:"id"`
+		State string `json:"state"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 128*1024)).Decode(&jobs); err != nil {
+		return err
+	}
+	for _, job := range jobs {
+		if job.ID == id {
+			if job.State != state {
+				return fmt.Errorf("job %s state %s, want %s", id, job.State, state)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("job %s absent from UI queue", id)
+}
+
+func awaitFreeLocalPort(timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
 	for {
 		listener, err := net.Listen("tcp", "127.0.0.1:39009")
 		if err == nil {
 			listener.Close()
-			break
+			return nil
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("installed service still owns port after shutdown: %w", err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return nil
 }
 
 func expectedAutostartState(enabled, windowsAutostart bool) string {
