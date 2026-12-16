@@ -32,14 +32,15 @@ controls. Do not use Internet Download Manager or aria2 branding in listings.
 
 **Category:** Productivity / Tools (use the closest option each store offers).
 
-**Support:** `https://github.com/GetDexo/dexo/issues` — verify the repository
-and issue tracker are public before entering this URL; otherwise publish a
-support page at `getdexo.net`.
+**Support:** `https://github.com/GetDexo/dexo/issues`. The repository and issue
+tracker were verified public on 2026-12-16; check again before submission.
 
-**Privacy policy:** `https://getdexo.net/privacy` is the preferred public URL
-once the website publishes the exact text of [PRIVACY.md](../PRIVACY.md).
-Verify it loads publicly before entering it. A public GitHub permalink to
-`PRIVACY.md` is a fallback. Do not claim an unverified URL is live.
+**Privacy policy:** `https://getdexo.net/privacy/` is the preferred URL. Its
+static page includes the full text of [PRIVACY.md](../PRIVACY.md), generated
+by `python3 scripts/sync_privacy_page.py`; CI rejects a stale copy. The URL
+returned HTTP 200 on 2026-12-16, before this full-text change was deployed.
+Verify the deployed page includes the full policy before entering it in a
+store dashboard. A public GitHub permalink to `PRIVACY.md` is a fallback.
 
 **License:** Apache-2.0. **Price:** Free. Optional donations are outside the
 extension and are not required for any listed functionality.
