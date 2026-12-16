@@ -132,6 +132,7 @@ function jobCard(job) {
     ...(job.format ? [["Site format", job.format]] : []),
     ...(job.proxy_url ? [["HTTP proxy", job.proxy_url]] : []),
   ]) lines.append(textElement("p", "", `${label}: ${value}`));
+  for (const mirror of job.mirrors || []) lines.append(textElement("p", "", `Mirror: ${mirror}`));
   for (const file of job.files || []) lines.append(textElement("p", "", `Downloaded: ${file}`));
   for (const file of job.metalink || []) lines.append(textElement("p", "", `Manifest file: ${file.name}${file.sha256 ? " · SHA-256 expected" : " · size expected"}`));
   details.append(lines);
@@ -185,6 +186,7 @@ function updateType() {
   document.getElementById("sha256-field").classList.toggle("hidden", site || metalink || torrent || remote);
   document.getElementById("bandwidth-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("proxy-field").classList.toggle("hidden", site || torrent || remote);
+  document.getElementById("mirrors-field").classList.toggle("hidden", site || metalink || torrent || remote);
   form.elements.parts.required = !site && !torrent && !remote;
 }
 
@@ -210,12 +212,18 @@ form.addEventListener("submit", async (event) => {
     else if (metalink) { body.dir = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
     else if (torrent) { body.dir = form.elements.output.value.trim(); }
     else if (remote) { body.output = form.elements.output.value.trim(); body.parts = 1; }
-    else { body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim(); }
+    else {
+      body.output = form.elements.output.value.trim(); body.parts = Number(form.elements.parts.value); body.sha256 = form.elements.sha256.value.trim(); body.bandwidth_limit = limit; body.proxy_url = form.elements.proxyUrl.value.trim();
+      const mirrors = form.elements.mirrors.value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+      if (mirrors.length > 8) throw new Error("Enter no more than 8 mirror URLs.");
+      if (mirrors.length) body.mirrors = mirrors;
+    }
     const job = await api("/v1/jobs", { method: "POST", body });
     setMessage(formMessage, `Added ${job.id}`);
     form.elements.url.value = "";
     form.elements.output.value = "";
     form.elements.sha256.value = "";
+    form.elements.mirrors.value = "";
     if (site) {
       form.elements.format.value = "";
       document.getElementById("format-list").classList.add("hidden");
