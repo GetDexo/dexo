@@ -149,7 +149,7 @@ async function main() {
       const listeners = new Map();
       return {
         textContent: "", value: "", disabled: false, checked: false, children: [],
-        classList: { toggle() {} },
+        classList: { toggle() {}, add() {}, remove() {} },
         setAttribute() {}, removeAttribute() {}, focus() {},
         addEventListener(name, fn) { listeners.set(name, fn); },
         async fire(name, event = {}) { return listeners.get(name)?.(event); },
@@ -160,8 +160,26 @@ async function main() {
     }
     const selectors = new Map(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#auto-handoff", "#handoff-message", "#refresh", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id"].map((selector) => [selector, element()]));
     selectors.get("#connection-setup").hidden = true;
-    const document = { querySelector(selector) { assert.ok(selectors.has(selector), `unexpected popup selector ${selector}`); return selectors.get(selector); }, createElement: element };
-    browser.tabs = { async query() { return []; } };
+    const pageURL = new URL("/page", url).href;
+    const links = ["/collect-a.bin", "/collect-unselected.bin", "/collect-b.bin",
+      "javascript:alert(1)", `http://user:secret@127.0.0.1:${fixture.address().port}/credential.bin`,
+      "/collect-a.bin#duplicate", "ftps://example.com/private.bin?query=1",
+      ...Array.from({ length: 203 }, (_, index) => `/extra-${index}.bin`)];
+    const anchors = links.map((href) => ({ textContent: href, getAttribute(name) { return name === "href" ? href : null; } }));
+    const document = {
+      baseURI: pageURL,
+      querySelector(selector) { assert.ok(selectors.has(selector), `unexpected popup selector ${selector}`); return selectors.get(selector); },
+      querySelectorAll(selector) { assert.equal(selector, "a[href]"); return anchors; },
+      createElement: element,
+    };
+    let currentTab = { id: 7, url: pageURL };
+    browser.tabs = { async query() { return [currentTab]; } };
+    // The DOM and tab grant are supplied by this harness; the shipped popup
+    // collector and its native-host submissions run unchanged.
+    browser.scripting = { async executeScript({ target, func }) {
+      assert.equal(target.tabId, currentTab.id);
+      return [{ result: func() }];
+    } };
     browser.permissions.request = async () => true;
     browser.permissions.remove = async () => true;
     vm.runInNewContext(await fs.readFile(path.join(__dirname, "firefox/popup.js"), "utf8"), { browser, document, URL });
@@ -183,7 +201,57 @@ async function main() {
     await selectors.get("#refresh").fire("click");
     await until("refreshed popup status", () => state.recentJobs[0]?.id === popupJob.id && state.recentJobs[0]?.state === "completed");
     assert.equal(selectors.get("#jobs").children[0].children[0].textContent, "File: completed");
-    console.log(`Firefox background and popup → native host → Dexo service: explicit ${explicit.id}, automatic ${auto.id}, popup ${popupJob.id}; host failure retained browser download`);
+    await selectors.get("#collect-links").fire("click");
+    const collected = selectors.get("#collected-links").children;
+    assert.equal(collected.length, 200, "collector caps the displayed list at 200 distinct valid links");
+    assert.match(selectors.get("#links-count").textContent, /^200 distinct links found/);
+    assert.equal(selectors.get("#links-panel").hidden, false);
+    assert.ok(collected.every((row) => !/javascript:|credential\.bin|duplicate|private\.bin/.test(row.children[0].children[1].children[0].textContent)));
+    const checkbox = (index) => collected[index].children[0].children[0];
+    for (let index = 0; index < 51; index++) {
+      checkbox(index).checked = true;
+      await checkbox(index).fire("change");
+    }
+    const queuedBefore = calls.native.filter((entry) => entry.type === "enqueue").length;
+    await selectors.get("#add-selected-links").fire("click");
+    assert.match(selectors.get("#links-status").textContent, /Choose at most 50 links/);
+    assert.equal(calls.native.filter((entry) => entry.type === "enqueue").length, queuedBefore);
+    for (let index = 1; index < 51; index++) {
+      if (index === 2) continue;
+      checkbox(index).checked = false;
+      await checkbox(index).fire("change");
+    }
+    await selectors.get("#add-selected-links").fire("click");
+    const queuedLinks = calls.native.filter((entry) => entry.type === "enqueue").slice(queuedBefore);
+    assert.deepEqual(queuedLinks.map((entry) => entry.url), [
+      new URL("/collect-a.bin", pageURL).href, new URL("/collect-b.bin", pageURL).href,
+    ], "only checked links reach the native host");
+    assert.match(selectors.get("#links-status").textContent, /^Queued 2 links\./);
+    for (const entry of state.recentJobs.slice(0, 2)) {
+      await until("completed selected-link job", async () => (await nativeMessage(host, env, { type: "status", id: entry.id })).state === "completed");
+    }
+    checkbox(1).checked = true;
+    await checkbox(1).fire("change");
+    currentTab = { ...currentTab, url: new URL("/other-page", pageURL).href };
+    await selectors.get("#add-selected-links").fire("click");
+    assert.match(selectors.get("#links-status").textContent, /Page changed\. Collect links again/);
+    assert.equal(calls.native.filter((entry) => entry.type === "enqueue").length, queuedBefore + 2);
+    currentTab = { ...currentTab, url: pageURL };
+    await selectors.get("#collect-links").fire("click");
+    const retryCheckbox = selectors.get("#collected-links").children[0].children[0].children[0];
+    retryCheckbox.checked = true;
+    await retryCheckbox.fire("change");
+    browser.runtime.sendNativeMessage = async () => { throw new Error("host unavailable"); };
+    await selectors.get("#add-selected-links").fire("click");
+    assert.equal(selectors.get("#connection-setup").hidden, false);
+    assert.equal(selectors.get("#collected-links").children[0].children[0].children[0].checked, true,
+      "host failure keeps the selected link for retry");
+    assert.equal(calls.native.filter((entry) => entry.type === "enqueue").length, queuedBefore + 2);
+    browser.runtime.sendNativeMessage = realNative;
+    await selectors.get("#add-selected-links").fire("click");
+    assert.equal(calls.native.filter((entry) => entry.type === "enqueue").length, queuedBefore + 3);
+    assert.match(selectors.get("#links-status").textContent, /^Queued 1 link\./);
+    console.log(`Firefox background and popup → native host → Dexo service: explicit ${explicit.id}, automatic ${auto.id}, popup ${popupJob.id}, selected links; host failure retained browser download and selection`);
   } finally {
     if (service?.pid) {
       try { process.platform === "win32" ? service.kill() : process.kill(-service.pid, "SIGTERM"); } catch { /* exited */ }
