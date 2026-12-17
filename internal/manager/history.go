@@ -26,6 +26,9 @@ func (m *Manager) Delete(id string) error {
 	if j == nil {
 		return fmt.Errorf("%w: %w", ErrJobNotFound, os.ErrNotExist)
 	}
+	if m.recovering[id] {
+		return fmt.Errorf("%w: torrent recovery is in progress", ErrJobNotFinished)
+	}
 	if j.State != Completed && j.State != Failed && j.State != Canceled {
 		return fmt.Errorf("%w: cannot delete %s job", ErrJobNotFinished, j.State)
 	}

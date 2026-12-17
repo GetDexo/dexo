@@ -421,6 +421,21 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Printf("%s\t%s\n", j.ID, j.State)
+	case "recover":
+		f := flag.NewFlagSet("recover", flag.ContinueOnError)
+		legacyRoot := f.String("legacy-root", "", "exact old output directory shown by dxo inspect")
+		to := f.String("to", "", "existing destination parent with enough free space")
+		if err := f.Parse(args[1:]); err != nil {
+			return err
+		}
+		if f.NArg() != 1 || *legacyRoot == "" || *to == "" {
+			return errors.New("usage: dxo recover -legacy-root /old/output/JOB_ID -to /new/output JOB_ID")
+		}
+		var j manager.Job
+		if err := request(ctx, dir, "POST", "/v1/jobs/"+f.Arg(0)+"/recover", map[string]string{"legacy_root": *legacyRoot, "destination_dir": *to}, &j); err != nil {
+			return err
+		}
+		fmt.Printf("Copied legacy data for %s to %s; run dxo resume %s to verify pieces and continue. The original files were kept.\n", j.ID, filepath.Join(j.Output, j.ID), j.ID)
 	case "rm":
 		if len(args) != 2 {
 			return usage()
@@ -786,4 +801,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file [-o FILE] [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] [-cookies-from-browser BROWSER] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | retry ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] [-cookies-from-browser BROWSER] URL | formats [-cookies-from-browser BROWSER] URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"
+const usageText = "usage: dxo add [-type file [-o FILE] [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] [-cookies-from-browser BROWSER] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | recover -legacy-root OLD_JOB_DIR -to NEW_PARENT ID | retry ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] [-cookies-from-browser BROWSER] URL | formats [-cookies-from-browser BROWSER] URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"

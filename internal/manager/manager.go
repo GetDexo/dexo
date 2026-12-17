@@ -77,6 +77,7 @@ type Manager struct {
 	path                 string
 	jobs                 map[string]*Job
 	cancel               map[string]context.CancelFunc
+	recovering           map[string]bool
 	wake                 chan struct{}
 	client               *http.Client
 	siteRun              func(context.Context, site.Config) ([]string, error)
@@ -99,7 +100,7 @@ func Open(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run, ftpRun: ftp.Download, secrets: secretref.NativeStore(), pendingCredentials: make(map[string]pendingCredential), pendingCredentialTTL: pendingCredentialTTL}
+	m := &Manager{path: filepath.Join(dir, "jobs.json"), settingsPath: filepath.Join(dir, "settings.json"), settings: DefaultSettings(), jobs: make(map[string]*Job), cancel: make(map[string]context.CancelFunc), recovering: make(map[string]bool), wake: make(chan struct{}, 1), siteRun: site.RunWithResult, torrentRun: torrentadapter.Run, ftpRun: ftp.Download, secrets: secretref.NativeStore(), pendingCredentials: make(map[string]pendingCredential), pendingCredentialTTL: pendingCredentialTTL}
 	m.globalLimiter, _ = transfer.NewDynamicBandwidthLimiter(0)
 	if err := m.loadSettings(); err != nil {
 		return nil, err
@@ -475,6 +476,9 @@ func (m *Manager) Action(id, action string) (Job, error) {
 	j := m.jobs[id]
 	if j == nil {
 		return Job{}, os.ErrNotExist
+	}
+	if m.recovering[id] {
+		return Job{}, errors.New("torrent recovery is in progress")
 	}
 	old := *j
 	switch action {

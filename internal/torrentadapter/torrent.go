@@ -76,6 +76,9 @@ func scratchPath(stateDir, id string) string {
 func selectionPath(stateDir, id string) string {
 	return filepath.Join(stateDir, "torrent", id+".selection.json")
 }
+func recoveryPath(stateDir, id string) string {
+	return filepath.Join(stateDir, "torrent", id+".verify")
+}
 
 func Cleanup(stateDir, id, dir string) {
 	// A database only proves Rain started; the output path can have been
@@ -86,6 +89,7 @@ func Cleanup(stateDir, id, dir string) {
 	_ = os.Remove(SnapshotPath(stateDir, id))
 	_ = os.Remove(databasePath(stateDir, id))
 	_ = os.Remove(selectionPath(stateDir, id))
+	_ = os.Remove(recoveryPath(stateDir, id))
 	_ = os.RemoveAll(scratchPath(stateDir, id))
 	if owned {
 		_ = os.RemoveAll(root)
@@ -331,6 +335,31 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 			return nil, err
 		}
 		selection = &plan
+	}
+	// A copied legacy output is untrusted until Rain has hashed every piece.
+	// Verify operates only on the fresh, marked destination and persists a new
+	// bitfield, replacing claims from the old resume database.
+	if _, err := os.Stat(recoveryPath(cfg.StateDir, cfg.ID)); err == nil {
+		if err := validateRecoveredTree(jobRoot); err != nil {
+			return nil, err
+		}
+		if err := t.Verify(); err != nil {
+			return nil, fmt.Errorf("verify recovered torrent: %w", err)
+		}
+		stopped := t.NotifyStop()
+		select {
+		case err := <-stopped:
+			if err != nil {
+				return nil, fmt.Errorf("verify recovered torrent: %w", err)
+			}
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		if err := os.Remove(recoveryPath(cfg.StateDir, cfg.ID)); err != nil {
+			return nil, fmt.Errorf("finish recovered torrent verification: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
 	if err := t.Start(); err != nil {
 		return nil, fmt.Errorf("start torrent: %w", err)

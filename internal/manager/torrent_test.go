@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -85,6 +86,73 @@ func TestCancelQueuedTorrentPreservesUnownedOutputDirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(torrentadapter.SnapshotPath(state, job.ID)); !os.IsNotExist(err) {
 		t.Fatalf("queued cancel kept owned snapshot: %v", err)
+	}
+}
+
+func TestLegacyTorrentRecoveryRequiresExactPathAndPersistsNewDestination(t *testing.T) {
+	state, oldParent, newParent := t.TempDir(), t.TempDir(), t.TempDir()
+	canonicalNewParent, err := filepath.EvalSymlinks(newParent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := m.AddTorrent(selectionTorrentFile(t), oldParent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.jobs[j.ID].State = Failed
+	m.jobs[j.ID].Error = "torrent resume output ownership cannot be verified"
+	if err := m.saveLocked(); err != nil {
+		m.mu.Unlock()
+		t.Fatal(err)
+	}
+	m.mu.Unlock()
+	if err := os.WriteFile(filepath.Join(state, "torrent", j.ID+".db"), []byte("legacy-db"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldRoot := filepath.Join(oldParent, j.ID)
+	if err := os.Mkdir(oldRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	oldFile := filepath.Join(oldRoot, "partial")
+	if err := os.WriteFile(oldFile, []byte("keep original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.RecoverLegacyTorrent(context.Background(), j.ID, filepath.Join(oldParent, "other"), newParent); err == nil {
+		t.Fatal("accepted wrong legacy root")
+	}
+	if _, err := os.Stat(filepath.Join(newParent, j.ID)); !os.IsNotExist(err) {
+		t.Fatalf("wrong path created destination: %v", err)
+	}
+	input := []byte(fmt.Sprintf(`{"legacy_root":%q,"destination_dir":%q}`, oldRoot, newParent))
+	req := httptest.NewRequest(http.MethodPost, "/v1/jobs/"+j.ID+"/recover", bytes.NewReader(input))
+	req.Header.Set("Authorization", "Bearer secret")
+	res := httptest.NewRecorder()
+	Handler(m, "secret").ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("recover API: %d %s", res.Code, res.Body.String())
+	}
+	got, err := m.Get(j.ID)
+	if err != nil || got.Output != canonicalNewParent || got.State != Paused {
+		t.Fatalf("recovered job = %+v, %v", got, err)
+	}
+	reopened, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := reopened.Get(j.ID)
+	if err != nil || stored.Output != canonicalNewParent {
+		t.Fatalf("persisted output = %+v, %v", stored, err)
+	}
+	for _, path := range []string{oldFile, filepath.Join(newParent, j.ID, "partial")} {
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != "keep original" {
+			t.Fatalf("%s = %q, %v", path, data, err)
+		}
 	}
 }
 

@@ -316,6 +316,33 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("POST /v1/jobs/{id}/recover", func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			LegacyRoot     string `json:"legacy_root"`
+			DestinationDir string `json:"destination_dir"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil || input.LegacyRoot == "" || input.DestinationDir == "" {
+			http.Error(w, "legacy_root and destination_dir are required", http.StatusBadRequest)
+			return
+		}
+		var extra any
+		if err := decoder.Decode(&extra); err != io.EOF {
+			http.Error(w, "invalid recovery JSON", http.StatusBadRequest)
+			return
+		}
+		j, err := m.RecoverLegacyTorrent(r.Context(), r.PathValue("id"), input.LegacyRoot, input.DestinationDir)
+		if errors.Is(err, os.ErrNotExist) {
+			http.Error(w, "job not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusOK, j)
+	})
 	mux.HandleFunc("POST /v1/jobs/{id}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		j, err := m.Action(r.PathValue("id"), r.PathValue("action"))
 		if errors.Is(err, os.ErrNotExist) {

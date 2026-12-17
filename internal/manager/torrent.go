@@ -85,6 +85,57 @@ func (m *Manager) AddTorrent(source, dir string, category ...string) (Job, error
 	return m.addTorrentAt(source, dir, firstCategory(category), nil, nil, "", "")
 }
 
+// RecoverLegacyTorrent requires the caller to name the exact legacy root.
+// It copies files to a fresh destination and changes only this job's output
+// parent. The queued run verifies every piece before any network transfer.
+func (m *Manager) RecoverLegacyTorrent(ctx context.Context, id, confirmedRoot, destinationParent string) (Job, error) {
+	m.mu.Lock()
+	j := m.jobs[id]
+	if j == nil {
+		m.mu.Unlock()
+		return Job{}, os.ErrNotExist
+	}
+	if j.Type != "torrent" || (j.State != Paused && j.State != Failed) || m.recovering[id] {
+		m.mu.Unlock()
+		return Job{}, errors.New("only paused or failed legacy torrent jobs can be recovered")
+	}
+	expected, err := filepath.Abs(filepath.Join(j.Output, id))
+	if err != nil {
+		m.mu.Unlock()
+		return Job{}, err
+	}
+	confirmed, err := filepath.Abs(confirmedRoot)
+	if err != nil || filepath.Clean(confirmed) != filepath.Clean(expected) {
+		m.mu.Unlock()
+		return Job{}, fmt.Errorf("confirm the exact legacy output path: %s", expected)
+	}
+	m.recovering[id] = true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.recovering, id)
+		m.mu.Unlock()
+	}()
+	stateDir := filepath.Dir(m.path)
+	parent, rollback, err := torrentadapter.RecoverLegacyCopy(ctx, stateDir, id, expected, destinationParent)
+	if err != nil {
+		return Job{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old := *j
+	j.Output = parent
+	j.State = Paused
+	j.Error = ""
+	j.UpdatedAt = time.Now().UTC()
+	if err := m.saveLocked(); err != nil {
+		*j = old
+		rollback()
+		return Job{}, err
+	}
+	return cloneJob(*j), nil
+}
+
 // AddTorrentSelected queues exact local .torrent paths from a previous preview.
 // The preview's info hash must match the metainfo snapshot stored for this job.
 func (m *Manager) AddTorrentSelected(source, dir string, selected []string, infoHash string, category ...string) (Job, error) {

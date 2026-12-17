@@ -43,6 +43,7 @@ go build -o dxo ./cmd/dxo
 ./dxo watch JOB_ID
 ./dxo pause JOB_ID
 ./dxo resume JOB_ID
+./dxo recover -legacy-root /old/downloads/JOB_ID -to /new/downloads JOB_ID
 ./dxo retry FAILED_JOB_ID
 ./dxo cancel JOB_ID
 ./dxo rm JOB_ID
@@ -55,6 +56,8 @@ go build -o dxo ./cmd/dxo
 ```
 
 The first job command starts the local service automatically. Run `./dxo serve` if you prefer to keep it in the foreground. `./dxo shutdown` stops an existing service and saves active jobs back to the queue for the next start. Jobs are stored in your user config directory under `dexo/jobs.json`; set `DEXO_HOME` to use a different directory. It listens only on `127.0.0.1:39009` and requires a private bearer token saved in the same directory. Only one service instance can bind that address.
+
+Unfinished torrents from versions before v0.2.31 may lack output ownership markers and fail safely on resume. For a paused or failed legacy job, inspect its old output parent with `dxo inspect JOB_ID`, then run `dxo recover -legacy-root /old/downloads/JOB_ID -to /new/downloads JOB_ID` with the exact old job directory and a different existing destination parent. Dexo copies the partial files into a new private job directory and leaves the original untouched. This needs enough free space for a full copy. Run `dxo resume JOB_ID` afterward: Rain hashes the copied pieces before downloading, so corrupt or missing pieces are fetched again. The UI offers the same recovery action on a legacy ownership failure. A destination with an existing same-named directory is rejected.
 
 The queue runs up to four jobs at once by default, with up to two per source host; both limits are saved and adjustable through `dxo settings` or the UI. `dxo settings -global-limit-bps N` caps aggregate HTTP file and Metalink traffic across concurrent jobs; zero removes that cap. Queued and running jobs survive a service restart. Use `-not-before` with an RFC3339 timestamp to schedule a start within the next 365 days; use `-category` to label jobs for the UI filter. Both options also work with `dxo batch`. `pause` and `cancel` stop network work and keep the job record; `retry` queues a failed job again. `dxo rm JOB_ID` removes a finished job from history while keeping downloaded files. HTTP downloads with validated ranges keep completed parts and reuse them on resume after checking the remote resource and local part hashes. Servers without safe ranges restart from zero. The UI at `dxo ui` uses the same queue and controls. The optional [`dexo-desktop` launcher](docs/DESKTOP.md) opens it in a browser app-style window when supported. `dxo ps` and the UI show live progress when the source reports a size. `dxo watch JOB_ID` prints state and progress changes until a job finishes, and exits with an error if the job fails.
 

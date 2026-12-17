@@ -128,6 +128,27 @@ function actionButton(label, action, id, filename, dangerous = false) {
   return button;
 }
 
+function recoveryButton(job) {
+  const button = textElement("button", "", "Recover legacy torrent");
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    const expected = `${job.output.replace(/[\\/]$/, "")}/${job.id}`;
+    const legacyRoot = window.prompt(`Confirm the exact old torrent directory by entering this path:\n${expected}`, expected);
+    if (legacyRoot === null) return;
+    if (legacyRoot !== expected) { setMessage(listMessage, "The confirmed legacy directory did not match this job.", true); return; }
+    const destinationDir = window.prompt("Enter an existing, different output directory with enough free space for a full copy. The old files will be kept.");
+    if (!destinationDir) return;
+    button.disabled = true;
+    try {
+      await api(`/v1/jobs/${encodeURIComponent(job.id)}/recover`, { method: "POST", body: { legacy_root: legacyRoot, destination_dir: destinationDir } });
+      setMessage(listMessage, `Copied ${job.id}. Resume it to verify pieces and continue. Original files were kept.`);
+      await refresh();
+    } catch (error) { setMessage(listMessage, error.message, true); }
+    finally { button.disabled = false; }
+  });
+  return button;
+}
+
 function syncJobDynamic(row, job, filename) {
   const progress = row.querySelector(".job-progress");
   const done = Number(job.bytes_done || 0);
@@ -212,6 +233,7 @@ function jobCard(job) {
   if (["queued", "running"].includes(job.state)) actions.append(actionButton("Pause", "pause", job.id, filename));
   if (job.state === "paused") actions.append(actionButton("Resume", "resume", job.id, filename));
   if (job.state === "failed") actions.append(actionButton("Retry", "retry", job.id, filename));
+  if (job.type === "torrent" && ["paused", "failed"].includes(job.state) && /ownership cannot be verified/.test(job.error || "")) actions.append(recoveryButton(job));
   if (["queued", "running", "paused"].includes(job.state)) actions.append(actionButton("Cancel", "cancel", job.id, filename, true));
   if (["completed", "failed", "canceled"].includes(job.state)) actions.append(actionButton("Remove from history", "rm", job.id, filename, true));
   row.append(content, actions);
