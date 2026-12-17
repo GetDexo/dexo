@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/GetDexo/dexo/internal/manager"
+	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/torrentadapter"
 )
 
@@ -140,7 +141,7 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 		} else if message.Type == "enqueue_site" {
 			check := cfg.CheckSiteTool
 			if check == nil {
-				check = func() error { _, err := exec.LookPath("yt-dlp"); return err }
+				check = func() error { _, err := site.FindTool("yt-dlp"); return err }
 			}
 			if err := check(); err != nil {
 				return Reply{Error: "yt-dlp is required for page media; install it and retry"}

@@ -168,11 +168,12 @@ func ListFormats(ctx context.Context, rawURL string) (string, error) {
 	if err := validateURL(rawURL); err != nil {
 		return "", err
 	}
-	path, err := exec.LookPath("yt-dlp")
+	path, err := FindTool("yt-dlp")
 	if err != nil {
-		return "", errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp")
+		return "", errors.New("yt-dlp is not installed or was not found in PATH or common install locations; install it from https://github.com/yt-dlp/yt-dlp")
 	}
 	cmd := exec.CommandContext(ctx, path, "--ignore-config", "--no-playlist", "--list-formats", "--", rawURL)
+	cmd.Env = toolEnv(path)
 	stdout := &boundedOutput{max: 128 << 10}
 	stderr := &boundedOutput{max: 4096}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -230,9 +231,9 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 	if c.MetadataOnly {
 		return runMetadata(ctx, c, args)
 	}
-	path, err := exec.LookPath("yt-dlp")
+	path, err := FindTool("yt-dlp")
 	if err != nil {
-		return nil, errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp and run dxo doctor")
+		return nil, errors.New("yt-dlp is not installed or was not found in PATH or common install locations; install it from https://github.com/yt-dlp/yt-dlp and run dxo doctor")
 	}
 	// yt-dlp may need FFmpeg for ordinary site formats, depending on the
 	// selected stream. Audio extraction always requests its postprocessor, so
@@ -240,15 +241,16 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 	if c.AudioFormat != "" {
 		var missing []string
 		for _, tool := range []string{"ffmpeg", "ffprobe"} {
-			if _, err := exec.LookPath(tool); err != nil {
+			if _, err := FindTool(tool); err != nil {
 				missing = append(missing, tool)
 			}
 		}
 		if len(missing) != 0 {
-			return nil, fmt.Errorf("audio extraction requires %s on PATH; install FFmpeg from https://ffmpeg.org/download.html and run dxo doctor", strings.Join(missing, " and "))
+			return nil, fmt.Errorf("audio extraction requires %s in PATH or a common install location; install FFmpeg from https://ffmpeg.org/download.html and run dxo doctor", strings.Join(missing, " and "))
 		}
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = toolEnv(path)
 	cmd.WaitDelay = 2 * time.Second
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -346,11 +348,12 @@ func validateDownloadedFile(dir, file string) error {
 const maxMetadataBytes = 16 << 20
 
 func runMetadata(ctx context.Context, c Config, args []string) ([]string, error) {
-	path, err := exec.LookPath("yt-dlp")
+	path, err := FindTool("yt-dlp")
 	if err != nil {
-		return nil, errors.New("yt-dlp is not installed or is not on PATH; install it from https://github.com/yt-dlp/yt-dlp")
+		return nil, errors.New("yt-dlp is not installed or was not found in PATH or common install locations; install it from https://github.com/yt-dlp/yt-dlp")
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = toolEnv(path)
 	cmd.WaitDelay = 2 * time.Second
 	stdout := &boundedOutput{max: maxMetadataBytes}
 	stderr := &boundedOutput{max: 4096}

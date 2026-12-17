@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/GetDexo/dexo/internal/site"
 )
 
 // doctorEnv keeps the read-only checks testable on every build platform.
@@ -31,7 +33,7 @@ func defaultDoctorEnv() doctorEnv {
 	executable, _ := os.Executable()
 	return doctorEnv{
 		goos: runtime.GOOS, home: home, executable: executable,
-		readFile: os.ReadFile, stat: os.Stat, lookPath: exec.LookPath,
+		readFile: os.ReadFile, stat: os.Stat, lookPath: site.FindTool,
 		version: func(ctx context.Context, path string) (string, error) {
 			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
@@ -66,13 +68,13 @@ func runDoctor(ctx context.Context, dir string, out io.Writer, env doctorEnv) er
 			fmt.Fprintln(out, "yt-dlp: found but version check failed; reinstall or update yt-dlp")
 		}
 	} else {
-		fmt.Fprintln(out, "yt-dlp: missing (optional for site downloads); install it and put it on PATH")
+		fmt.Fprintln(out, "yt-dlp: missing (optional for site downloads); install it in a common location or add it to the Dexo service PATH")
 	}
 	for _, tool := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := env.lookPath(tool); err == nil {
 			fmt.Fprintln(out, tool+": found (needed for audio extraction and some site formats)")
 		} else {
-			fmt.Fprintln(out, tool+": missing (needed for audio extraction and some site formats); install FFmpeg and put it on PATH")
+			fmt.Fprintln(out, tool+": missing (needed for audio extraction and some site formats); install FFmpeg in a common location or add it to the Dexo service PATH")
 		}
 	}
 	serviceStatus := "stopped; run dxo ui or dxo serve"
