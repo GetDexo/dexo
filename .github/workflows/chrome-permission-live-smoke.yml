@@ -42,8 +42,7 @@ jobs:
       - name: Install official Chrome for Testing and X11 test tools
         run: |
           python3 scripts/download_chrome_for_testing.py
-          sudo apt-get update -qq
-          sudo apt-get install -y xvfb xdotool imagemagick
+          bash scripts/install_ubuntu_ci_packages.sh xvfb xdotool imagemagick
       - name: Accept real permission prompt and verify browser handoff
         env:
           DEXO_CHROME_NO_SANDBOX: '1'

@@ -30,8 +30,7 @@ jobs:
           yt-dlp --version
       - name: Install FFmpeg for audio extraction
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          bash scripts/install_ubuntu_ci_packages.sh ffmpeg
           ffmpeg -version
           ffprobe -version
       - name: Check two site extractors, audio, and retry

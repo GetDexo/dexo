@@ -42,8 +42,7 @@ jobs:
           gpg --dearmor --output "$RUNNER_TEMP/microsoft.gpg" "$RUNNER_TEMP/microsoft.asc"
           sudo install -D -m 0644 "$RUNNER_TEMP/microsoft.gpg" /etc/apt/keyrings/dexo-edge.gpg
           echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/dexo-edge.gpg] https://packages.microsoft.com/repos/edge stable main' | sudo tee /etc/apt/sources.list.d/dexo-edge.list
-          sudo apt-get update -qq
-          sudo apt-get install -y microsoft-edge-stable xvfb xdotool imagemagick
+          bash scripts/install_ubuntu_ci_packages.sh --edge microsoft-edge-stable xvfb xdotool imagemagick
           edge="$(command -v microsoft-edge || command -v microsoft-edge-stable)"
           test -x "$edge"
           echo "EDGE_BINARY=$edge" >> "$GITHUB_ENV"

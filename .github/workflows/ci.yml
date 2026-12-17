@@ -90,8 +90,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dbus-user-session gnome-keyring libsecret-tools desktop-file-utils dex
+          bash scripts/install_ubuntu_ci_packages.sh dbus-user-session gnome-keyring libsecret-tools desktop-file-utils dex
           dbus-run-session -- bash -euo pipefail -c '
             printf "\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
             DEXO_TEST_NATIVE_VAULT=1 go test ./internal/secretref -run "^TestLinuxSecretServiceRoundTrip$" -count=1
