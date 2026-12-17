@@ -53,6 +53,19 @@ func main() {
 }
 
 func install(host, chromeID, edgeID string, firefox bool) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	return installInto(host, chromeID, edgeID, firefox, home, runtime.GOOS, commandRegistry{})
+}
+
+type registrationPlan struct {
+	browser, destination string
+	data                 []byte
+}
+
+func installInto(host, chromeID, edgeID string, firefox bool, home, goos string, registry registryOps) error {
 	if host == "" || (chromeID == "" && edgeID == "" && !firefox) {
 		return errors.New("supply -host and at least one browser option")
 	}
@@ -67,10 +80,7 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 	if info.IsDir() {
 		return errors.New("host path must be a file")
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
+	var plans []registrationPlan
 	for _, entry := range []struct {
 		browser, id string
 		enabled     bool
@@ -84,11 +94,8 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 		if err != nil {
 			return err
 		}
-		destination, err := manifestPath(home, entry.browser)
+		destination, err := manifestPathForOS(home, entry.browser, goos)
 		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 			return err
 		}
 		if existing, err := os.ReadFile(destination); err == nil {
@@ -98,8 +105,8 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		if runtime.GOOS == "windows" {
-			if err := checkRegistrationOwnership(commandRegistry{}, entry.browser, destination); err != nil {
+		if goos == "windows" {
+			if err := checkRegistrationOwnership(registry, entry.browser, destination); err != nil {
 				return err
 			}
 		}
@@ -107,17 +114,23 @@ func install(host, chromeID, edgeID string, firefox bool) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(destination, append(data, '\n'), 0600); err != nil {
+		plans = append(plans, registrationPlan{browser: entry.browser, destination: destination, data: append(data, '\n')})
+	}
+	for _, plan := range plans {
+		if err := os.MkdirAll(filepath.Dir(plan.destination), 0700); err != nil {
 			return err
 		}
-		if runtime.GOOS == "windows" {
-			key := registryKey(entry.browser)
-			cmd := exec.Command("reg", "add", key, "/ve", "/t", "REG_SZ", "/d", destination, "/f")
+		if err := os.WriteFile(plan.destination, plan.data, 0600); err != nil {
+			return err
+		}
+		if goos == "windows" {
+			key := registryKey(plan.browser)
+			cmd := exec.Command("reg", "add", key, "/ve", "/t", "REG_SZ", "/d", plan.destination, "/f")
 			if output, err := cmd.CombinedOutput(); err != nil {
-				return fmt.Errorf("register %s: %s: %w", entry.browser, output, err)
+				return fmt.Errorf("register %s: %s: %w", plan.browser, output, err)
 			}
 		}
-		fmt.Println(entry.browser+":", destination)
+		fmt.Println(plan.browser+":", plan.destination)
 	}
 	return nil
 }
@@ -141,10 +154,6 @@ func newManifest(host, browser, id string) (hostManifest, error) {
 		return m, errors.New("unsupported browser")
 	}
 	return m, nil
-}
-
-func manifestPath(home, browser string) (string, error) {
-	return manifestPathForOS(home, browser, runtime.GOOS)
 }
 
 func manifestPathForOS(home, browser, goos string) (string, error) {

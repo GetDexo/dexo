@@ -26,6 +26,46 @@ func TestManifestRestrictions(t *testing.T) {
 	}
 }
 
+func TestInstallPreflightsAllBrowsersBeforeWriting(t *testing.T) {
+	home := t.TempDir()
+	host := filepath.Join(home, "dexo-native-host")
+	if err := os.WriteFile(host, []byte("host"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("a", 32)
+	chromePath, err := manifestPathForOS(home, "chrome", "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := installInto(host, id, "invalid", false, home, "linux", nil); err == nil {
+		t.Fatal("accepted invalid Edge ID")
+	}
+	if _, err := os.Stat(chromePath); !os.IsNotExist(err) {
+		t.Fatalf("Chrome registration was written before Edge ID validation: %v", err)
+	}
+
+	edgePath, err := manifestPathForOS(home, "edge", "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(edgePath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	foreign := []byte(`{"name":"someone.else","path":"/bin/false","type":"stdio"}`)
+	if err := os.WriteFile(edgePath, foreign, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := installInto(host, id, id, false, home, "linux", nil); err == nil {
+		t.Fatal("accepted foreign Edge manifest")
+	}
+	if _, err := os.Stat(chromePath); !os.IsNotExist(err) {
+		t.Fatalf("Chrome registration was written before Edge ownership check: %v", err)
+	}
+	if data, err := os.ReadFile(edgePath); err != nil || string(data) != string(foreign) {
+		t.Fatalf("foreign Edge manifest changed: %q, %v", data, err)
+	}
+}
+
 func writeManifestForTest(t *testing.T, home, goos, browser string) string {
 	t.Helper()
 	path, err := manifestPathForOS(home, browser, goos)
@@ -105,6 +145,26 @@ func TestWindowsInstallRefusesForeignRegistryValue(t *testing.T) {
 	registry[registryKey("chrome")] = destination
 	if err := checkRegistrationOwnership(registry, "chrome", destination); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWindowsInstallPreflightsAllRegistryValues(t *testing.T) {
+	home := t.TempDir()
+	host := filepath.Join(home, "dexo-native-host.exe")
+	if err := os.WriteFile(host, []byte("host"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("a", 32)
+	registry := fakeRegistry{registryKey("edge"): filepath.Join(home, "foreign-edge.json")}
+	if err := installInto(host, id, id, false, home, "windows", registry); err == nil {
+		t.Fatal("accepted foreign Edge registry value")
+	}
+	chromePath, err := manifestPathForOS(home, "chrome", "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(chromePath); !os.IsNotExist(err) {
+		t.Fatalf("Chrome registration was written before Edge registry check: %v", err)
 	}
 }
 
