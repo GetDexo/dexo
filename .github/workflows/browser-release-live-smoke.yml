@@ -62,3 +62,7 @@ jobs:
         env:
           DEXO_CHROME_NO_SANDBOX: '1'
         run: node scripts/chromium_live_smoke.mjs
+      - name: Exercise collected links from public package scripts with fixture-only host grant
+        env:
+          DEXO_CHROME_NO_SANDBOX: '1'
+        run: node scripts/chromium_live_smoke.mjs --test-collected-links

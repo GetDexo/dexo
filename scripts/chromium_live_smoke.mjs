@@ -23,6 +23,7 @@ const extensionArchive = process.env.DEXO_EXTENSION_ARCHIVE;
 const captureQueue = process.argv.includes("--capture-store-assets");
 const capturePopupOnly = process.argv.includes("--capture-popup-only");
 const promptDownloadPermission = process.argv.includes("--prompt-download-permission");
+const testCollectedLinks = process.argv.includes("--test-collected-links");
 const captureStoreAssets = captureQueue || capturePopupOnly;
 if (edgeMode && captureStoreAssets) throw new Error("Store screenshot capture is supported only with Chrome for Testing.");
 if (extensionArchive && captureStoreAssets) throw new Error("Package smoke cannot capture store assets.");
@@ -32,8 +33,11 @@ if (promptDownloadPermission && (!extensionArchive || captureStoreAssets || !pro
 if (extensionArchive && (process.platform === "win32" || !path.isAbsolute(extensionArchive))) {
   throw new Error("DEXO_EXTENSION_ARCHIVE requires an absolute ZIP path on macOS or Linux.");
 }
-if ((captureQueue && capturePopupOnly) || process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-assets", "--capture-popup-only", "--prompt-download-permission"].includes(argument))) {
-  throw new Error("Choose --capture-store-assets, --capture-popup-only, or --prompt-download-permission.");
+if (testCollectedLinks && (!extensionArchive || promptDownloadPermission || captureStoreAssets)) {
+  throw new Error("--test-collected-links requires DEXO_EXTENSION_ARCHIVE and cannot be combined with another smoke mode.");
+}
+if ((captureQueue && capturePopupOnly) || process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-assets", "--capture-popup-only", "--prompt-download-permission", "--test-collected-links"].includes(argument))) {
+  throw new Error("Choose --capture-store-assets, --capture-popup-only, --prompt-download-permission, or --test-collected-links.");
 }
 // The smoke checks the missing-host path before installing an isolated host.
 // Avoid sending either request to a user's host if the browser resolves manifests outside HOME.
@@ -174,9 +178,11 @@ try {
   } else await cp(sourceExtension, extension, { recursive: true });
   const manifestPath = path.join(extension, "manifest.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  // Headless Chrome cannot accept the optional-permission prompt. The normal
-  // handoff smoke pregrants it in a disposable copy. Package smoke keeps the
-  // uploaded ZIP unchanged and exercises explicit handoff only.
+  // Headless Chrome cannot accept the optional-permission prompt or grant
+  // activeTab through a CDP-opened popup. The normal package handoff smoke
+  // keeps the uploaded ZIP unchanged. The separate collected-links mode uses
+  // that ZIP's scripts but grants only this disposable fixture origin in its
+  // unpacked manifest copy, without changing the public archive.
   if (!extensionArchive) {
     manifest.permissions.push("downloads");
     manifest.optional_permissions = manifest.optional_permissions.filter((permission) => permission !== "downloads");
@@ -187,6 +193,12 @@ try {
   } else {
     assert.ok(manifest.optional_permissions?.includes("downloads"));
     assert.ok(!manifest.permissions.includes("downloads"));
+    if (testCollectedLinks) {
+      assert.ok(!manifest.host_permissions?.length, "public archive should not request persistent host access");
+      manifest.host_permissions = ["http://127.0.0.1/*"];
+      await writeFile(manifestPath, JSON.stringify(manifest));
+      console.log(`${browserName} collected-links smoke uses the verified archive's scripts with a fixture-only host grant in a disposable manifest copy.`);
+    }
   }
   const dxo = build("dxo", "./cmd/dxo");
   const nativeHost = build("dexo-native-host", "./cmd/dexo-native-host");
@@ -341,7 +353,7 @@ try {
   console.log(`Native host queued Dexo job ${job.id}; Dexo downloaded the local HTTP fixture and popup refreshed its completed status.`);
   if (!extensionArchive) assert.equal(await popup.evaluate('document.querySelector("#connection-setup").hidden'), true);
 
-  if (!extensionArchive && !captureStoreAssets) {
+  if ((!extensionArchive || testCollectedLinks) && !captureStoreAssets) {
     const pageTarget = await root.call("Target.createTarget", { url: `http://127.0.0.1:${fixture.address().port}/page` });
     await root.call("Target.activateTarget", { targetId: pageTarget.targetId });
     await popup.evaluate('document.querySelector("#collect-links").click()');
@@ -358,6 +370,20 @@ try {
     });
     assert.match(bulkJob.id, /^[0-9a-f]{12}$/);
     assert.equal(await popup.evaluate(`(async () => (await chrome.storage.local.get({recentJobs:[]})).recentJobs.some(entry => entry.url === ${JSON.stringify(`${fixtureURL}?bulk=2`)}))()`), false);
+    const bulkState = await until("selected page-link job completed", async () => {
+      const reply = await fetch(`http://127.0.0.1:39009/v1/jobs/${bulkJob.id}`, {
+        headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(500),
+      });
+      if (!reply.ok) return false;
+      const state = await reply.json();
+      return state.state === "completed" && state.url === bulkURL ? state : false;
+    });
+    assert.equal(await readFile(bulkState.output, "utf8"), "dexo smoke fixture");
+    const queue = await fetch("http://127.0.0.1:39009/v1/jobs?all=true", {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(500),
+    });
+    assert.equal(queue.status, 200);
+    assert.equal((await queue.json()).some((entry) => entry.url === `${fixtureURL}?bulk=2`), false);
     console.log(`Explicit page-link collection queued only selected fixture ${bulkJob.id}.`);
   }
 
@@ -563,7 +589,11 @@ try {
   console.log(`Opt-in browser download ${canceled.id} was canceled after Dexo queued ${handedOff.id}; Dexo completed the fixture.`);
   browserPage.close();
   } else {
-    console.log(`Unmodified ${browserName} extension archive passed explicit native-host handoff; optional Downloads permission remains ungranted.`);
+    if (testCollectedLinks) {
+      console.log(`${browserName} public-archive scripts passed explicit handoff and selected-link collection with fixture-only host access; optional Downloads permission remains ungranted.`);
+    } else {
+      console.log(`Unmodified ${browserName} extension archive passed explicit native-host handoff; optional Downloads permission remains ungranted.`);
+    }
   }
 } catch (error) {
   console.error(error);
