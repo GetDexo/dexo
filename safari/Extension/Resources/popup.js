@@ -14,6 +14,7 @@ const collectedList = document.querySelector("#collected-links");
 const addSelectedButton = document.querySelector("#add-selected-links");
 const linksStatus = document.querySelector("#links-status");
 let collectedLinks = [];
+let collectedTab = null;
 const connectionSetup = document.querySelector("#connection-setup");
 const connectionStatus = document.querySelector("#connection-status");
 const retryConnection = document.querySelector("#retry-connection");
@@ -58,7 +59,11 @@ function storageGet() {
 
 function storageSet(value) {
   if (isFirefox) return api.storage.local.set(value);
-  return new Promise((resolve) => api.storage.local.set(value, resolve));
+  return new Promise((resolve, reject) => api.storage.local.set(value, () => {
+    const error = api.runtime.lastError;
+    if (error) reject(new Error(error.message));
+    else resolve();
+  }));
 }
 
 function activeTab() {
@@ -136,10 +141,12 @@ async function collectLinks() {
     const results = await executeLinkCollector(tab.id);
     const list = results?.[0]?.result;
     if (!Array.isArray(list)) throw new Error("The browser could not inspect this page.");
+    collectedTab = { id: tab.id, url: tab.url };
     collectedLinks = list.filter((entry) => entry && typeof entry.url === "string" && validURL(entry.url, "enqueue")).slice(0, 200);
     renderCollectedLinks();
     linksStatus.textContent = collectedLinks.length ? "Choose links to add to Dexo." : "No downloadable HTTP or FTP links were found on this page.";
   } catch (error) {
+    collectedTab = null;
     collectedLinks = [];
     renderCollectedLinks();
     linksStatus.textContent = `Could not inspect this page: ${error.message}`;
@@ -155,6 +162,21 @@ async function addSelectedLinks() {
     linksStatus.classList.add("error");
     return;
   }
+  try {
+    const tab = await activeTab();
+    if (!collectedTab || tab?.id !== collectedTab.id || tab.url !== collectedTab.url) {
+      collectedTab = null;
+      collectedLinks = [];
+      renderCollectedLinks();
+      linksStatus.textContent = "Page changed. Collect links again.";
+      linksStatus.classList.add("error");
+      return;
+    }
+  } catch {
+    linksStatus.textContent = "Could not check this page. Collect links again.";
+    linksStatus.classList.add("error");
+    return;
+  }
   addSelectedButton.disabled = true;
   collectButton.disabled = true;
   linksStatus.classList.remove("error");
@@ -163,19 +185,21 @@ async function addSelectedLinks() {
   let failed = 0;
   for (const link of selected) {
     if (!validURL(link.url, "enqueue")) { failed++; continue; }
+    let reply;
     try {
-      const reply = await native({ type: "enqueue", url: link.url });
-      if (!reply?.ok || !reply.job_id) { failed++; continue; }
-      const { recentJobs = [] } = await storageGet();
-      await storageSet({ recentJobs: [{ id: reply.job_id, kind: "File", url: link.url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });
-      link.selected = false;
-      queued++;
-      linksStatus.textContent = `Queued ${queued} of ${selected.length} selected links…`;
+      reply = await native({ type: "enqueue", url: link.url });
     } catch (error) {
       failed += selected.length - queued - failed;
-      showConnectionSetup();
       break;
     }
+    if (!reply?.ok || !reply.job_id) { failed++; continue; }
+    link.selected = false;
+    queued++;
+    linksStatus.textContent = `Queued ${queued} of ${selected.length} selected links…`;
+    try {
+      const { recentJobs = [] } = await storageGet();
+      await storageSet({ recentJobs: [{ id: reply.job_id, kind: "File", url: link.url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });
+    } catch { /* Native confirmation is authoritative; recent history is best effort. */ }
   }
   renderCollectedLinks();
   linksStatus.textContent = `Queued ${queued} link${queued === 1 ? "" : "s"}${failed ? `; ${failed} not queued. Keep those selected and retry.` : "."}`;

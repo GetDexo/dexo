@@ -41,6 +41,8 @@ function popupFixture(source, firefox = false, initialPingAvailable = true, tabU
   document.querySelector = (selector) => nodes.get(selector);
   let resolveNative;
   let pingAvailable = initialPingAvailable;
+  let currentTabURL = tabURL;
+  let recentWriteFailures = 0;
   const runtime = { id: "abcdefghijklmnop", sendNativeMessage: null };
   const sendNativeMessage = (_host, request, callback) => {
     if (request.type === "ping") {
@@ -68,6 +70,14 @@ function popupFixture(source, firefox = false, initialPingAvailable = true, tabU
       callback(result);
     },
     set(value, callback) {
+      if (value.recentJobs && recentWriteFailures > 0) {
+        recentWriteFailures--;
+        if (firefox) return Promise.reject(new Error("Storage unavailable"));
+        runtime.lastError = { message: "Storage unavailable" };
+        callback();
+        delete runtime.lastError;
+        return;
+      }
       Object.assign(state, value);
       if (firefox) return Promise.resolve();
       callback();
@@ -87,13 +97,13 @@ function popupFixture(source, firefox = false, initialPingAvailable = true, tabU
     callback(results);
   } };
   const api = { runtime, storage: { local: storage }, permissions, scripting, tabs: { query(_query, callback) {
-    const tabs = [{ id: 7, url: tabURL }];
+    const tabs = [{ id: 7, url: currentTabURL }];
     return firefox ? Promise.resolve(tabs) : callback(tabs);
   } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, source), "utf8"), {
     document, URL, ...(firefox ? { browser: api } : { chrome: api }),
   });
-  return { document, nodes, button, listeners, nativeRequests, scriptRequests, reply: (value) => resolveNative(value), setPingAvailable: (value) => { pingAvailable = value; } };
+  return { document, nodes, button, listeners, nativeRequests, scriptRequests, reply: (value) => resolveNative(value), setPingAvailable: (value) => { pingAvailable = value; }, setTabURL: (value) => { currentTabURL = value; }, failNextRecentWrite: () => { recentWriteFailures++; } };
 }
 
 for (const [name, source, firefox] of [
@@ -157,6 +167,42 @@ for (const [name, source, firefox] of [
     await popup.listeners.get("collect-links:click")();
     assert.equal(popup.nodes.get("#collected-links").children.length, 1);
     assert.equal(popup.nativeRequests.length, 0);
+  });
+
+  test(`${name} keeps a confirmed job unselected when recent history cannot be saved`, async () => {
+    const url = "https://example.com/report.pdf";
+    const popup = popupFixture(source, firefox, true, "https://example.com/", [{ url, label: "Report" }]);
+    await popup.listeners.get("collect-links:click")();
+    const checkbox = popup.nodes.get("#collected-links").children[0].children[0].children[0];
+    checkbox.checked = true;
+    checkbox.dispatch("change");
+    popup.failNextRecentWrite();
+    const submit = popup.listeners.get("add-selected-links:click")();
+    await new Promise(setImmediate);
+    popup.reply({ ok: true, job_id: "abc123abc123", state: "queued" });
+    await submit;
+    assert.equal(popup.nativeRequests.length, 1);
+    assert.equal(popup.nodes.get("#collected-links").children[0].children[0].children[0].checked, false);
+    assert.equal(popup.nodes.get("#add-selected-links").disabled, true);
+    assert.match(popup.nodes.get("#links-status").textContent, /^Queued 1 link\.$/);
+    assert.equal(popup.nodes.get("#connection-setup").hidden, true);
+    await popup.listeners.get("add-selected-links:click")();
+    assert.equal(popup.nativeRequests.length, 1);
+  });
+
+  test(`${name} does not queue links collected before page navigation`, async () => {
+    const popup = popupFixture(source, firefox, true, "https://example.com/", [
+      { url: "https://example.com/report.pdf", label: "Report" },
+    ]);
+    await popup.listeners.get("collect-links:click")();
+    const checkbox = popup.nodes.get("#collected-links").children[0].children[0].children[0];
+    checkbox.checked = true;
+    checkbox.dispatch("change");
+    popup.setTabURL("https://example.com/next");
+    await popup.listeners.get("add-selected-links:click")();
+    assert.equal(popup.nativeRequests.length, 0);
+    assert.equal(popup.nodes.get("#collected-links").children.length, 0);
+    assert.match(popup.nodes.get("#links-status").textContent, /Page changed\. Collect links again\./);
   });
 
   test(`${name} limits a single bulk action to 50 selected links`, async () => {
