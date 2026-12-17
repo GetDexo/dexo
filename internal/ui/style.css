@@ -67,6 +67,7 @@ button.secondary:hover:not(:disabled){background:var(--accent-soft);filter:none}
 .queue-controls{display:flex;align-items:center;gap:12px}.queue-controls label{margin:0}.queue-controls select{width:auto;max-width:190px;margin:0}.queue-controls .check{font-size:12px}
 .queue-count{font:11px 'JetBrains Mono',ui-monospace,monospace;color:var(--subtle);margin:0 0 12px}
 .job-list{display:grid;gap:0;border-top:1px solid var(--line)}
+.queue-pages{display:flex;justify-content:space-between;gap:12px;margin-top:18px}.queue-pages button{min-height:40px}
 .job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;min-width:0;background:var(--surface);border-bottom:1px solid var(--line);padding:20px 18px}
 .job-title{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .job-name{min-width:0;max-width:100%;margin:0;overflow-wrap:anywhere;font-size:15px;font-weight:800;line-height:1.35}

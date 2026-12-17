@@ -290,6 +290,67 @@ try {
     window.__dexoInstallConfirmation.includes("active downloads") &&
     document.querySelector("#update-message").textContent.includes("/disposable/update-result.txt") &&
     document.activeElement?.id === "update-message"`));
+  await page.evaluate(`(() => {
+    const previousFetch = window.fetch;
+    const now = new Date().toISOString();
+    const jobs = Array.from({ length: 2500 }, (_, index) => ({
+      id: 'bulk-' + index, type: 'file', url: 'https://example.com/file-' + index,
+      output: '/tmp/file-' + index, parts: 1, category: index % 2 ? 'Bulk A' : 'Bulk B',
+      state: 'completed', bytes_done: 0, created_at: new Date(Date.now() + index).toISOString(), updated_at: now,
+    }));
+    window.fetch = (input, options) => new URL(input, location.href).pathname === '/v1/jobs'
+      ? Promise.resolve(new Response(JSON.stringify(jobs), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      : previousFetch(input, options);
+    window.__dexoRestoreQueueFetch = () => { window.fetch = previousFetch; };
+  })()`);
+  await page.evaluate("refresh()");
+  assert.deepEqual(await page.evaluate(`({
+    cards: document.querySelectorAll('#jobs [data-job-id]').length,
+    newest: document.querySelector('#jobs [data-job-id]')?.dataset.jobId,
+    count: document.querySelector('#queue-count').textContent,
+    older: !document.querySelector('#queue-older').classList.contains('hidden'),
+    newer: !document.querySelector('#queue-newer').classList.contains('hidden'),
+  })`), { cards: 100, newest: 'bulk-2499', count: '100 of 2500 jobs shown, page 1 of 25, newest first', older: true, newer: false },
+  'large queue rendered more than one page or hid the newest job');
+  await page.evaluate("document.querySelector('#queue-older').click()");
+  await until("second large-queue page", async () => page.evaluate(`
+    document.querySelectorAll('#jobs [data-job-id]').length === 100 &&
+    document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-2399' &&
+    document.querySelector('#queue-count').textContent === '100 of 2500 jobs shown, page 2 of 25, newest first'`));
+  await page.evaluate("document.querySelector('#queue-newer').click()");
+  await until("newer large-queue page", async () => page.evaluate(`
+    document.querySelectorAll('#jobs [data-job-id]').length === 100 &&
+    document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-2499'`));
+  for (let pageNumber = 2; pageNumber <= 25; pageNumber++) {
+    await page.evaluate("document.querySelector('#queue-older').click()");
+    await until(`large-queue page ${pageNumber}`, async () => page.evaluate(`
+      document.querySelectorAll('#jobs [data-job-id]').length === 100 &&
+      document.querySelector('#queue-count').textContent.includes('page ${pageNumber} of 25')`));
+  }
+  assert.deepEqual(await page.evaluate(`({
+    oldest: document.querySelector('#jobs [data-job-id]')?.dataset.jobId,
+    olderHidden: document.querySelector('#queue-older').classList.contains('hidden'),
+    newerVisible: !document.querySelector('#queue-newer').classList.contains('hidden'),
+  })`), { oldest: 'bulk-99', olderHidden: true, newerVisible: true },
+  'paging through all 2,500 jobs lost the oldest page or grew the DOM');
+  await page.evaluate(`(() => {
+    const filter = document.querySelector('#category-filter');
+    filter.value = 'category:Bulk A';
+    filter.dispatchEvent(new Event('change'));
+  })()`);
+  await until("large-queue category resets the visible page", async () => page.evaluate(`
+    document.querySelectorAll('#jobs [data-job-id]').length === 100 &&
+    document.querySelector('#queue-count').textContent === '100 of 1250 jobs shown, page 1 of 13, newest first' &&
+    document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-2499'`));
+  await page.evaluate(`(() => {
+    window.__dexoRestoreQueueFetch();
+    const filter = document.querySelector('#category-filter');
+    filter.value = '';
+    filter.dispatchEvent(new Event('change'));
+  })()`);
+  await until("real queue restored after large-queue check", async () => page.evaluate(`
+    document.querySelectorAll('#jobs [data-job-id]').length === 1 &&
+    document.querySelector('#jobs [data-job-id]')?.dataset.jobId === '${id}'`));
   console.log(`Chrome UI added, paused, resumed, and completed ${id} (${downloaded.length} exact bytes) through isolated Dexo service`);
 } catch (error) {
   console.error(`Dexo UI live smoke failed: ${error.stack || error}\n${logs}`);

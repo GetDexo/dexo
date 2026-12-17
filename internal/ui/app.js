@@ -3,6 +3,8 @@ let token = sessionStorage.getItem("dexoToken");
 const jobsNode = document.getElementById("jobs");
 const listMessage = document.getElementById("list-message");
 const queueCount = document.getElementById("queue-count");
+const queueNewer = document.getElementById("queue-newer");
+const queueOlder = document.getElementById("queue-older");
 const formMessage = document.getElementById("form-message");
 const form = document.getElementById("add-form");
 const batchForm = document.getElementById("batch-form");
@@ -17,6 +19,8 @@ const updateRelease = document.getElementById("update-release");
 let checkedUpdateVersion = "";
 let refreshSerial = 0;
 let renderedJobs = "";
+const queuePageSize = 100;
+let queuePage = 0;
 const torrentMessage = document.getElementById("torrent-files-message");
 const torrentList = document.getElementById("torrent-file-list");
 let torrentPreview = null;
@@ -231,7 +235,20 @@ async function refresh() {
       categoryFilter.value = selected;
       if (categoryFilter.selectedIndex < 0) categoryFilter.value = "";
     }
-    const visible = jobs.filter(job => !categoryFilter.value || (categoryFilter.value === "uncategorized" ? !job.category : job.category === categoryFilter.value.slice(9)));
+    const filtered = jobs.filter(job => !categoryFilter.value || (categoryFilter.value === "uncategorized" ? !job.category : job.category === categoryFilter.value.slice(9)));
+    // New jobs stay visible by default. Render one fixed-size page so polling
+    // never grows a multi-thousand-card DOM, even after paging through history.
+    const pageCount = Math.max(1, Math.ceil(filtered.length / queuePageSize));
+    queuePage = Math.min(queuePage, pageCount - 1);
+    const end = filtered.length - queuePage * queuePageSize;
+    const start = Math.max(0, end - queuePageSize);
+    const visible = filtered.slice(start, end).reverse();
+    queueNewer.classList.toggle("hidden", queuePage === 0);
+    queueOlder.classList.toggle("hidden", queuePage >= pageCount - 1);
+    const count = pageCount === 1
+      ? `${visible.length} job${visible.length === 1 ? "" : "s"} shown${visible.length ? ", newest first" : ""}`
+      : `${visible.length} of ${filtered.length} jobs shown, page ${queuePage + 1} of ${pageCount}, newest first`;
+    if (queueCount.textContent !== count) queueCount.textContent = count;
     // Byte counters and timestamps update often. Keep existing controls in the
     // DOM so a focused action is not replaced and announced on every poll.
     const snapshot = JSON.stringify(visible.map(({ bytes_done, total_bytes, updated_at, ...job }) => job));
@@ -248,8 +265,6 @@ async function refresh() {
     jobsNode.replaceChildren(...cards);
     renderedJobs = snapshot;
     if (!visible.length) jobsNode.append(textElement("div", "empty", jobs.length ? "No downloads in this category." : "No downloads yet. Add one above."));
-    const count = `${visible.length} job${visible.length === 1 ? "" : "s"} shown`;
-    if (queueCount.textContent !== count) queueCount.textContent = count;
     if (focused) {
       const card = cards.find(node => node.dataset.jobId === focused.id);
       const target = focused.summary ? card?.querySelector("summary") : [...(card?.querySelectorAll("[data-job-action]") || [])].find(node => node.dataset.jobAction === focused.action);
@@ -550,8 +565,18 @@ installUpdateButton.addEventListener("click", async () => {
   }
 });
 document.getElementById("refresh").addEventListener("click", refresh);
-document.getElementById("show-all").addEventListener("change", refresh);
-document.getElementById("category-filter").addEventListener("change", refresh);
+document.getElementById("show-all").addEventListener("change", () => { queuePage = 0; refresh(); });
+document.getElementById("category-filter").addEventListener("change", () => { queuePage = 0; refresh(); });
+queueOlder.addEventListener("click", async () => {
+  queuePage++;
+  await refresh();
+  (jobsNode.querySelector("summary") || jobsNode).focus();
+});
+queueNewer.addEventListener("click", async () => {
+  queuePage = Math.max(0, queuePage - 1);
+  await refresh();
+  (jobsNode.querySelector("summary") || jobsNode).focus();
+});
 async function initialize() {
   if (launchCode) {
     try { token = await DexoBootstrap.exchangeLaunchCode(launchCode); }

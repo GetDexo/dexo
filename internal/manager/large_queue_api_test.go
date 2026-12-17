@@ -17,8 +17,8 @@ import (
 // Exercises a persisted queue larger than the regular scheduler stress test.
 // Seeding one snapshot keeps the test focused on
 // restart, scheduling, and the same authenticated API used by CLI and UI.
-func TestThousandJobQueueAPIAndRestart(t *testing.T) {
-	const count = 1000
+func TestMultiThousandJobQueueAPIAndRestart(t *testing.T) {
+	const count = 2500
 	const concurrent = 16
 	dir := t.TempDir()
 	m, err := Open(dir)
@@ -175,5 +175,42 @@ func TestThousandJobQueueAPIAndRestart(t *testing.T) {
 	}
 	if got, err := reopened.Get(pausedID); err != nil || got.State != Queued {
 		t.Fatalf("resumed job after restart = %+v, %v", got, err)
+	}
+}
+
+func TestQueueAPIStableOrderForSameCreationTime(t *testing.T) {
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Now().UTC()
+	for i := 0; i < 200; i++ {
+		id := fmt.Sprintf("%012x", i+1)
+		m.jobs[id] = &Job{ID: id, Type: "file", URL: "https://example.com/file",
+			Output: "/tmp/file", State: Completed, CreatedAt: created, UpdatedAt: created}
+	}
+	const token = "stable-order-test-token"
+	handler := Handler(m, token)
+	for attempt := 0; attempt < 10; attempt++ {
+		r := httptest.NewRequest(http.MethodGet, "/v1/jobs?all=true", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("list returned %d: %s", w.Code, w.Body.String())
+		}
+		var jobs []Job
+		if err := json.Unmarshal(w.Body.Bytes(), &jobs); err != nil {
+			t.Fatal(err)
+		}
+		if len(jobs) != 200 {
+			t.Fatalf("list returned %d jobs", len(jobs))
+		}
+		for i, job := range jobs {
+			want := fmt.Sprintf("%012x", i+1)
+			if job.ID != want {
+				t.Fatalf("attempt %d position %d = %s, want %s", attempt, i, job.ID, want)
+			}
+		}
 	}
 }

@@ -6,6 +6,8 @@ The launcher is a portable Go executable included in the macOS, Linux, and Windo
 
 The launch URL contains a one-minute, one-time code in its fragment rather than the persistent service token. The UI removes the fragment and exchanges the code with the loopback service, then keeps the token in browser session storage for reloads. The service binds to `127.0.0.1`, checks the API token on ordinary calls, and requires the UI origin for code exchange.
 
+The Queue shows the newest 100 jobs first. Use **Older jobs** and **Newer jobs** to move through additional 100-job pages; category and finished-job filters apply to the full queue and return to the newest page when changed. Each page keeps the rendered job cards bounded while the CLI and authenticated API can still list the full history.
+
 ## Live UI control smoke
 
 From the repository root, with Go, Node 24+, and [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) installed, run:
