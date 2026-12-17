@@ -251,6 +251,67 @@ func TestRunWithResultRejectsMissingReportedFile(t *testing.T) {
 	}
 }
 
+func TestValidateDownloadedFileResolvesOutputDirectory(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "downloads")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "downloads-link")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+	inside := filepath.Join(dir, "video.mp4")
+	if err := os.WriteFile(inside, []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{inside, filepath.Join(alias, "video.mp4")} {
+		if err := validateDownloadedFile(alias, file); err != nil {
+			t.Fatalf("file %q under symlinked output directory: %v", file, err)
+		}
+	}
+
+	outside := filepath.Join(root, "outside.mp4")
+	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{filepath.Join(dir, "escape.mp4"), filepath.Join(alias, "escape2.mp4")} {
+		if err := os.Symlink(outside, link); err != nil {
+			t.Skipf("file symlinks unavailable: %v", err)
+		}
+		if err := validateDownloadedFile(alias, link); err == nil || !strings.Contains(err.Error(), "outside the output directory") {
+			t.Fatalf("accepted symlink escape %q: %v", link, err)
+		}
+	}
+}
+
+func TestRunWithResultAcceptsResolvedPathForSymlinkedDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test fixture")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "downloads")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "downloads-link")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+	output := filepath.Join(dir, "video.mp4")
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf video > \"$DEXO_OUTPUT\"\nprintf 'DEXO_FILE\\t%s\\n' \"$DEXO_OUTPUT\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DEXO_OUTPUT", output)
+	files, err := RunWithResult(context.Background(), Config{URL: "https://example.com/watch", Dir: alias})
+	if err != nil || !reflect.DeepEqual(files, []string{output}) {
+		t.Fatalf("resolved output under symlinked directory = %q, %v", files, err)
+	}
+}
+
 func TestAudioRunReportsMissingFFmpegBeforeExtractorStarts(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell test fixture")

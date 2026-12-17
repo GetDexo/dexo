@@ -318,7 +318,18 @@ func validateDownloadedFile(dir, file string) error {
 	if err != nil {
 		return err
 	}
-	rel, err := filepath.Rel(base, file)
+	// yt-dlp can report the resolved path even when the user selected a
+	// symlinked output directory. Compare the actual filesystem locations,
+	// which also prevents a reported file symlink from escaping that directory.
+	base, err = filepath.EvalSymlinks(base)
+	if err != nil {
+		return err
+	}
+	resolved, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(base, resolved)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return errors.New("path is outside the output directory")
 	}
