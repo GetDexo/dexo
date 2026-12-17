@@ -97,17 +97,7 @@ Chrome and Edge require these privacy answers to match the public policy.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
-The exact public v0.2.14 Edge ZIP passed a [real Edge optional Downloads
-permission and handoff smoke](https://github.com/GetDexo/dexo/actions/runs/49920550495).
-The run captured the browser prompt and confirmed that a browser download was
-canceled only after Dexo queued the job and completed the local test file.
-This is runtime evidence for the reviewer notes, not a marketplace submission.
-The corresponding [Chrome permission run](https://github.com/GetDexo/dexo/actions/runs/49920534120)
-and [Firefox permission run](https://github.com/GetDexo/dexo/actions/runs/49920566646)
-also passed with the exact public v0.2.14 packages. Each accepted the browser's
-real Downloads prompt and checked that Dexo completed the local fixture after
-queue confirmation and browser-copy cancellation. Store signing, review, and
-installation are still separate steps.
+The exact public v0.2.17 [Chrome and Edge ZIPs](https://github.com/GetDexo/dexo/actions/runs/49943052174) passed real-browser native-host handoff. The [Chrome](https://github.com/GetDexo/dexo/actions/runs/49943064392) and [Edge](https://github.com/GetDexo/dexo/actions/runs/49943076665) optional Downloads permission runs accepted the real browser prompts and verified that Dexo wrote the local fixture bytes after queue confirmation. The public Firefox XPI passed [optional permission handoff](https://github.com/GetDexo/dexo/actions/runs/49943519053) and a separate [temporary install](https://github.com/GetDexo/dexo/actions/runs/49943097764) on Windows. These checks use disposable profiles and native hosts; they do not verify store signing, review, or marketplace installation.
 
 Firefox's manifest declares required `browsingActivity` because a selected
 URL is sent to a native app. Firefox 140+ is the supported minimum for its
@@ -172,16 +162,7 @@ separate from the desktop archive `SHA256SUMS`. The artifacts make manual
 store uploads and development testing easier, but are not signed or published
 by GitHub. The store publisher must upload and submit each package separately.
 
-The exact v0.2.14 Firefox XPI contents passed `web-ext` 10.10.0 lint with zero
-errors and one
-`KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning. Dexo targets desktop
-Firefox and does not declare `gecko_android`; [Mozilla's manifest reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings)
-says that omitting it leaves the extension available only on desktop Firefox.
-Do not advertise Android compatibility or raise the desktop minimum version
-solely to silence this warning. This check used the deterministic package built
-with `--version v0.2.14` and extracted to a temporary directory before running
-`pnpm dlx web-ext lint --source-dir DIR --output json`. Re-run the linter and
-review AMO's response when submitting a newer package.
+The exact public v0.2.17 Firefox XPI passed `web-ext` lint with zero errors and one `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning. Dexo targets desktop Firefox and does not declare `gecko_android`; [Mozilla’s manifest reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings) says that omitting it leaves the extension available only on desktop Firefox. The linter reported manifest version 3, add-on ID `bridge@getdexo.net`, and version `0.2.17`. Review AMO’s response when submitting the package; do not advertise Android compatibility or raise the desktop minimum solely to silence the warning.
 
 ### Reproduce the Chrome/Edge screenshots
 
