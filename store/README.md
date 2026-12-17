@@ -98,9 +98,9 @@ Chrome and Edge require these privacy answers to match the public policy.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
-The exact public v0.2.23 [Chrome and Edge ZIPs](https://github.com/GetDexo/dexo/actions/runs/49972022807) passed real-browser native-host handoff. The [Chrome](https://github.com/GetDexo/dexo/actions/runs/49959131431) and [Edge](https://github.com/GetDexo/dexo/actions/runs/49959137307) optional Downloads permission runs accepted the real browser prompts on v0.2.20 and verified that Dexo wrote the local fixture bytes after queue confirmation. The public v0.2.23 Firefox XPI passed [optional permission and native-host handoff](https://github.com/GetDexo/dexo/actions/runs/49972026123) on Windows. These checks use disposable profiles and native hosts; they do not verify store signing, review, or marketplace installation.
+The exact public v0.2.24 [Chrome and Edge ZIPs](https://github.com/GetDexo/dexo/actions/runs/49976123704) passed real-browser native-host handoff. The [Chrome](https://github.com/GetDexo/dexo/actions/runs/49976139231) and [Edge](https://github.com/GetDexo/dexo/actions/runs/49976144255) optional Downloads permission runs accepted the real browser prompts on v0.2.24 and verified that Dexo wrote the local fixture bytes after queue confirmation. The public v0.2.24 Firefox XPI passed [optional permission and native-host handoff](https://github.com/GetDexo/dexo/actions/runs/49976128160) on Windows. These checks use disposable profiles and native hosts; they do not verify store signing, review, or marketplace installation.
 
-The v0.2.23 public Firefox XPI passed a [first-run setup check](https://github.com/GetDexo/dexo/actions/runs/49972029354): with no host registered, the popup showed setup guidance and its add-on ID; after host registration and Retry, it queued and completed a fixture with exact bytes. This tests the upload artifact's onboarding path, not a Mozilla-signed AMO install.
+The v0.2.24 public Firefox XPI passed a [first-run setup check](https://github.com/GetDexo/dexo/actions/runs/49976132050): with no host registered, the popup showed setup guidance and its add-on ID; after host registration and Retry, it queued and completed a fixture with exact bytes. This tests the upload artifact's onboarding path, not a Mozilla-signed AMO install.
 
 Firefox's manifest declares required `browsingActivity` because a selected
 URL is sent to a native app. Firefox 140+ is the supported minimum for its
@@ -139,8 +139,8 @@ changes.
 
 ```sh
 python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
-python3 scripts/package_extensions.py --version v0.2.23 --output dist/extensions
-python3 scripts/validate_store_upload.py --version v0.2.23 --output dist/extensions
+python3 scripts/package_extensions.py --version v0.2.24 --output dist/extensions
+python3 scripts/validate_store_upload.py --version v0.2.24 --output dist/extensions
 ```
 
 The build writes deterministic unsigned `dexo-chrome.zip`, `dexo-edge.zip`,
