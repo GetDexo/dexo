@@ -426,13 +426,36 @@ try {
   })()`);
   await until("large-queue category resets the visible page", async () => page.evaluate(`
     document.querySelectorAll('#jobs [data-job-id]').length === 100 &&
-    document.querySelector('#queue-count').textContent === '100 of 1250 jobs shown, page 1 of 13, newest first' &&
+    document.querySelector('#queue-count').textContent === '100 of 1250 matching jobs shown, page 1 of 13, newest first' &&
     document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-2499'`));
+  await page.evaluate(`(() => {
+    const search = document.querySelector('#queue-search');
+    search.focus();
+    search.value = 'FILE-1733';
+    search.dispatchEvent(new Event('input'));
+  })()`);
+  await until("search finds an older job across all pages", async () => page.evaluate(`
+    document.querySelectorAll('#jobs [data-job-id]').length === 1 &&
+    document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-1733' &&
+    document.querySelector('#queue-count').textContent === '1 matching job shown, newest first' &&
+    document.activeElement?.id === 'queue-search'`));
+  await page.evaluate(`(() => {
+    const search = document.querySelector('#queue-search');
+    search.value = 'no-such-download';
+    search.dispatchEvent(new Event('input'));
+  })()`);
+  await until("search gives a useful empty result", async () => page.evaluate(`
+    document.querySelectorAll('#jobs [data-job-id]').length === 0 &&
+    document.querySelector('#queue-count').textContent === '0 matching jobs shown' &&
+    document.querySelector('#jobs .empty')?.textContent === 'No downloads match these filters.'`));
   await page.evaluate(`(() => {
     window.__dexoRestoreQueueFetch();
     const filter = document.querySelector('#category-filter');
     filter.value = '';
     filter.dispatchEvent(new Event('change'));
+    const search = document.querySelector('#queue-search');
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
   })()`);
   await until("real queue restored after large-queue check", async () => page.evaluate(`
     document.querySelectorAll('#jobs [data-job-id]').length === 1 &&

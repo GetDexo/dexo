@@ -8,6 +8,7 @@
   <script src="/ui/theme.js"></script>
   <link rel="stylesheet" href="/ui/style.css">
   <script src="/ui/batch.js" defer></script>
+  <script src="/ui/queue.js" defer></script>
   <script src="/ui/drop.js" defer></script>
   <script src="/ui/mirrors.js" defer></script>
   <script src="/ui/auth.js" defer></script>
@@ -115,7 +116,7 @@
         </div>
       </section>
       <section class="downloads" aria-labelledby="jobs-title">
-        <div class="section-heading"><h2 id="jobs-title">Queue</h2><div class="queue-controls"><label for="category-filter">Category</label><select id="category-filter" aria-label="Filter by category"><option value="">All categories</option></select><label class="check"><input id="show-all" type="checkbox" checked> Show finished</label></div></div>
+        <div class="section-heading"><h2 id="jobs-title">Queue</h2><div class="queue-controls"><label for="queue-search">Find jobs</label><input id="queue-search" type="search" placeholder="Name, link, or job ID" autocomplete="off"><label for="category-filter">Category</label><select id="category-filter" aria-label="Filter by category"><option value="">All categories</option></select><label class="check"><input id="show-all" type="checkbox" checked> Show finished</label></div></div>
         <p id="list-message" class="message" role="status" aria-live="polite"></p>
         <p id="queue-count" class="queue-count" role="status" aria-live="polite" aria-atomic="true"></p>
         <div id="jobs" class="job-list" role="region" tabindex="-1" aria-label="Download jobs" aria-describedby="queue-count"></div>

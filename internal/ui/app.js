@@ -5,6 +5,7 @@ const listMessage = document.getElementById("list-message");
 const queueCount = document.getElementById("queue-count");
 const queueNewer = document.getElementById("queue-newer");
 const queueOlder = document.getElementById("queue-older");
+const queueSearch = document.getElementById("queue-search");
 const formMessage = document.getElementById("form-message");
 const form = document.getElementById("add-form");
 const batchForm = document.getElementById("batch-form");
@@ -68,6 +69,7 @@ function setConnected(connected) {
   installUpdateButton.disabled = !connected;
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
   document.getElementById("category-filter").disabled = !connected;
+  queueSearch.disabled = !connected;
   document.getElementById("show-all").disabled = !connected;
   updateType();
 }
@@ -238,7 +240,7 @@ async function refresh() {
       categoryFilter.value = selected;
       if (categoryFilter.selectedIndex < 0) categoryFilter.value = "";
     }
-    const filtered = jobs.filter(job => !categoryFilter.value || (categoryFilter.value === "uncategorized" ? !job.category : job.category === categoryFilter.value.slice(9)));
+    const filtered = DexoQueue.filter(jobs, categoryFilter.value, queueSearch.value);
     // New jobs stay visible by default. Render one fixed-size page so polling
     // never grows a multi-thousand-card DOM, even after paging through history.
     const pageCount = Math.max(1, Math.ceil(filtered.length / queuePageSize));
@@ -248,9 +250,10 @@ async function refresh() {
     const visible = filtered.slice(start, end).reverse();
     queueNewer.classList.toggle("hidden", queuePage === 0);
     queueOlder.classList.toggle("hidden", queuePage >= pageCount - 1);
+    const narrowed = Boolean(categoryFilter.value || queueSearch.value.trim());
     const count = pageCount === 1
-      ? `${visible.length} job${visible.length === 1 ? "" : "s"} shown${visible.length ? ", newest first" : ""}`
-      : `${visible.length} of ${filtered.length} jobs shown, page ${queuePage + 1} of ${pageCount}, newest first`;
+      ? `${visible.length} ${narrowed ? "matching " : ""}job${visible.length === 1 ? "" : "s"} shown${visible.length ? ", newest first" : ""}`
+      : `${visible.length} of ${filtered.length} ${narrowed ? "matching " : ""}jobs shown, page ${queuePage + 1} of ${pageCount}, newest first`;
     if (queueCount.textContent !== count) queueCount.textContent = count;
     if (announceQueueRefresh) {
       announceQueueRefresh = false;
@@ -271,7 +274,7 @@ async function refresh() {
     for (const card of cards) card.querySelector(".job-details").open = openDetails.has(card.dataset.jobId);
     jobsNode.replaceChildren(...cards);
     renderedJobs = snapshot;
-    if (!visible.length) jobsNode.append(textElement("div", "empty", jobs.length ? "No downloads in this category." : "No downloads yet. Add one above."));
+    if (!visible.length) jobsNode.append(textElement("div", "empty", jobs.length ? "No downloads match these filters." : "No downloads yet. Add one above."));
     if (focused) {
       const card = cards.find(node => node.dataset.jobId === focused.id);
       const target = focused.summary ? card?.querySelector("summary") : [...(card?.querySelectorAll("[data-job-action]") || [])].find(node => node.dataset.jobAction === focused.action);
@@ -628,6 +631,12 @@ document.getElementById("refresh").addEventListener("click", () => {
 });
 document.getElementById("show-all").addEventListener("change", () => { queuePage = 0; refresh(); });
 document.getElementById("category-filter").addEventListener("change", () => { queuePage = 0; refresh(); });
+let queueSearchTimer;
+queueSearch.addEventListener("input", () => {
+  queuePage = 0;
+  clearTimeout(queueSearchTimer);
+  queueSearchTimer = setTimeout(refresh, 180);
+});
 queueOlder.addEventListener("click", async () => {
   queuePage++;
   await refresh();

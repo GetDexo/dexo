@@ -37,7 +37,7 @@ h2{font-size:32px;line-height:1.14;margin:0}
 .card p{color:var(--muted)}.add-card p,.batch-card p{line-height:1.65;margin:12px 0 0;font-size:13px}
 label{display:block;font-size:12px;font-weight:800;letter-spacing:.01em;margin-bottom:8px}
 #add-form>label:not(:first-child),#batch-form>label:not(:first-child){margin-top:18px}
-input[type=url],input[type=text],input[type=number],input[type=datetime-local],input[type=password],select,textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:0;background:var(--bg);color:var(--ink);padding:11px 12px;outline:none}
+input[type=url],input[type=text],input[type=search],input[type=number],input[type=datetime-local],input[type=password],select,textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:0;background:var(--bg);color:var(--ink);padding:11px 12px;outline:none}
 input::placeholder,textarea::placeholder{color:var(--subtle);opacity:1}
 input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--focus);outline:2px solid var(--focus);outline-offset:1px}
 input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex:none}
@@ -66,7 +66,7 @@ button.secondary:hover:not(:disabled){background:var(--accent-soft);filter:none}
 .settings-card{padding:28px 32px;margin-top:18px}.settings-card h2{font-size:28px}.settings-card .parts{width:180px}.settings-card .form-row{flex-wrap:wrap}
 .update-card{padding:28px 32px;margin-top:18px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:38px;align-items:start}.update-card h2{font-size:28px}.update-card p{font-size:13px;line-height:1.65;margin:12px 0 0}.update-controls .message{margin:12px 0 0;overflow-wrap:anywhere}.update-controls a{color:var(--aqua);font-size:12px;font-weight:800}.update-controls button+button{margin-left:10px}
 .downloads{margin-top:56px}.section-heading{margin-bottom:18px}.section-heading h2{font-size:42px}
-.queue-controls{display:flex;align-items:center;gap:12px}.queue-controls label{margin:0}.queue-controls select{width:auto;max-width:190px;margin:0}.queue-controls .check{font-size:12px}
+.queue-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.queue-controls label{margin:0}.queue-controls input[type=search]{width:min(220px,100%);margin:0}.queue-controls select{width:auto;max-width:190px;margin:0}.queue-controls .check{font-size:12px}
 .queue-count{font:11px 'JetBrains Mono',ui-monospace,monospace;color:var(--subtle);margin:0 0 12px}
 .job-list{display:grid;gap:0;border-top:1px solid var(--line)}
 .queue-pages{display:flex;justify-content:space-between;gap:12px;margin-top:18px}.queue-pages button{min-height:40px}
