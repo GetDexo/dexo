@@ -12,6 +12,10 @@ Dexo ships portable archives with a per-user installation helper and an unsigned
 
 The [v0.2.34 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.34) includes `.deb` and `.rpm` packages for amd64 and arm64. Download the file matching your processor and verify it against `GORELEASER_SHA256SUMS`. Install the downloaded local file with `sudo apt install ./dexo_0.2.34_linux_amd64.deb` on Debian/Ubuntu or `sudo dnf install ./dexo_0.2.34_linux_amd64.rpm` on Fedora; substitute `arm64` in the filename for an ARM64 system. Run `dxo doctor`, then `dxo ui`. Uninstall with `sudo apt remove dexo` or `sudo dnf remove dexo`. Package updates currently require downloading a newer release file. A signed apt/dnf repository is planned. These system packages are managed by apt/dnf; do not run the bundled per-user `dexo-install` helper for them. Browser extensions still need their native hosts registered separately after installation.
 
+### Install the Chocolatey local package
+
+For x64 Windows, the [v0.2.34 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.34) also includes `dexo.0.2.34.nupkg` and `CHOCOLATEY_SHA256SUMS`. Download both to one folder and verify the package hash with `Get-FileHash`. In an administrator PowerShell in that folder, run `choco install dexo --source . --version 0.2.34 -y`. This uses Chocolatey to download the official Windows setup file, verify its pinned SHA-256, and install Dexo for the current Windows account. The release package was packed, installed, and uninstalled on an isolated Windows runner. Uninstall with `choco uninstall dexo -y`. The community Chocolatey listing is still pending, so `choco install dexo` without the local `--source .` path does not identify this package yet. Use Scoop or the portable ZIP for Windows ARM64.
+
 Run `dxo update check` to compare your installed `dxo` version with the
 latest public GitHub release. Use `dxo update check -json` for machine-readable
 output. The check makes one bounded, read-only HTTPS request to the public
