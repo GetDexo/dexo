@@ -16,6 +16,8 @@ For a site that requires your own signed-in access, choose **Signed-in browser**
 
 yt-dlp option reference: [official README](https://github.com/yt-dlp/yt-dlp/blob/master/README.md#general-options).
 
+YouTube currently needs yt-dlp's external JavaScript challenge solver. Install a supported runtime (Deno 2.3+ is recommended and enabled by default) and ensure `yt-dlp-ejs` scripts are available for your yt-dlp installation. `dxo doctor` checks whether Deno is found and current enough, but cannot check the EJS scripts or determine whether a site will allow access from your IP address. See the [official EJS setup guide](https://github.com/yt-dlp/yt-dlp/wiki/EJS). A YouTube 429 or “sign in to confirm you are not a bot” result can be a site restriction on the current IP; selecting your own signed-in browser is opt-in and does not guarantee access. Other supported sites do not require Deno just because YouTube does.
+
 ## Live site progress
 
 While a site job runs, Dexo reads yt-dlp's newline progress template and publishes the current media item's downloaded bytes and known or estimated total through the shared job API. The UI labels the bar **Current media**; it may reset when a playlist advances to another item and is not an aggregate playlist percentage. If yt-dlp cannot determine a total, the UI shows received bytes without a percentage. Progress text is parsed from bounded lines; unrelated output is ignored. Pausing or canceling a job stops yt-dlp through the job context and prevents late progress callbacks from updating its state. Actual site and postprocessing behavior depends on the installed yt-dlp and FFmpeg versions.

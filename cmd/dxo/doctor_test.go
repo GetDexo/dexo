@@ -21,10 +21,11 @@ func doctorTestEnv(t *testing.T, goos string) (doctorEnv, string) {
 	env := doctorEnv{
 		goos: goos, home: root, executable: exe,
 		readFile: os.ReadFile, stat: os.Stat,
-		lookPath: func(string) (string, error) { return "/fake/yt-dlp", nil },
-		version:  func(context.Context, string) (string, error) { return "2026.12.01", nil },
-		service:  func(context.Context, string) (bool, error) { return true, nil },
-		registry: func(context.Context, string) (string, bool, error) { return "", false, nil },
+		lookPath:    func(string) (string, error) { return "/fake/yt-dlp", nil },
+		version:     func(context.Context, string) (string, error) { return "2026.12.01", nil },
+		denoVersion: func(context.Context, string) (string, error) { return "2.3.0", nil },
+		service:     func(context.Context, string) (bool, error) { return true, nil },
+		registry:    func(context.Context, string) (string, bool, error) { return "", false, nil },
 	}
 	return env, root
 }
@@ -44,7 +45,7 @@ func TestDoctorReadOnlyAndNoSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := output.String()
-	for _, want := range []string{"CLI/service binary: OK", "Desktop binary: OK", "yt-dlp: OK (2026.12.01)", "ffmpeg: found", "ffprobe: found", "Local service: running", "Chrome: not registered"} {
+	for _, want := range []string{"CLI/service binary: OK", "Desktop binary: OK", "yt-dlp: OK (2026.12.01)", "YouTube JavaScript: Deno 2.3.0 found", "yt-dlp-ejs scripts are also required (not checked)", "ffmpeg: found", "ffprobe: found", "Local service: running", "Chrome: not registered"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q from %q", want, got)
 		}
@@ -54,6 +55,46 @@ func TestDoctorReadOnlyAndNoSecrets(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "jobs.json")); !os.IsNotExist(err) {
 		t.Fatal("doctor changed service state")
+	}
+}
+
+func TestDoctorDenoGuidance(t *testing.T) {
+	env, _ := doctorTestEnv(t, "linux")
+	if got := doctorDeno(context.Background(), env); !strings.Contains(got, "Deno 2.3.0 found") {
+		t.Fatal(got)
+	}
+	env.denoVersion = func(context.Context, string) (string, error) { return "2.2.9", nil }
+	if got := doctorDeno(context.Background(), env); !strings.Contains(got, "too old") {
+		t.Fatal(got)
+	}
+	env.denoVersion = func(context.Context, string) (string, error) { return "2.3\nSECRET=value", nil }
+	if got := doctorDeno(context.Background(), env); !strings.Contains(got, "could not be checked") || strings.Contains(got, "SECRET") {
+		t.Fatal(got)
+	}
+	env.lookPath = func(name string) (string, error) { return "", os.ErrNotExist }
+	if got := doctorDeno(context.Background(), env); !strings.Contains(got, "other sites do not require it") {
+		t.Fatal(got)
+	}
+}
+
+func TestParseDenoVersion(t *testing.T) {
+	for _, tc := range []struct {
+		output, version string
+	}{
+		{"deno 2.3.0 (stable, release)\nv8 12.3.1\ntypescript 5.0\n", "2.3.0"},
+		{"deno 3.0.0-rc.1\n", ""},
+		{"deno 2.2.9\n", "2.2.9"},
+		{"deno invalid\n", ""},
+		{"other 2.3.0\n", ""},
+		{"deno 2.3.0\nSECRET=value\n", "2.3.0"},
+	} {
+		got, err := parseDenoVersion(tc.output)
+		if got != tc.version || (err == nil) != (tc.version != "") {
+			t.Fatalf("parseDenoVersion(%q) = %q, %v", tc.output, got, err)
+		}
+	}
+	if denoSupported("2.2.9") || !denoSupported("2.3.0") || !denoSupported("3.0.0") {
+		t.Fatal("incorrect Deno minimum version")
 	}
 }
 

@@ -48,11 +48,11 @@ func findToolInDirs(name string, firstErr error, dirs []string, lookPath func(st
 	return "", firstErr
 }
 
-// toolEnv lets yt-dlp find FFmpeg and ffprobe when they were discovered outside
-// PATH. It changes only the child process environment, not the Dexo service.
+// toolEnv lets yt-dlp find FFmpeg, ffprobe, and Deno when they were discovered
+// outside PATH. It changes only the child process environment, not the service.
 func toolEnv(ytDlpPath string) []string {
 	dirs := []string{filepath.Dir(ytDlpPath)}
-	for _, name := range []string{"ffmpeg", "ffprobe"} {
+	for _, name := range []string{"ffmpeg", "ffprobe", "deno"} {
 		if path, err := FindTool(name); err == nil {
 			dirs = append(dirs, filepath.Dir(path))
 		}

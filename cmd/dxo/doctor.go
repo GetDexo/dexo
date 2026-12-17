@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ type doctorEnv struct {
 	stat                   func(string) (os.FileInfo, error)
 	lookPath               func(string) (string, error)
 	version                func(context.Context, string) (string, error)
+	denoVersion            func(context.Context, string) (string, error)
 	service                func(context.Context, string) (bool, error)
 	registry               func(context.Context, string) (string, bool, error)
 }
@@ -42,6 +44,15 @@ func defaultDoctorEnv() doctorEnv {
 				return "", errors.New("version output too long")
 			}
 			return strings.TrimSpace(string(output)), err
+		},
+		denoVersion: func(ctx context.Context, path string) (string, error) {
+			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			output, err := exec.CommandContext(ctx, path, "--version").Output()
+			if err != nil || len(output) > 512 {
+				return "", errors.New("Deno version check failed")
+			}
+			return parseDenoVersion(string(output))
 		},
 		service:  serviceReady,
 		registry: queryDoctorRegistry,
@@ -70,6 +81,7 @@ func runDoctor(ctx context.Context, dir string, out io.Writer, env doctorEnv) er
 	} else {
 		fmt.Fprintln(out, "yt-dlp: missing (optional for site downloads); install it in a common location or add it to the Dexo service PATH")
 	}
+	fmt.Fprintln(out, "YouTube JavaScript: "+doctorDeno(ctx, env))
 	for _, tool := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := env.lookPath(tool); err == nil {
 			fmt.Fprintln(out, tool+": found (needed for audio extraction and some site formats)")
@@ -101,6 +113,55 @@ func runDoctor(ctx context.Context, dir string, out io.Writer, env doctorEnv) er
 		fmt.Fprintln(out, "  Safari: use the separate Safari app integration; native-host manifests do not apply")
 	}
 	return nil
+}
+
+func doctorDeno(ctx context.Context, env doctorEnv) string {
+	path, err := env.lookPath("deno")
+	if err != nil {
+		return "Deno missing (recommended for YouTube); install Deno 2.3+ and ensure yt-dlp-ejs scripts are available; other sites do not require it"
+	}
+	if env.denoVersion == nil {
+		return "Deno found but version could not be checked; YouTube also needs yt-dlp-ejs scripts"
+	}
+	v, err := env.denoVersion(ctx, path)
+	if err != nil || !safeVersion(v) {
+		return "Deno found but version could not be checked; YouTube needs Deno 2.3+ or another configured supported runtime, plus yt-dlp-ejs scripts"
+	}
+	if !denoSupported(v) {
+		return "Deno " + v + " is too old for YouTube; install Deno 2.3+ or configure another supported runtime in yt-dlp"
+	}
+	return "Deno " + v + " found for YouTube; yt-dlp-ejs scripts are also required (not checked)"
+}
+
+func parseDenoVersion(output string) (string, error) {
+	first, _, _ := strings.Cut(output, "\n")
+	fields := strings.Fields(first)
+	if len(fields) < 2 || fields[0] != "deno" || !safeVersion(fields[1]) {
+		return "", errors.New("invalid Deno version output")
+	}
+	if _, _, ok := denoVersionParts(fields[1]); !ok {
+		return "", errors.New("invalid Deno version output")
+	}
+	return fields[1], nil
+}
+
+func denoSupported(version string) bool {
+	major, minor, ok := denoVersionParts(version)
+	return ok && (major > 2 || major == 2 && minor >= 3)
+}
+
+func denoVersionParts(version string) (int, int, bool) {
+	parts := strings.Split(version, ".")
+	if len(parts) != 3 {
+		return 0, 0, false
+	}
+	major, errMajor := strconv.Atoi(parts[0])
+	minor, errMinor := strconv.Atoi(parts[1])
+	_, errPatch := strconv.Atoi(parts[2])
+	if errMajor != nil || errMinor != nil || errPatch != nil || major < 0 || minor < 0 {
+		return 0, 0, false
+	}
+	return major, minor, true
 }
 
 func doctorProgram(goos, base string) string {
