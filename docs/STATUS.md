@@ -1,10 +1,10 @@
 # Dexo build status
 
-This tracks the current source and the public [v0.2.24 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.24). A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
+This tracks the current source and the public [v0.2.25 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.25). A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
 
 v0.2.24 includes read-only Deno 2.3+ diagnostics for YouTube and lets yt-dlp subprocesses discover Deno in common local tool directories. [Tag CI](https://github.com/GetDexo/dexo/actions/runs/49975109265) passed Windows, macOS, and Linux tests, race checks, and all six cross-builds. The diagnostic cannot confirm yt-dlp-ejs scripts, authenticated access, or whether YouTube allows a request from the user's IP.
 
-Current `main` has unreleased fixes for native-host registration preflight, service-token file safety, browser popup, right-click, and automatic handoff URL validation, and Metalink mirror-specific resume. The manager suite, a repeated Metalink race test, the native-host tests, 27 popup tests, full Go tests, and Go vet passed locally. The service rejects symlink, non-regular, oversized, or group/world-readable Unix token files; existing per-user generated tokens are already owner-only. Browser marketplace publication and signed Safari distribution remain open.
+v0.2.25 adds native-host registration preflight, service-token file safety, browser popup, right-click, and automatic handoff URL validation, and Metalink mirror-specific resume. The manager suite, a repeated Metalink race test, the native-host tests, 27 popup tests, full Go tests, and Go vet passed locally before tagging. The service rejects symlink, non-regular, oversized, or group/world-readable Unix token files; existing per-user generated tokens are already owner-only. Browser marketplace publication and signed Safari distribution remain open.
 
 | Area | Current state | Release gate |
 | --- | --- | --- |
