@@ -6,7 +6,7 @@ on:
       tag:
         description: Public Dexo release tag to test
         required: true
-        default: v0.2.31
+        default: v0.2.32
 
 permissions:
   contents: read

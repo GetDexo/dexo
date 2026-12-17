@@ -6,7 +6,7 @@ on:
       tag:
         description: Existing Dexo draft or public release tag
         required: true
-        default: v0.2.31
+        default: v0.2.32
 
 permissions:
   contents: read
