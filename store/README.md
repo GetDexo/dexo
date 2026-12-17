@@ -99,6 +99,8 @@ Chrome and Edge require these privacy answers to match the public policy.
 
 The exact public v0.2.18 [Chrome and Edge ZIPs](https://github.com/GetDexo/dexo/actions/runs/49947098658) passed real-browser native-host handoff. The [Chrome](https://github.com/GetDexo/dexo/actions/runs/49947110075) and [Edge](https://github.com/GetDexo/dexo/actions/runs/49947120681) optional Downloads permission runs accepted the real browser prompts and verified that Dexo wrote the local fixture bytes after queue confirmation. The public Firefox XPI passed [optional permission and native-host handoff](https://github.com/GetDexo/dexo/actions/runs/49947131862) and a separate [temporary-install and exact-byte check](https://github.com/GetDexo/dexo/actions/runs/49950862578) on Windows. These checks use disposable profiles and native hosts; they do not verify store signing, review, or marketplace installation.
 
+The same public Firefox XPI passed a [first-run setup check](https://github.com/GetDexo/dexo/actions/runs/49951957474): with no host registered, the popup showed setup guidance and its add-on ID; after host registration and Retry, it queued and completed a fixture with exact bytes. This tests the upload artifact's onboarding path, not a Mozilla-signed AMO install.
+
 Firefox's manifest declares required `browsingActivity` because a selected
 URL is sent to a native app. Firefox 140+ is the supported minimum for its
 built-in data disclosure. The separate Downloads permission remains optional.
