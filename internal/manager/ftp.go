@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -31,6 +32,11 @@ func (m *Manager) addFTPWithAuthAt(rawURL, output, category string, notBefore *t
 		if _, err := secretref.Parse(authRef); err != nil {
 			return Job{}, errors.New("invalid credential reference")
 		}
+		secret, err := m.secrets.Get(context.Background(), secretref.Ref(authRef))
+		if err != nil {
+			return Job{}, errors.New("credential unavailable in native vault")
+		}
+		clear(secret)
 	}
 	if output == "" {
 		return Job{}, errors.New("output is required")

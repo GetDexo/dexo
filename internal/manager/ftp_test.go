@@ -147,6 +147,31 @@ func TestFTPSCredentialReferencePersistsAndFailsClosedWhenVaultUnavailable(t *te
 	}
 }
 
+func TestFTPSRejectsUnavailableCredentialAtEnqueue(t *testing.T) {
+	store, ref := testCredential(t)
+	for _, scheme := range []string{"ftps", "ftpes"} {
+		t.Run(scheme, func(t *testing.T) {
+			dir := t.TempDir()
+			m, err := Open(filepath.Join(dir, "state"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.secrets = secretref.NewStore(nil)
+			output := filepath.Join(dir, "result")
+			if _, err := m.addFTPWithAuthAt(scheme+"://example.com/file", output, "", nil, string(ref)); err == nil || strings.Contains(err.Error(), string(ref)) {
+				t.Fatalf("accepted or leaked unavailable credential: %v", err)
+			}
+			if jobs := m.List(true); len(jobs) != 0 {
+				t.Fatalf("queued a job with an unavailable credential: %+v", jobs)
+			}
+			m.secrets = store
+			if _, err := m.addFTPWithAuthAt(scheme+"://example.com/file", output, "", nil, string(ref)); err != nil {
+				t.Fatalf("recovered vault credential could not be queued: %v", err)
+			}
+		})
+	}
+}
+
 func TestFTPSAPIRejectsTypeSchemeMismatchAndPlainFTPReference(t *testing.T) {
 	m, err := Open(t.TempDir())
 	if err != nil {
@@ -306,7 +331,8 @@ func TestFTPESAPIQueuesVaultReferenceWithoutExposure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, ref := testCredential(t)
+	store, ref := testCredential(t)
+	m.secrets = store
 	body, _ := json.Marshal(map[string]any{"type": "ftpes", "url": "ftpes://example.com/file.bin", "output": filepath.Join(dir, "file.bin"), "parts": 1, "secret_ref": string(ref)})
 	req := httptest.NewRequest("POST", "/v1/jobs", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer secret")
