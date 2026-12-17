@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/GetDexo/dexo/internal/torrentadapter"
 )
 
 func setHistoryState(t *testing.T, m *Manager, id string, state State) {
@@ -17,6 +20,125 @@ func setHistoryState(t *testing.T, m *Manager, id string, state State) {
 	m.jobs[id].State = state
 	if err := m.saveLocked(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDeleteSelectedTorrentRemovesOnlyOwnedScratch(t *testing.T) {
+	source := selectionTorrentFile(t)
+	preview, err := torrentadapter.PreviewLocal(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		foreign bool
+		symlink bool
+	}{
+		{name: "owned scratch"},
+		{name: "mismatched manifest", foreign: true},
+		{name: "symlinked scratch", symlink: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state, output := t.TempDir(), t.TempDir()
+			m, err := Open(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			selected := []string{"bundle/middle.bin"}
+			j, err := m.enqueue(Job{Type: "torrent", URL: source, Output: output, SelectedFiles: selected})
+			if err != nil {
+				t.Fatal(err)
+			}
+			setHistoryState(t, m, j.ID, Failed)
+			stateDir := filepath.Join(state, "torrent")
+			if err := os.MkdirAll(stateDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			meta, err := os.ReadFile(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(stateDir, j.ID+".torrent"), meta, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.foreign {
+				selected = []string{"bundle/first.bin"}
+			}
+			manifest, err := json.Marshal(struct {
+				InfoHash string   `json:"info_hash"`
+				Files    []string `json:"files"`
+			}{preview.InfoHash, selected})
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifestPath := filepath.Join(stateDir, j.ID+".selection.json")
+			if err := os.WriteFile(manifestPath, manifest, 0600); err != nil {
+				t.Fatal(err)
+			}
+			scratch := filepath.Join(stateDir, j.ID+".scratch")
+			if tc.symlink {
+				if err := os.Symlink(output, scratch); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+			} else if err := os.Mkdir(scratch, 0700); err != nil {
+				t.Fatal(err)
+			}
+			userFile := filepath.Join(output, "keep.bin")
+			if err := os.WriteFile(userFile, []byte("user output"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.Delete(j.ID); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := os.ReadFile(userFile); err != nil || string(data) != "user output" {
+				t.Fatalf("user output changed: %q, %v", data, err)
+			}
+			_, scratchErr := os.Lstat(scratch)
+			_, manifestErr := os.Lstat(manifestPath)
+			if tc.foreign || tc.symlink {
+				if scratchErr != nil {
+					t.Fatalf("unowned scratch removed: %v", scratchErr)
+				}
+			} else if !errors.Is(scratchErr, os.ErrNotExist) {
+				t.Fatalf("owned scratch survived: %v", scratchErr)
+			}
+			if tc.foreign {
+				if manifestErr != nil {
+					t.Fatalf("foreign manifest removed: %v", manifestErr)
+				}
+			} else if !errors.Is(manifestErr, os.ErrNotExist) {
+				t.Fatalf("owned manifest survived: %v", manifestErr)
+			}
+		})
+	}
+}
+
+func TestDeleteTorrentDoesNotFollowSymlinkedStateDirectory(t *testing.T) {
+	state, external := t.TempDir(), t.TempDir()
+	m, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := m.enqueue(Job{Type: "torrent", URL: testMagnet, Output: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setHistoryState(t, m, j.ID, Failed)
+	for _, ext := range []string{".torrent", ".db"} {
+		if err := os.WriteFile(filepath.Join(external, j.ID+ext), []byte("external"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(external, filepath.Join(state, "torrent")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := m.Delete(j.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, ext := range []string{".torrent", ".db"} {
+		if data, err := os.ReadFile(filepath.Join(external, j.ID+ext)); err != nil || string(data) != "external" {
+			t.Fatalf("followed symlinked state directory: %q, %v", data, err)
+		}
 	}
 }
 

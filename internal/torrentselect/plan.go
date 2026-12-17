@@ -52,6 +52,7 @@ func BuildWithPadding(files []File, padding []bool, pieceLength int64, selectedP
 	}
 	lookup := make(map[string]int, len(files))
 	caseFolded := make(map[string]string, len(files))
+	directories := make(map[string]string, len(files))
 	var total int64
 	for i, file := range files {
 		if err := validatePath(file.Path); err != nil {
@@ -66,6 +67,28 @@ func BuildWithPadding(files []File, padding []bool, pieceLength int64, selectedP
 		folded := strings.ToLower(file.Path)
 		if previous, exists := caseFolded[folded]; exists {
 			return Plan{}, fmt.Errorf("torrent file %q collides with %q on case-insensitive filesystems", file.Path, previous)
+		}
+		if previous, exists := directories[folded]; exists {
+			return Plan{}, fmt.Errorf("torrent file %q conflicts with %q as file and directory", file.Path, previous)
+		}
+		for slash := strings.IndexByte(folded, '/'); slash >= 0; {
+			prefix := folded[:slash]
+			if previous, exists := caseFolded[prefix]; exists {
+				return Plan{}, fmt.Errorf("torrent file %q conflicts with %q as file and directory", file.Path, previous)
+			}
+			if next := strings.IndexByte(folded[slash+1:], '/'); next >= 0 {
+				slash += next + 1
+			} else {
+				break
+			}
+		}
+		for slash := strings.IndexByte(folded, '/'); slash >= 0; {
+			directories[folded[:slash]] = file.Path
+			if next := strings.IndexByte(folded[slash+1:], '/'); next >= 0 {
+				slash += next + 1
+			} else {
+				break
+			}
 		}
 		if padding == nil || !padding[i] {
 			lookup[file.Path] = i

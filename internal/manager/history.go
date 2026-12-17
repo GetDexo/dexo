@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/GetDexo/dexo/internal/torrentadapter"
 )
 
 var (
@@ -74,9 +76,68 @@ func (m *Manager) cleanupHistoryMetadata(j Job) {
 		}
 	case "torrent":
 		state := filepath.Join(filepath.Dir(m.path), "torrent")
+		stateInfo, err := os.Lstat(state)
+		if err != nil || !stateInfo.IsDir() {
+			return
+		}
+		removeOwnedTorrentSelection(j, state)
 		removeRegular(filepath.Join(state, j.ID+".torrent"))
 		removeRegular(filepath.Join(state, j.ID+".db"))
 	}
+}
+
+// A selected job may leave pieces for unselected files in its private scratch
+// directory. Only remove them when the saved selection and metainfo still
+// identify this job. Never touch the downloaded output under j.Output.
+func removeOwnedTorrentSelection(j Job, state string) {
+	if len(j.SelectedFiles) == 0 {
+		return
+	}
+	stateInfo, err := os.Lstat(state)
+	if err != nil || !stateInfo.IsDir() {
+		return
+	}
+	manifestPath := filepath.Join(state, j.ID+".selection.json")
+	manifestInfo, err := os.Lstat(manifestPath)
+	if err != nil || !manifestInfo.Mode().IsRegular() || manifestInfo.Size() > 64<<10 {
+		return
+	}
+	snapshot := filepath.Join(state, j.ID+".torrent")
+	snapshotInfo, err := os.Lstat(snapshot)
+	if err != nil || !snapshotInfo.Mode().IsRegular() {
+		return
+	}
+	preview, err := torrentadapter.PreviewLocal(snapshot)
+	if err != nil {
+		return
+	}
+	if torrentadapter.IsMagnet(j.URL) {
+		hash, err := torrentadapter.MagnetInfoHash(j.URL)
+		if err != nil || hash != preview.InfoHash {
+			return
+		}
+	}
+	data, err := os.ReadFile(manifestPath)
+	if err != nil || len(data) > 64<<10 {
+		return
+	}
+	var record struct {
+		InfoHash string   `json:"info_hash"`
+		Files    []string `json:"files"`
+	}
+	if json.Unmarshal(data, &record) != nil || record.InfoHash != preview.InfoHash || len(record.Files) != len(j.SelectedFiles) {
+		return
+	}
+	for i, file := range j.SelectedFiles {
+		if record.Files[i] != file {
+			return
+		}
+	}
+	scratch := filepath.Join(state, j.ID+".scratch")
+	if info, err := os.Lstat(scratch); err == nil && info.IsDir() {
+		_ = os.RemoveAll(scratch)
+	}
+	removeRegular(manifestPath)
 }
 
 func removeOwnedResume(partial string, urls []string) {
