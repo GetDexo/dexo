@@ -1,10 +1,14 @@
 package torrentadapter
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/cenkalti/rain/v2/torrent"
 )
 
 func TestValidateMagnet(t *testing.T) {
@@ -22,6 +26,39 @@ func TestValidateMagnet(t *testing.T) {
 		if err := ValidateMagnet(s); err == nil {
 			t.Errorf("accepted %q", s)
 		}
+	}
+}
+
+func TestResumeRejectsChangedMagnetInfoHash(t *testing.T) {
+	meta, _, _ := localSelectionSeeder(t)
+	state, output := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	c := torrent.DefaultConfig
+	c.Database = databasePath(state, "mismatch")
+	c.DataDir = output
+	c.PortBegin, c.PortEnd = 0, 1
+	c.DHTEnabled, c.RPCEnabled, c.ResumeOnStartup = false, false, false
+	c.MaxOpenFiles = 0
+	s, err := torrent.NewSession(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddTorrent(bytes.NewReader(meta), &torrent.AddTorrentOptions{ID: "mismatch", Stopped: true}); err != nil {
+		_ = s.Close()
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Run(context.Background(), Config{
+		ID: "mismatch", Source: "magnet:?xt=urn:btih:" + strings.Repeat("0", 40),
+		Dir: output, StateDir: state, DisableDHT: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "does not match magnet info hash") {
+		t.Fatalf("resume with changed magnet hash = %v", err)
 	}
 }
 

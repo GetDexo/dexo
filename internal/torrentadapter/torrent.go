@@ -186,15 +186,18 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 			}
 			t, err = s.AddTorrent(f, opt)
 			_ = f.Close()
-			if err == nil && IsMagnet(cfg.Source) {
-				hash, hashErr := MagnetInfoHash(cfg.Source)
-				if hashErr != nil || t.InfoHash().String() != hash {
-					return nil, errors.New("saved magnet metadata does not match source info hash")
-				}
-			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("add torrent: %w", err)
+		}
+	}
+	// A resumed session may already contain a torrent for this job ID. Bind it
+	// to the source magnet just as we bind a fresh metadata snapshot, rather
+	// than silently continuing another swarm when the stored URL changed.
+	if IsMagnet(cfg.Source) {
+		hash, err := MagnetInfoHash(cfg.Source)
+		if err != nil || t.InfoHash().String() != hash {
+			return nil, errors.New("torrent metadata does not match magnet info hash")
 		}
 	}
 	if err := ctx.Err(); err != nil {
