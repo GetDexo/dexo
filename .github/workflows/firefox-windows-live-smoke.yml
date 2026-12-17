@@ -7,6 +7,10 @@ on:
         description: Public Dexo release tag to test
         required: true
         default: v0.2.18
+      first_run:
+        description: Exercise the missing-host setup and retry flow
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,4 +32,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DEXO_RELEASE_TAG: ${{ inputs.tag }}
-        run: ./scripts/firefox_windows_live_smoke.ps1 -Tag $env:DEXO_RELEASE_TAG
+          DEXO_FIRST_RUN: ${{ inputs.first_run }}
+        run: |
+          if ($env:DEXO_FIRST_RUN -eq 'true') {
+            ./scripts/firefox_windows_live_smoke.ps1 -Tag $env:DEXO_RELEASE_TAG -FirstRun
+          } else {
+            ./scripts/firefox_windows_live_smoke.ps1 -Tag $env:DEXO_RELEASE_TAG
+          }

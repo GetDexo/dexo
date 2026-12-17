@@ -2,9 +2,11 @@
 # GitHub-hosted Windows runner. This is a temporary development install.
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+$')][string]$Tag,
-    [switch]$PermissionHandoff
+    [switch]$PermissionHandoff,
+    [switch]$FirstRun
 )
 $ErrorActionPreference = 'Stop'
+if ($PermissionHandoff -and $FirstRun) { throw 'Choose one Firefox smoke mode.' }
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or !$env:RUNNER_TEMP) {
     throw 'This smoke requires a disposable GitHub-hosted Windows runner.'
 }
@@ -58,6 +60,7 @@ try {
     $env:DEXO_EXTENSION_ARCHIVE = $xpi
     $smokeArgs = @('scripts/firefox_live_smoke.mjs')
     if ($PermissionHandoff) { $smokeArgs += '--test-download-handoff' }
+    if ($FirstRun) { $smokeArgs += '--test-first-run' }
     Write-Host '[firefox-smoke] Starting isolated Firefox/native-host smoke'
     node @smokeArgs
     if ($LASTEXITCODE -ne 0) { throw 'Real Firefox native handoff smoke failed' }

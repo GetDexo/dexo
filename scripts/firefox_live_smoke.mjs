@@ -21,7 +21,6 @@ const captureStoreAsset = process.argv.includes("--capture-store-asset");
 const testDownloadHandoff = process.argv.includes("--test-download-handoff");
 const testFirstRun = process.argv.includes("--test-first-run");
 if ([captureStoreAsset, testDownloadHandoff, testFirstRun].filter(Boolean).length > 1) throw new Error("Choose one Firefox smoke mode.");
-if (testFirstRun && extensionArchive) throw new Error("First-run setup check requires the current source extension, not an older release XPI.");
 if (process.argv.some((argument) => argument.startsWith("--") && !["--capture-store-asset", "--test-download-handoff", "--test-first-run"].includes(argument))) {
   throw new Error("Only --capture-store-asset, --test-download-handoff, and --test-first-run are supported.");
 }
