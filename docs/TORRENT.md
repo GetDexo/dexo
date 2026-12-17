@@ -8,6 +8,17 @@ Dexo accepts a `magnet:` link containing a v1 `btih` hash or a local `.torrent` 
 
 For a local file, set `url` to its path. Dexo copies its metainfo into the state directory before enqueueing, so the original can be moved later. Each job stores resume data in `<state>/torrent/<job-id>.db` and writes files in `<dir>/<job-id>/<torrent-name>/`. The job's `files`, `bytes_done` and `total_bytes` fields use the same API as other downloads. `bytes_done` counts pieces verified by Rain. Pause retains data and resume state. Cancel removes the job's torrent data and resume database. Completed jobs stop downloading and do not continue seeding.
 
+### Upgrading an unfinished torrent job
+
+New jobs record a private ownership marker while downloading. Dexo checks it
+before resuming or removing `<dir>/<job-id>`, then removes it when the job
+completes. Jobs created before this marker existed cannot prove that their
+output directory has not been replaced. Their resume fails safely and cancel
+leaves existing output in place. To continue, keep the old files for review,
+cancel and remove the old job, then add the torrent or magnet again. The new
+job gets a new directory and downloads afresh; Dexo does not adopt or delete
+the old partial data automatically.
+
 To download a subset of a local `.torrent` or magnet link, inspect its paths and select one or more exact names:
 
 ```sh

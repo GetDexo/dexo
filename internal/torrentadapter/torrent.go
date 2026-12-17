@@ -167,6 +167,12 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if err != nil {
 		return nil, err
 	}
+	if dbErr == nil && !owned {
+		// Older sessions did not persist an output ownership marker. Their
+		// original directory cannot be distinguished from a same-named
+		// replacement, so resuming into it could overwrite unrelated files.
+		return nil, errors.New("torrent resume output ownership cannot be verified; preserve the existing files and start a new job")
+	}
 	if dbErr != nil && !owned {
 		if marked {
 			return nil, errors.New("torrent output ownership is incomplete")

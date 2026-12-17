@@ -96,6 +96,11 @@ Extract `dexo-VERSION-OS-ARCH.tar.gz` into a temporary directory you own. From t
 
 The helper installs to `~/Applications/Dexo` on macOS or `~/.local/share/dexo` on Linux. To select a different location, pass `-to /absolute/path`. It copies the CLI, native host, host registration tool, installer, extension source, and docs together. It will upgrade an existing helper-managed installation only when all recorded files are unchanged. It refuses to replace a foreign directory, modified file, or symlink.
 
+If you have an unfinished torrent job from a release without output ownership
+markers, the newer engine cannot safely resume it. Its existing files remain
+in place. See [torrent upgrade recovery](TORRENT.md#upgrading-an-unfinished-torrent-job)
+before restarting that job.
+
 Add `-desktop` to create a per-user launcher: `~/Applications/Dexo.app` on macOS or `dexo.desktop` in your XDG user applications directory on Linux. The launcher starts the installed `dexo-desktop` binary. Dexo checks the launcher before an upgrade or removal and refuses to overwrite foreign or modified files. An upgrade keeps an existing launcher even if you omit `-desktop` later.
 
 Add `-autostart` to start `dxo serve` automatically at your next login. On macOS the helper writes `~/Library/LaunchAgents/net.getdexo.service.plist`. On Linux it writes `net.getdexo.service.desktop` in the XDG user autostart directory (`$XDG_CONFIG_HOME/autostart`, or `~/.config/autostart`). Linux desktop environments must support XDG autostart; this does not start the service at a headless login. Installation does not start a process immediately, and `dxo shutdown` stops the current service until the next login. The helper checks exact entry contents before upgrades and removal, preserves the option in its receipt, and refuses a foreign or modified entry.

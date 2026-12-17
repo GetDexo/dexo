@@ -52,9 +52,13 @@ func TestResumeRejectsChangedMagnetInfoHash(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	// A resumed Rain session normally has its output root. This fixture only
-	// created the database, so provide a legacy unmarked root explicitly.
-	if err := os.Mkdir(filepath.Join(output, "mismatch"), 0700); err != nil {
+	// A resumed Rain session has both its private output root and ownership
+	// markers before the source hash is compared.
+	root := filepath.Join(output, "mismatch")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := createOwnership(state, root, "mismatch"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,6 +68,34 @@ func TestResumeRejectsChangedMagnetInfoHash(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "does not match magnet info hash") {
 		t.Fatalf("resume with changed magnet hash = %v", err)
+	}
+}
+
+func TestLegacyUnmarkedTorrentResumeFailsClosed(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(databasePath(state, "legacy"), []byte("old Rain session"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(output, "legacy")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	foreign := filepath.Join(root, "keep.txt")
+	if err := os.WriteFile(foreign, []byte("user data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Run(context.Background(), Config{ID: "legacy", Source: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", Dir: output, StateDir: state})
+	if err == nil || !strings.Contains(err.Error(), "ownership cannot be verified") {
+		t.Fatalf("unmarked legacy resume = %v", err)
+	}
+	if data, err := os.ReadFile(foreign); err != nil || string(data) != "user data" {
+		t.Fatalf("unmarked legacy resume changed output: %q, %v", data, err)
+	}
+	if _, err := os.Stat(databasePath(state, "legacy")); err != nil {
+		t.Fatalf("unmarked legacy resume changed Rain database: %v", err)
 	}
 }
 
