@@ -6,7 +6,7 @@ on:
       old_version:
         description: Version stamped on the disposable installed build
         required: true
-        default: v0.2.28
+        default: v0.2.29
 
 permissions:
   contents: read
