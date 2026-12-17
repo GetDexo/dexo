@@ -57,6 +57,37 @@ func selectionTorrentFile(t *testing.T) string {
 	return path
 }
 
+func TestCancelQueuedTorrentPreservesUnownedOutputDirectory(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	m, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := m.AddTorrent(selectionTorrentFile(t), output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The service has not run this job. A same-named directory therefore does
+	// not belong to Dexo, even though the job ID is now visible to the user.
+	foreign := filepath.Join(output, job.ID)
+	if err := os.Mkdir(foreign, 0700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(foreign, "keep.txt")
+	if err := os.WriteFile(marker, []byte("user data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Action(job.ID, "cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "user data" {
+		t.Fatalf("queued cancel removed unrelated output: %q, %v", data, err)
+	}
+	if _, err := os.Stat(torrentadapter.SnapshotPath(state, job.ID)); !os.IsNotExist(err) {
+		t.Fatalf("queued cancel kept owned snapshot: %v", err)
+	}
+}
+
 func TestTorrentSelectedQueuePersistsAcrossManagerRestart(t *testing.T) {
 	state, output := t.TempDir(), t.TempDir()
 	source := selectionTorrentFile(t)

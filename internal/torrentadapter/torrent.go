@@ -78,11 +78,18 @@ func selectionPath(stateDir, id string) string {
 }
 
 func Cleanup(stateDir, id, dir string) {
+	// The queue can be canceled before Rain ever starts. In that case a
+	// same-named output directory is not ours to remove. A session database
+	// is created only after the torrent worker has started.
+	dbInfo, dbErr := os.Lstat(databasePath(stateDir, id))
+	started := dbErr == nil && dbInfo.Mode().IsRegular()
 	_ = os.Remove(SnapshotPath(stateDir, id))
 	_ = os.Remove(databasePath(stateDir, id))
 	_ = os.Remove(selectionPath(stateDir, id))
 	_ = os.RemoveAll(scratchPath(stateDir, id))
-	_ = os.RemoveAll(filepath.Join(dir, id))
+	if started {
+		_ = os.RemoveAll(filepath.Join(dir, id))
+	}
 }
 
 func inspectSelectionSnapshot(path string) (torrent.InspectedMeta, error) {
@@ -153,6 +160,13 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 			if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || (runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0) {
 				return nil, errors.New("selected torrent resume requires its private real output directory")
 			}
+		}
+	} else if dbErr != nil {
+		// Claim the job root atomically before Rain can write into it. A
+		// preexisting directory may be user data, even if its name matches a
+		// freshly assigned job ID.
+		if err := os.Mkdir(filepath.Join(cfg.Dir, cfg.ID), 0700); err != nil {
+			return nil, fmt.Errorf("create private torrent output: %w", err)
 		}
 	}
 	c := torrent.DefaultConfig

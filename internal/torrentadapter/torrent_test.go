@@ -75,6 +75,25 @@ func TestRunCanceledBeforeStartingSession(t *testing.T) {
 	}
 }
 
+func TestUnselectedTorrentRejectsPreexistingOutput(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	foreign := filepath.Join(output, "job1")
+	if err := os.Mkdir(foreign, 0700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(foreign, "keep.txt")
+	if err := os.WriteFile(marker, []byte("user data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Run(context.Background(), Config{ID: "job1", Source: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", Dir: output, StateDir: state})
+	if err == nil {
+		t.Fatal("unselected torrent accepted a preexisting output directory")
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "user data" {
+		t.Fatalf("preexisting output changed: %q, %v", data, err)
+	}
+}
+
 func TestCleanupIsJobScoped(t *testing.T) {
 	state, out := t.TempDir(), t.TempDir()
 	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
