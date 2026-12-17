@@ -246,6 +246,30 @@ publication has been verified. Chrome, Edge, and Firefox publisher dashboards
 could not be opened through the connected browser surface during this audit;
 their enrollment and verification states remain unconfirmed.
 
+### Updates after the first listings
+
+The initial Chrome and Edge items must be created in their publisher
+dashboards. After the stores assign their item IDs, keep those IDs in the
+release checklist and register them with `dexo-host-install`; unpacked
+development IDs are not a substitute. For later versions, the [Chrome Web
+Store API v2](https://developer.chrome.com/docs/webstore/using-api) can upload
+an updated ZIP, poll its status, and submit it for review. It requires the
+publisher ID, extension ID, and authorized Google credentials. The [Edge
+Add-ons update API](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/using-addons-api)
+can update an existing published item after the owner enables the Publish API
+in Partner Center; its v1.1 flow uses a client ID and API key. Neither API
+creates the first store item.
+
+Mozilla's [web-ext signing guide](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/)
+supports listed first submissions and updates with an AMO API issuer and
+secret. Dexo already declares the stable Firefox add-on ID. Before any API
+submission, verify the exact release XPI against `EXTENSION_SHA256SUMS`,
+extract it into a disposable directory, run `web-ext lint`, and review the
+resulting signed XPI and AMO listing. Keep store credentials out of the
+repository and release artifacts. After each store publishes an update,
+install that store-delivered build in a clean profile and repeat the native
+host handoff check.
+
 ## Official submission references
 
 - [Chrome publishing](https://developer.chrome.com/docs/webstore/publish),
