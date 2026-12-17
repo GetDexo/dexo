@@ -1,18 +1,18 @@
 {
-    "version": "0.2.25",
+    "version": "0.2.26",
     "description": "Open-source download manager with a CLI, local UI, and browser integration",
     "homepage": "https://getdexo.net/",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.25/dexo-v0.2.25-windows-amd64.zip",
-            "hash": "3200e767a7098327686657d612f271d07e23a057ae00538f43e6c5a0b478c024",
-            "extract_dir": "dexo-v0.2.25-windows-amd64"
+            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.26/dexo-v0.2.26-windows-amd64.zip",
+            "hash": "ddcfc21669e3f674e2759841ce3c9613ce22b8ff661505930bf827745c4a5fa2",
+            "extract_dir": "dexo-v0.2.26-windows-amd64"
         },
         "arm64": {
-            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.25/dexo-v0.2.25-windows-arm64.zip",
-            "hash": "53124b6d32d3f93a7eef5ec7ad0f2c6226151cd12f035ddf8e5d16a6bd58eb49",
-            "extract_dir": "dexo-v0.2.25-windows-arm64"
+            "url": "https://github.com/GetDexo/dexo/releases/download/v0.2.26/dexo-v0.2.26-windows-arm64.zip",
+            "hash": "6198fd55aacbe2940d5dfa9038b3484661a9ccc013251be829d8b8ef77a087c2",
+            "extract_dir": "dexo-v0.2.26-windows-arm64"
         }
     },
     "bin": [
