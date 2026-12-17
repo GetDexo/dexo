@@ -222,7 +222,7 @@ try {
       return jobs.find((item) => item.id === handoff.job.id && item.state === "completed");
     });
     assert.equal(path.dirname(completedJob.output), path.join(home, "Downloads"));
-    assert.match(path.basename(completedJob.output), /^browser-dexo-[0-9a-f]{8}\.bin$/);
+    assert.match(path.basename(completedJob.output), /^browser-dexo-[0-9a-f]{16}\.bin$/);
     assert.deepEqual(await readFile(completedJob.output), browserBody);
     console.log(`Firefox Downloads permission accepted; browser download ${handoff.item.id} canceled after Dexo queued ${handoff.job.id} and completed exact bytes.`);
   }
