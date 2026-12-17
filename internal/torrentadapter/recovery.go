@@ -145,8 +145,17 @@ func copyLegacyTree(ctx context.Context, source, dest string, created *recoveryC
 			}
 			_, copyErr := io.Copy(out, &contextReader{ctx: ctx, reader: in})
 			last, statErr := in.Stat()
+			copied, copiedStatErr := out.Stat()
 			closeErr := out.Close()
 			in.Close()
+			// The initial record describes an empty file. Capture its completed
+			// size and timestamp before cleanup considers removing it.
+			if copiedStatErr == nil {
+				created.entries = append(created.entries, recoveryEntry{to, copied})
+			}
+			if copiedStatErr != nil {
+				return copiedStatErr
+			}
 			if statErr != nil || !os.SameFile(st, last) || last.Size() != st.Size() || !last.ModTime().Equal(st.ModTime()) {
 				return errors.New("legacy file changed during recovery")
 			}
@@ -227,7 +236,8 @@ func (c *recoveryCreated) remove() {
 	for i := len(c.entries) - 1; i >= 0; i-- {
 		entry := c.entries[i]
 		current, err := os.Lstat(entry.path)
-		if err == nil && os.SameFile(entry.info, current) {
+		if err == nil && os.SameFile(entry.info, current) && entry.info.Mode() == current.Mode() &&
+			(entry.info.IsDir() || (entry.info.Size() == current.Size() && entry.info.ModTime().Equal(current.ModTime()))) {
 			_ = os.Remove(entry.path)
 		}
 	}
