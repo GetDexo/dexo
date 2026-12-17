@@ -6,7 +6,7 @@ on:
       tag:
         description: Public Dexo release tag to test
         required: true
-        default: v0.2.22
+        default: v0.2.23
       first_run:
         description: Exercise the missing-host setup and retry flow
         type: boolean
