@@ -239,22 +239,30 @@ func ListFormats(ctx context.Context, rawURL string, cookieBrowser ...string) (s
 }
 
 type boundedOutput struct {
-	bytes.Buffer
+	// Keep the buffer named: embedding bytes.Buffer exposes ReadFrom, which
+	// lets io.Copy bypass Write and silently defeats the output limit.
+	buf      bytes.Buffer
 	max      int
 	exceeded bool
 }
 
 func (b *boundedOutput) Write(p []byte) (int, error) {
-	remaining := b.max - b.Len()
+	remaining := b.max - b.buf.Len()
 	if len(p) > remaining {
 		b.exceeded = true
 		if remaining > 0 {
-			_, _ = b.Buffer.Write(p[:remaining])
+			_, _ = b.buf.Write(p[:remaining])
 		}
-		return remaining, errors.New("output limit exceeded")
+		// Keep draining the pipe even after the cap. Returning an error would
+		// leave a chatty extractor blocked on stderr or stdout.
+		return len(p), nil
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
+
+func (b *boundedOutput) Len() int       { return b.buf.Len() }
+func (b *boundedOutput) String() string { return b.buf.String() }
+func (b *boundedOutput) Bytes() []byte  { return b.buf.Bytes() }
 
 func Run(ctx context.Context, c Config) error {
 	files, err := RunWithResult(ctx, c)

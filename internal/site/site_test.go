@@ -250,7 +250,7 @@ func TestListFormatsUsesSafeArguments(t *testing.T) {
 
 func TestBoundedFormatOutput(t *testing.T) {
 	output := &boundedOutput{max: 3}
-	if n, err := output.Write([]byte("abcd")); n != 3 || err == nil || !output.exceeded || output.String() != "abc" {
+	if n, err := output.Write([]byte("abcd")); n != 4 || err != nil || !output.exceeded || output.String() != "abc" {
 		t.Fatalf("bounded write = %d, %v, %t, %q", n, err, output.exceeded, output.String())
 	}
 }
