@@ -24,6 +24,34 @@ func TestArgs(t *testing.T) {
 	}
 }
 
+func TestBrowserCookiesAreExplicitAndAllowlisted(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name     string
+		metadata bool
+	}{
+		{"media", false}, {"metadata", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args, err := (Config{URL: "https://example.com/watch", Dir: dir, MetadataOnly: tc.metadata, CookieBrowser: "firefox"}).Args()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(args, " "), "--cookies-from-browser firefox") {
+				t.Fatalf("missing browser option: %q", args)
+			}
+		})
+	}
+	for _, bad := range []string{"Firefox", "chrome:Profile 1", "chrome+gnomekeyring", "../firefox", "--exec", "firefox\n--exec"} {
+		if err := ValidateCookieBrowser(bad); err == nil {
+			t.Fatalf("accepted browser %q", bad)
+		}
+		if _, err := (Config{URL: "https://example.com/watch", Dir: dir, CookieBrowser: bad}).Args(); err == nil {
+			t.Fatalf("accepted browser in config %q", bad)
+		}
+	}
+}
+
 func TestFormatArgsAndValidation(t *testing.T) {
 	dir := t.TempDir()
 	got, err := (Config{URL: "https://example.com/watch", Dir: dir, Format: "137"}).Args()
@@ -199,6 +227,16 @@ func TestListFormatsUsesSafeArguments(t *testing.T) {
 	}
 	if _, err := ListFormats(context.Background(), "https://user:pass@example.com/watch"); err == nil {
 		t.Fatal("accepted credentials")
+	}
+	if _, err := ListFormats(context.Background(), "https://example.com/watch", "chrome"); err != nil {
+		t.Fatal(err)
+	}
+	args, err = os.ReadFile(argsFile)
+	if err != nil || string(args) != "--ignore-config\n--no-playlist\n--list-formats\n--cookies-from-browser\nchrome\n--\nhttps://example.com/watch\n" {
+		t.Fatalf("browser format args = %q, %v", args, err)
+	}
+	if _, err := ListFormats(context.Background(), "https://example.com/watch", "chrome:Other"); err == nil {
+		t.Fatal("accepted browser profile selector")
 	}
 }
 

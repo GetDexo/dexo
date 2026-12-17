@@ -174,7 +174,7 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/watch", "dir": dir, "playlist": true, "format": "18", "audio_format": "mp3", "subtitle_lang": "en-US", "subtitle_format": "srt", "auto_subtitles": true})
+	input, err := json.Marshal(map[string]any{"type": "site", "url": "https://example.com/watch", "dir": dir, "playlist": true, "format": "18", "audio_format": "mp3", "subtitle_lang": "en-US", "subtitle_format": "srt", "auto_subtitles": true, "cookies_from_browser": "firefox"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &j); err != nil {
 		t.Fatal(err)
 	}
-	if j.Type != "site" || !j.Playlist || j.Format != "18" || j.AudioFormat != "mp3" || j.SubtitleLang != "en-US" || j.SubtitleFormat != "srt" || !j.AutoSubtitles {
+	if j.Type != "site" || !j.Playlist || j.Format != "18" || j.AudioFormat != "mp3" || j.SubtitleLang != "en-US" || j.SubtitleFormat != "srt" || !j.AutoSubtitles || j.CookieBrowser != "firefox" {
 		t.Fatalf("API job = %+v", j)
 	}
 	reopened, err := Open(dir)
@@ -197,8 +197,64 @@ func TestPostSiteJobThroughAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := reopened.Get(j.ID)
-	if err != nil || stored.Format != "18" || stored.AudioFormat != "mp3" || stored.SubtitleLang != "en-US" || stored.SubtitleFormat != "srt" || !stored.AutoSubtitles {
+	if err != nil || stored.Format != "18" || stored.AudioFormat != "mp3" || stored.SubtitleLang != "en-US" || stored.SubtitleFormat != "srt" || !stored.AutoSubtitles || stored.CookieBrowser != "firefox" {
 		t.Fatalf("stored site format = %+v, %v", stored, err)
+	}
+}
+
+func TestSiteBrowserCookiesDispatchAfterRestart(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := m.addSiteWithBrowserAt("https://example.com/watch", dir, false, "", "", "", "", false, false, "chrome", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(chan string, 1)
+	reopened.siteRun = func(_ context.Context, config site.Config) ([]string, error) {
+		seen <- config.CookieBrowser
+		return []string{filepath.Join(dir, "video.mp4")}, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go reopened.Run(ctx)
+	waitForState(t, reopened, job.ID, Completed)
+	select {
+	case got := <-seen:
+		if got != "chrome" {
+			t.Fatalf("dispatched browser = %q", got)
+		}
+	default:
+		t.Fatal("site runner was not called")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "jobs.json"))
+	if err != nil || !bytes.Contains(data, []byte(`"cookies_from_browser": "chrome"`)) {
+		t.Fatalf("stored browser selection = %q, %v", data, err)
+	}
+}
+
+func TestSiteBrowserCookiesRejectOtherJobTypesAndSelectors(t *testing.T) {
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		`{"type":"file","url":"https://example.com/file","output":"file.bin","cookies_from_browser":"chrome"}`,
+		`{"type":"site","url":"https://example.com/watch","dir":".","cookies_from_browser":"chrome:Profile 1"}`,
+	} {
+		req := httptest.NewRequest("POST", "/v1/jobs", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer secret")
+		res := httptest.NewRecorder()
+		Handler(m, "secret").ServeHTTP(res, req)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("accepted %s: %d %s", body, res.Code, res.Body.String())
+		}
 	}
 }
 

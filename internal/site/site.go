@@ -33,6 +33,7 @@ type Config struct {
 	SubtitleFormat string
 	AutoSubtitles  bool
 	MetadataOnly   bool
+	CookieBrowser  string
 	OnProgress     func(Progress)
 }
 
@@ -47,6 +48,9 @@ func (c Config) Args() ([]string, error) {
 		return nil, err
 	}
 	if err := ValidateSubtitles(c.SubtitleLang, c.SubtitleFormat, c.AutoSubtitles); err != nil {
+		return nil, err
+	}
+	if err := ValidateCookieBrowser(c.CookieBrowser); err != nil {
 		return nil, err
 	}
 	if c.MetadataOnly && (c.Format != "" || c.AudioFormat != "" || c.SubtitleLang != "" || c.SubtitleFormat != "" || c.AutoSubtitles) {
@@ -64,6 +68,7 @@ func (c Config) Args() ([]string, error) {
 	}
 	if c.MetadataOnly {
 		args := []string{"--ignore-config", "--quiet", "--ignore-no-formats-error", "--dump-single-json"}
+		args = appendBrowserCookies(args, c.CookieBrowser)
 		if !c.Playlist {
 			args = append(args, "--no-playlist")
 		}
@@ -73,6 +78,7 @@ func (c Config) Args() ([]string, error) {
 	// names, yt-dlp can report a Windows path with punctuation removed while
 	// writing a filename with replacement Unicode punctuation instead.
 	args := []string{"--ignore-config", "--quiet", "--windows-filenames", "--restrict-filenames", "--progress", "--newline", "--progress-delta", "0.5", "--progress-template", progressTemplate, "--paths", c.Dir, "--print", "after_move:" + filePrefix + "%(filepath)s"}
+	args = appendBrowserCookies(args, c.CookieBrowser)
 	if !c.Playlist {
 		args = append(args, "--no-playlist")
 	}
@@ -94,6 +100,25 @@ func (c Config) Args() ([]string, error) {
 		}
 	}
 	return append(args, "--", c.URL), nil
+}
+
+// ValidateCookieBrowser accepts only a browser name. Profiles, keyring
+// selectors, paths, and arbitrary yt-dlp options are intentionally excluded.
+// The browser's cookies are read by yt-dlp at run time, not copied into Dexo.
+func ValidateCookieBrowser(browser string) error {
+	switch browser {
+	case "", "brave", "chrome", "chromium", "edge", "firefox", "opera", "safari", "vivaldi", "whale":
+		return nil
+	default:
+		return errors.New("cookie browser must be brave, chrome, chromium, edge, firefox, opera, safari, vivaldi, or whale")
+	}
+}
+
+func appendBrowserCookies(args []string, browser string) []string {
+	if browser != "" {
+		return append(args, "--cookies-from-browser", browser)
+	}
+	return args
 }
 
 // ValidateSubtitles accepts one literal language tag and one format, avoiding
@@ -163,16 +188,28 @@ func validateURL(raw string) error {
 }
 
 // ListFormats returns yt-dlp's human-readable format table for a single page.
-// No user configuration, cookies, or credential flags are loaded by Dexo.
-func ListFormats(ctx context.Context, rawURL string) (string, error) {
+// No user configuration is loaded. Browser cookies are read only when the
+// caller explicitly selects an allowlisted browser.
+func ListFormats(ctx context.Context, rawURL string, cookieBrowser ...string) (string, error) {
 	if err := validateURL(rawURL); err != nil {
+		return "", err
+	}
+	browser := ""
+	if len(cookieBrowser) > 1 {
+		return "", errors.New("select at most one cookie browser")
+	}
+	if len(cookieBrowser) == 1 {
+		browser = cookieBrowser[0]
+	}
+	if err := ValidateCookieBrowser(browser); err != nil {
 		return "", err
 	}
 	path, err := FindTool("yt-dlp")
 	if err != nil {
 		return "", errors.New("yt-dlp is not installed or was not found in PATH or common install locations; install it from https://github.com/yt-dlp/yt-dlp")
 	}
-	cmd := exec.CommandContext(ctx, path, "--ignore-config", "--no-playlist", "--list-formats", "--", rawURL)
+	args := appendBrowserCookies([]string{"--ignore-config", "--no-playlist", "--list-formats"}, browser)
+	cmd := exec.CommandContext(ctx, path, append(args, "--", rawURL)...)
 	cmd.Env = toolEnv(path)
 	stdout := &boundedOutput{max: 128 << 10}
 	stderr := &boundedOutput{max: 4096}

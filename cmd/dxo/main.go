@@ -133,6 +133,7 @@ func run(ctx context.Context, args []string) error {
 		subtitleFormat := f.String("subtitle-format", "", "preferred subtitle format: best, srt, vtt, or ass")
 		autoSubtitles := f.Bool("auto-subs", false, "include automatically generated captions for the selected language")
 		metadataOnly := f.Bool("metadata-only", false, "save site metadata as a JSON file without downloading media")
+		cookieBrowser := f.String("cookies-from-browser", "", "read site cookies from this browser at run time (explicit opt-in)")
 		parts := f.Int("parts", 4, "maximum HTTP connections")
 		limitBPS := f.Int64("limit-bps", 0, "maximum aggregate bytes per second (0 = unlimited)")
 		proxyURL := f.String("proxy", "", "HTTP or HTTPS proxy URL for file and Metalink jobs")
@@ -172,6 +173,9 @@ func run(ctx context.Context, args []string) error {
 		}
 		if *metadataOnly && *jobType != "site" {
 			return errors.New("-metadata-only is available for site jobs only")
+		}
+		if *cookieBrowser != "" && *jobType != "site" {
+			return errors.New("-cookies-from-browser is available for site jobs only")
 		}
 		partsExplicit := false
 		f.Visit(func(item *flag.Flag) {
@@ -224,6 +228,7 @@ func run(ctx context.Context, args []string) error {
 			payload["audio_format"] = *audioFormat
 			payload["subtitle_lang"], payload["subtitle_format"], payload["auto_subtitles"] = *subtitleLang, *subtitleFormat, *autoSubtitles
 			payload["metadata_only"] = *metadataOnly
+			payload["cookies_from_browser"] = *cookieBrowser
 		case "metalink":
 			if len(mirrors) > 0 {
 				return errors.New("-mirror is available for HTTP file jobs only")
@@ -456,21 +461,34 @@ func run(ctx context.Context, args []string) error {
 		subtitleFormat := f.String("subtitle-format", "", "preferred subtitle format: best, srt, vtt, or ass")
 		autoSubtitles := f.Bool("auto-subs", false, "include automatically generated captions for the selected language")
 		metadataOnly := f.Bool("metadata-only", false, "save metadata JSON without downloading media")
+		cookieBrowser := f.String("cookies-from-browser", "", "read site cookies from this browser at run time (explicit opt-in)")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if f.NArg() != 1 {
 			return usage()
 		}
-		return site.Run(ctx, site.Config{URL: f.Arg(0), Dir: *output, Playlist: *playlist, Format: *format, AudioFormat: *audioFormat, SubtitleLang: *subtitleLang, SubtitleFormat: *subtitleFormat, AutoSubtitles: *autoSubtitles, MetadataOnly: *metadataOnly})
+		return site.Run(ctx, site.Config{URL: f.Arg(0), Dir: *output, Playlist: *playlist, Format: *format, AudioFormat: *audioFormat, SubtitleLang: *subtitleLang, SubtitleFormat: *subtitleFormat, AutoSubtitles: *autoSubtitles, MetadataOnly: *metadataOnly, CookieBrowser: *cookieBrowser})
 	case "formats":
-		if len(args) != 2 {
+		f := flag.NewFlagSet("formats", flag.ContinueOnError)
+		cookieBrowser := f.String("cookies-from-browser", "", "read site cookies from this browser (explicit opt-in)")
+		if err := f.Parse(args[1:]); err != nil {
+			return err
+		}
+		if f.NArg() != 1 {
 			return usage()
 		}
 		var result struct {
 			Text string `json:"text"`
 		}
-		if err := request(ctx, dir, "GET", "/v1/site/formats?url="+url.QueryEscape(args[1]), nil, &result); err != nil {
+		path := "/v1/site/formats?url=" + url.QueryEscape(f.Arg(0))
+		if *cookieBrowser != "" {
+			if err := site.ValidateCookieBrowser(*cookieBrowser); err != nil {
+				return err
+			}
+			path += "&cookies_from_browser=" + url.QueryEscape(*cookieBrowser)
+		}
+		if err := request(ctx, dir, "GET", path, nil, &result); err != nil {
 			return err
 		}
 		fmt.Print(result.Text)
@@ -768,4 +786,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file [-o FILE] [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | retry ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] URL | formats URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"
+const usageText = "usage: dxo add [-type file [-o FILE] [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] [-cookies-from-browser BROWSER] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | retry ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] [-cookies-from-browser BROWSER] URL | formats [-cookies-from-browser BROWSER] URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"

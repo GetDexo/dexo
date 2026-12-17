@@ -61,6 +61,7 @@ type Job struct {
 	SubtitleFormat string          `json:"subtitle_format,omitempty"`
 	AutoSubtitles  bool            `json:"auto_subtitles,omitempty"`
 	MetadataOnly   bool            `json:"metadata_only,omitempty"`
+	CookieBrowser  string          `json:"cookies_from_browser,omitempty"`
 	Files          []string        `json:"files,omitempty"`
 	SelectedFiles  []string        `json:"selected_files,omitempty"`
 	NotBefore      *time.Time      `json:"not_before,omitempty"`
@@ -315,6 +316,10 @@ func (m *Manager) addSiteWithSubtitlesAt(rawURL, dir string, playlist bool, form
 }
 
 func (m *Manager) addSiteWithMetadataAt(rawURL, dir string, playlist bool, format, audioFormat, subtitleLang, subtitleFormat string, autoSubtitles, metadataOnly bool, category string, notBefore *time.Time) (Job, error) {
+	return m.addSiteWithBrowserAt(rawURL, dir, playlist, format, audioFormat, subtitleLang, subtitleFormat, autoSubtitles, metadataOnly, "", category, notBefore)
+}
+
+func (m *Manager) addSiteWithBrowserAt(rawURL, dir string, playlist bool, format, audioFormat, subtitleLang, subtitleFormat string, autoSubtitles, metadataOnly bool, cookieBrowser, category string, notBefore *time.Time) (Job, error) {
 	if dir == "" {
 		return Job{}, errors.New("output directory is required")
 	}
@@ -322,10 +327,10 @@ func (m *Manager) addSiteWithMetadataAt(rawURL, dir string, playlist bool, forma
 	if err != nil {
 		return Job{}, err
 	}
-	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist, Format: format, AudioFormat: audioFormat, SubtitleLang: subtitleLang, SubtitleFormat: subtitleFormat, AutoSubtitles: autoSubtitles, MetadataOnly: metadataOnly}).Args(); err != nil {
+	if _, err := (site.Config{URL: rawURL, Dir: absolute, Playlist: playlist, Format: format, AudioFormat: audioFormat, SubtitleLang: subtitleLang, SubtitleFormat: subtitleFormat, AutoSubtitles: autoSubtitles, MetadataOnly: metadataOnly, CookieBrowser: cookieBrowser}).Args(); err != nil {
 		return Job{}, err
 	}
-	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Category: category, Playlist: playlist, Format: format, AudioFormat: audioFormat, SubtitleLang: subtitleLang, SubtitleFormat: subtitleFormat, AutoSubtitles: autoSubtitles, MetadataOnly: metadataOnly, NotBefore: notBefore})
+	return m.enqueue(Job{Type: "site", URL: rawURL, Output: absolute, Category: category, Playlist: playlist, Format: format, AudioFormat: audioFormat, SubtitleLang: subtitleLang, SubtitleFormat: subtitleFormat, AutoSubtitles: autoSubtitles, MetadataOnly: metadataOnly, CookieBrowser: cookieBrowser, NotBefore: notBefore})
 }
 
 func firstCategory(values []string) string {
@@ -556,7 +561,7 @@ func (m *Manager) executeJob(ctx, jobCtx context.Context, job Job, stop context.
 	var files []string
 	switch job.Type {
 	case "site":
-		files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format, AudioFormat: job.AudioFormat, SubtitleLang: job.SubtitleLang, SubtitleFormat: job.SubtitleFormat, AutoSubtitles: job.AutoSubtitles, MetadataOnly: job.MetadataOnly, OnProgress: func(p site.Progress) {
+		files, err = m.siteRun(jobCtx, site.Config{URL: job.URL, Dir: job.Output, Playlist: job.Playlist, Format: job.Format, AudioFormat: job.AudioFormat, SubtitleLang: job.SubtitleLang, SubtitleFormat: job.SubtitleFormat, AutoSubtitles: job.AutoSubtitles, MetadataOnly: job.MetadataOnly, CookieBrowser: job.CookieBrowser, OnProgress: func(p site.Progress) {
 			m.mu.Lock()
 			if current := m.jobs[id]; current != nil && current.State == Running {
 				current.BytesDone, current.TotalBytes = p.Done, p.Total

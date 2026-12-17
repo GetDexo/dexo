@@ -106,7 +106,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 	mux.HandleFunc("GET /v1/site/formats", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
-		result, err := site.ListFormats(ctx, r.URL.Query().Get("url"))
+		result, err := site.ListFormats(ctx, r.URL.Query().Get("url"), r.URL.Query().Get("cookies_from_browser"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -148,6 +148,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			SubtitleFormat string   `json:"subtitle_format"`
 			AutoSubtitles  bool     `json:"auto_subtitles"`
 			MetadataOnly   bool     `json:"metadata_only"`
+			CookieBrowser  string   `json:"cookies_from_browser"`
 			SelectedFiles  []string `json:"selected_files"`
 			InfoHash       string   `json:"info_hash"`
 			MetadataID     string   `json:"metadata_id"`
@@ -167,6 +168,10 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 		}
 		if input.MetadataOnly && input.Type != "site" {
 			http.Error(w, "metadata_only is available for site jobs only", http.StatusBadRequest)
+			return
+		}
+		if input.CookieBrowser != "" && input.Type != "site" {
+			http.Error(w, "cookies_from_browser is available for site jobs only", http.StatusBadRequest)
 			return
 		}
 		queued := false
@@ -227,7 +232,7 @@ func Handler(m *Manager, token string, shutdown ...func()) http.Handler {
 			if input.Dir == "" {
 				input.Dir = input.Output
 			}
-			j, err = m.addSiteWithMetadataAt(input.URL, input.Dir, input.Playlist, input.Format, input.AudioFormat, input.SubtitleLang, input.SubtitleFormat, input.AutoSubtitles, input.MetadataOnly, input.Category, notBefore)
+			j, err = m.addSiteWithBrowserAt(input.URL, input.Dir, input.Playlist, input.Format, input.AudioFormat, input.SubtitleLang, input.SubtitleFormat, input.AutoSubtitles, input.MetadataOnly, input.CookieBrowser, input.Category, notBefore)
 		case "metalink":
 			if input.Dir == "" {
 				input.Dir = input.Output
