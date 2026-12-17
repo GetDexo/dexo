@@ -68,6 +68,9 @@ func (m *Manager) cleanupHistoryMetadata(j Job) {
 				urls = append(urls, mirror.URL)
 			}
 			removeOwnedResume(metalinkPartialPath(j, i), urls)
+			for mirrorIndex := 1; mirrorIndex < len(file.Mirrors); mirrorIndex++ {
+				removeOwnedResume(metalinkMirrorPartialPath(j, i, mirrorIndex), []string{file.Mirrors[mirrorIndex].URL})
+			}
 		}
 	case "torrent":
 		state := filepath.Join(filepath.Dir(m.path), "torrent")

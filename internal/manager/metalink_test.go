@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/GetDexo/dexo/internal/metalink"
 	"github.com/GetDexo/dexo/internal/piecehash"
@@ -84,6 +86,112 @@ func TestMetalinkMirrorFallbackAndPersistentSnapshot(t *testing.T) {
 	stored, err := m.Get(job.ID)
 	if err != nil || len(stored.Files) != 2 || stored.BytesDone != int64(len(want)+5) || stored.TotalBytes != int64(len(want)+5) {
 		t.Fatalf("completed job = %+v, %v", stored, err)
+	}
+}
+
+func TestMetalinkMirrorFallbackRetainsEachSourcePartialAcrossRetry(t *testing.T) {
+	data := []byte("abcdefghijklmnop")
+	dir := t.TempDir()
+	var failPrimary atomic.Bool
+	failPrimary.Store(true)
+	var primaryFirstRanges atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		primary := r.URL.Path == "/primary"
+		w.Header().Set("ETag", `"stable"`)
+		if r.Header.Get("Range") == "" {
+			if !primary || failPrimary.Load() {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write(data)
+			return
+		}
+		var start, end int
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= len(data) {
+			http.Error(w, "bad range", http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		if start >= len(data)/2 && r.Header.Get("Range") != "bytes=0-0" {
+			mirrorIndex := 0
+			if !primary {
+				mirrorIndex = 1
+			}
+			partial := filepath.Join(dir, ".dexo-aaaaaaaaaaaa-0.part")
+			if mirrorIndex == 1 {
+				partial += ".mirror-1"
+			}
+			// Wait for the other half's synced manifest, not just its HTTP
+			// response, before failing this range.
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				var manifest struct {
+					Parts []struct {
+						Done bool `json:"done"`
+					} `json:"parts"`
+				}
+				raw, err := os.ReadFile(partial + ".json")
+				if err == nil && json.Unmarshal(raw, &manifest) == nil && len(manifest.Parts) == 2 && manifest.Parts[0].Done {
+					break
+				}
+				if time.Now().After(deadline) {
+					http.Error(w, "first part was not saved", http.StatusInternalServerError)
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if !primary || failPrimary.Load() {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(data[start : end+1])
+		if start == 0 && r.Header.Get("Range") != "bytes=0-0" {
+			if primary {
+				primaryFirstRanges.Add(1)
+			}
+		}
+	}))
+	defer server.Close()
+
+	size := int64(len(data))
+	job := Job{ID: "aaaaaaaaaaaa", Type: "metalink", Output: dir, Parts: 2, Metalink: []metalink.File{{
+		Name: "file.bin", Size: &size,
+		Mirrors: []metalink.Mirror{{URL: server.URL + "/primary"}, {URL: server.URL + "/secondary"}},
+	}}}
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.runMetalink(context.Background(), job); err == nil {
+		t.Fatal("both mirrors unexpectedly completed")
+	}
+	for mirrorIndex := range job.Metalink[0].Mirrors {
+		path := metalinkMirrorPartialPath(job, 0, mirrorIndex)
+		if info, err := os.Stat(path); err != nil || info.Size() != size {
+			t.Fatalf("mirror %d partial = %+v, %v", mirrorIndex, info, err)
+		}
+	}
+	before := primaryFirstRanges.Load()
+	if before != 1 {
+		t.Fatalf("primary first range fetched %d times before retry", before)
+	}
+	failPrimary.Store(false)
+	if _, err := m.runMetalink(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	if got := primaryFirstRanges.Load(); got != before {
+		t.Fatalf("primary refetched saved first range: before=%d after=%d", before, got)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "file.bin")); err != nil || string(got) != string(data) {
+		t.Fatalf("published output = %q, %v", got, err)
+	}
+	for mirrorIndex := range job.Metalink[0].Mirrors {
+		path := metalinkMirrorPartialPath(job, 0, mirrorIndex)
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("mirror %d partial remained after success: %v", mirrorIndex, err)
+		}
 	}
 }
 

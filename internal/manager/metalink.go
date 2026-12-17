@@ -108,6 +108,30 @@ func metalinkPartialPath(j Job, index int) string {
 	return filepath.Join(j.Output, fmt.Sprintf(".dexo-%s-%d.part", j.ID, index))
 }
 
+// Preserve the historical primary partial path across upgrades. Other mirrors
+// need independent partials because their validators cannot authenticate bytes
+// already fetched from another URL.
+func metalinkMirrorPartialPath(j Job, fileIndex, mirrorIndex int) string {
+	path := metalinkPartialPath(j, fileIndex)
+	if mirrorIndex == 0 {
+		return path
+	}
+	return fmt.Sprintf("%s.mirror-%d", path, mirrorIndex)
+}
+
+func removeMetalinkFilePartials(j Job, fileIndex int) {
+	path := metalinkPartialPath(j, fileIndex)
+	for _, name := range []string{path + ".multi", path} {
+		_ = os.Remove(name)
+		_ = os.Remove(name + ".json")
+	}
+	for mirrorIndex := 1; mirrorIndex < len(j.Metalink[fileIndex].Mirrors); mirrorIndex++ {
+		name := metalinkMirrorPartialPath(j, fileIndex, mirrorIndex)
+		_ = os.Remove(name)
+		_ = os.Remove(name + ".json")
+	}
+}
+
 func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 	client, closeClient, err := proxyhttp.Client(m.client, j.ProxyURL)
 	if err != nil {
@@ -182,8 +206,7 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 					},
 				}, urls)
 				if err == nil {
-					_ = os.Remove(metalinkPartialPath(j, index) + ".multi")
-					_ = os.Remove(metalinkPartialPath(j, index) + ".multi.json")
+					removeMetalinkFilePartials(j, index)
 					outputs = append(outputs, output)
 					if file.Size != nil {
 						completed += *file.Size
@@ -202,13 +225,13 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 					mirrorErrors = append(mirrorErrors, fmt.Errorf("concurrent mirrors: %w", err))
 				}
 			}
-			for _, mirror := range file.Mirrors {
+			for mirrorIndex, mirror := range file.Mirrors {
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
 				err := transfer.Download(ctx, transfer.Config{
 					URL: mirror.URL, Output: output, Parts: j.Parts, Client: client,
-					ResumePath: metalinkPartialPath(j, index), ExpectedSHA256: file.SHA256,
+					ResumePath: metalinkMirrorPartialPath(j, index, mirrorIndex), ExpectedSHA256: file.SHA256,
 					ExpectedSize: file.Size, ExpectedPieces: file.Pieces, Limiter: limiter, GlobalLimiter: m.globalLimiter, OnProgress: func(p transfer.Progress) {
 						m.mu.Lock()
 						if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
@@ -227,6 +250,7 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 			if len(mirrorErrors) > 0 {
 				return nil, fmt.Errorf("all mirrors failed for %q: %w", file.Name, errors.Join(mirrorErrors...))
 			}
+			removeMetalinkFilePartials(j, index)
 		}
 		outputs = append(outputs, output)
 		if file.Size != nil {

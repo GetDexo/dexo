@@ -543,11 +543,7 @@ func (m *Manager) removeJobPartials(j Job) {
 		sftptransfer.Cleanup(partialPath(j))
 	} else if j.Type == "metalink" {
 		for i := range j.Metalink {
-			path := metalinkPartialPath(j, i)
-			_ = os.Remove(path)
-			_ = os.Remove(path + ".json")
-			_ = os.Remove(path + ".multi")
-			_ = os.Remove(path + ".multi.json")
+			removeMetalinkFilePartials(j, i)
 		}
 	} else if j.Type == "torrent" {
 		torrentadapter.Cleanup(filepath.Dir(m.path), j.ID, j.Output)
