@@ -6,6 +6,61 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../Extension/Resources/background.js"), "utf8");
 
+test("Safari context menu sends a magnet to the shared torrent queue", async () => {
+  let onClicked;
+  const messages = [];
+  const jobs = [];
+  const titles = [];
+  const browser = {
+    runtime: {
+      onInstalled: { addListener() {} },
+      async sendNativeMessage(host, message) {
+        messages.push({ host, message });
+        return { ok: true, job_id: "abcdef123456", state: "queued" };
+      },
+    },
+    contextMenus: { create() {}, onClicked: { addListener(listener) { onClicked = listener; } } },
+    action: {
+      async setBadgeText() {}, async setBadgeBackgroundColor() {},
+      async setTitle(value) { titles.push(value.title); },
+    },
+    storage: { local: { async get() { return { recentJobs: [] }; }, async set(value) { jobs.push(...value.recentJobs); } } },
+  };
+  vm.runInNewContext(source, { browser });
+  const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+  onClicked({ menuItemId: "dexo-download-link", linkUrl: magnet }, { id: 3 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].host, "net.getdexo.safari");
+  assert.equal(messages[0].message.type, "enqueue_torrent");
+  assert.equal(messages[0].message.url, magnet);
+  assert.equal(jobs[0].kind, "torrent");
+  assert.match(titles.at(-1), /queued torrent job abcdef123456/);
+});
+
+test("Safari context menu keeps HTTP file handoff and rejects unsupported links", async () => {
+  let onClicked;
+  const messages = [];
+  const badges = [];
+  const browser = {
+    runtime: { onInstalled: { addListener() {} }, async sendNativeMessage(_host, message) {
+      messages.push(message);
+      return { ok: true, job_id: "abcdef123456", state: "queued" };
+    } },
+    contextMenus: { create() {}, onClicked: { addListener(listener) { onClicked = listener; } } },
+    action: { async setBadgeText(value) { badges.push(value.text); }, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    storage: { local: { async get() { return { recentJobs: [] }; }, async set() {} } },
+  };
+  vm.runInNewContext(source, { browser });
+  onClicked({ menuItemId: "dexo-download-link", linkUrl: "https://example.com/file.bin" }, { id: 3 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(messages[0].type, "enqueue");
+  onClicked({ menuItemId: "dexo-download-link", linkUrl: "file:///private/data" }, { id: 3 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(messages.length, 1);
+  assert.equal(badges.at(-1), "ERR");
+});
+
 for (const reply of [{ ok: true, state: "queued" }, { ok: false, error: "service unavailable" }]) {
   test(`Safari context menu rejects unconfirmed reply: ${JSON.stringify(reply)}`, async () => {
     let onClicked;

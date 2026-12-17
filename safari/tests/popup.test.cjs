@@ -51,6 +51,37 @@ test("Safari popup sends explicit site and file requests and refreshes status", 
   assert.match(elements["#message"].textContent, /Queued file job/);
 });
 
+test("Safari popup accepts a pasted magnet and labels its queued job", async () => {
+  const elements = Object.fromEntries(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  elements["#link-form"].button = element();
+  const requests = [];
+  let recentJobs = [];
+  const browser = {
+    runtime: { async sendNativeMessage(_host, request) {
+      requests.push(request);
+      if (request.type === "ping") return { ok: true };
+      if (request.type === "status") return { ok: true, job_id: request.id, state: "queued" };
+      return { ok: true, job_id: "abcdef123456", state: "queued" };
+    } },
+    tabs: { async query() { return [{ url: "https://example.com" }]; } },
+    storage: { local: { async get() { return { recentJobs }; }, async set(value) { recentJobs = value.recentJobs; } } },
+  };
+  const document = { querySelector(id) { return elements[id]; }, createElement() { return element(); } };
+  vm.runInNewContext(source, { browser, document, URL });
+  await new Promise((resolve) => setImmediate(resolve));
+  const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+  elements["#url"].value = magnet;
+  await elements["#link-form"].listeners.submit({ preventDefault() {} });
+  assert.equal(requests.find((request) => request.type === "enqueue_torrent")?.url, magnet);
+  assert.equal(recentJobs[0].kind, "Torrent");
+  assert.match(elements["#message"].textContent, /Queued torrent job/);
+
+  elements["#url"].value = "file:///private/data";
+  await elements["#link-form"].listeners.submit({ preventDefault() {} });
+  assert.equal(requests.filter((request) => request.type === "enqueue_torrent").length, 1);
+  assert.match(elements["#message"].textContent, /Enter an HTTP or HTTPS URL/);
+});
+
 test("Safari popup rejects an unconfirmed native queue reply", async () => {
   const elements = Object.fromEntries(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();

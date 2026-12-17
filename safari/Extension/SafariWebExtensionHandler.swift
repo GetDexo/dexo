@@ -23,6 +23,14 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         case "ping":
             send(context, method: "HEAD", path: "/v1/settings", token: config.token,
                  payload: nil, ping: true)
+        case "enqueue_torrent":
+            guard let rawURL = message["url"] as? String,
+                  DexoBridgeProtocol.validMagnet(rawURL) else {
+                respond(context, ["ok": false, "error": "A valid v1 magnet link is required."])
+                return
+            }
+            send(context, method: "POST", path: "/v1/jobs", token: config.token,
+                 payload: ["type": "torrent", "url": rawURL, "dir": config.directory])
         case "enqueue", "enqueue_site":
             guard let rawURL = message["url"] as? String,
                   let url = URL(string: rawURL),
@@ -106,6 +114,23 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 }
 
 enum DexoBridgeProtocol {
+    static func validMagnet(_ source: String) -> Bool {
+        guard source.hasPrefix("magnet:?"),
+              let parts = URLComponents(string: source),
+              parts.scheme == "magnet" else { return false }
+        for item in parts.queryItems ?? [] where item.name == "xt" {
+            guard let value = item.value, value.lowercased().hasPrefix("urn:btih:") else { continue }
+            let hash = String(value.dropFirst("urn:btih:".count))
+            if hash.count == 40 && hash.utf8.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 70) || ($0 >= 97 && $0 <= 102) }) {
+                return true
+            }
+            if hash.count == 32 && hash.uppercased().utf8.allSatisfy({ ($0 >= 65 && $0 <= 90) || ($0 >= 50 && $0 <= 55) }) {
+                return true
+            }
+        }
+        return false
+    }
+
     static func pingReply(status: Int) -> [String: Any] {
         if status == 401 || status == 403 {
             return ["ok": false, "error": "Dexo authorization expired. Open Dexo for Safari and choose Reconnect."]

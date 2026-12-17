@@ -105,7 +105,9 @@ async function refresh() {
 }
 
 async function submit(url, type, button) {
-  if (!validURL(url)) return notice("Enter an HTTP or HTTPS URL.", true);
+  if (type === "enqueue_torrent" ? !/^magnet:\?/i.test(url) : !validURL(url)) {
+    return notice(type === "enqueue_torrent" ? "Enter a magnet link." : "Enter an HTTP or HTTPS URL.", true);
+  }
   const restoreFocus = document.activeElement === button;
   button.disabled = true;
   notice("Sending to Dexo…");
@@ -114,7 +116,7 @@ async function submit(url, type, button) {
     if (!reply?.ok || !/^[0-9a-f]{12}$/.test(reply.job_id || "") || !["queued", "running"].includes(reply.state)) {
       throw new Error(reply?.error || "Dexo did not confirm a queued job.");
     }
-    const kind = type === "enqueue_site" ? "Site media" : "File";
+    const kind = type === "enqueue_site" ? "Site media" : type === "enqueue_torrent" ? "Torrent" : "File";
     const { recentJobs = [] } = await storageGet();
     await storageSet({ recentJobs: [{ id: reply.job_id, kind, url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });
     notice(`Queued ${kind.toLowerCase()} job ${reply.job_id}.`);
@@ -133,7 +135,8 @@ pageButton.addEventListener("click", async () => {
 });
 linkForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  await submit(urlInput.value.trim(), "enqueue", linkForm.querySelector("button"));
+  const url = urlInput.value.trim();
+  await submit(url, /^magnet:\?/i.test(url) ? "enqueue_torrent" : "enqueue", linkForm.querySelector("button"));
 });
 document.querySelector("#refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message, true)));
 retryConnection.addEventListener("click", checkConnection);
