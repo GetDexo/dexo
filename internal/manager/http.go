@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -24,8 +25,41 @@ func Token(dir string) (string, error) {
 	}
 	path := filepath.Join(dir, "token")
 	for attempt := 0; attempt < 100; attempt++ {
-		data, err := os.ReadFile(path)
+		info, err := os.Lstat(path)
 		if err == nil {
+			if !info.Mode().IsRegular() {
+				return "", errors.New("service token must be a regular file, not a symlink or device")
+			}
+			if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+				return "", errors.New("service token is readable by other users; run chmod 600 on the token file")
+			}
+			f, err := os.Open(path)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			openedInfo, statErr := f.Stat()
+			if statErr != nil {
+				f.Close()
+				return "", statErr
+			}
+			if !os.SameFile(info, openedInfo) {
+				f.Close()
+				continue
+			}
+			data, readErr := io.ReadAll(io.LimitReader(f, 129))
+			closeErr := f.Close()
+			if readErr != nil {
+				return "", readErr
+			}
+			if closeErr != nil {
+				return "", closeErr
+			}
+			if len(data) > 128 {
+				return "", errors.New("invalid service token")
+			}
 			value := strings.TrimSpace(string(data))
 			if len(value) == 64 {
 				if _, err := hex.DecodeString(value); err == nil {
