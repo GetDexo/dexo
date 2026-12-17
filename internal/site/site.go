@@ -212,17 +212,23 @@ func ListFormats(ctx context.Context, rawURL string, cookieBrowser ...string) (s
 	args = withNodeRuntime(ctx, append(args, "--", rawURL))
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = toolEnv(path)
+	cmd.WaitDelay = 2 * time.Second
 	stdout := &boundedOutput{max: 128 << 10}
 	stderr := &boundedOutput{max: 4096}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err = cmd.Run()
+	_, cleanup, err := startExtractor(cmd)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+	err = cmd.Wait()
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if stdout.exceeded {
 		return "", errors.New("yt-dlp format list exceeds 128 KiB")
 	}
 	if err != nil {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
 		if stderr.Len() > 0 {
 			detail := strings.ReplaceAll(stderr.String(), rawURL, "[URL]")
 			return "", fmt.Errorf("yt-dlp: %w: %s", err, strings.TrimSpace(detail))
@@ -297,9 +303,11 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 	}
 	stderr := &boundedOutput{max: 4096}
 	cmd.Stderr = stderr
-	if err := cmd.Start(); err != nil {
+	stop, cleanup, err := startExtractor(cmd)
+	if err != nil {
 		return nil, err
 	}
+	defer cleanup()
 	var files []string
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 4096), 8192)
@@ -317,23 +325,23 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 			}
 		}
 		if len(files) > 1000 {
-			_ = cmd.Process.Kill()
+			stop()
 			_ = cmd.Wait()
 			return nil, errors.New("yt-dlp reported more than 1000 files")
 		}
 	}
 	scanErr := scanner.Err()
 	if scanErr != nil {
-		_ = cmd.Process.Kill()
+		stop()
 	}
 	err = cmd.Wait()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if scanErr != nil {
 		return nil, fmt.Errorf("yt-dlp output: %w", scanErr)
 	}
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
 		if stderr.Len() > 0 {
 			detail := strings.ReplaceAll(stderr.String(), c.URL, "[URL]")
 			return nil, fmt.Errorf("yt-dlp: %w: %s", err, strings.TrimSpace(detail))
@@ -397,7 +405,12 @@ func runMetadata(ctx context.Context, c Config, args []string) ([]string, error)
 	stdout := &boundedOutput{max: maxMetadataBytes}
 	stderr := &boundedOutput{max: 4096}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err = cmd.Run()
+	_, cleanup, err := startExtractor(cmd)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	err = cmd.Wait()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
