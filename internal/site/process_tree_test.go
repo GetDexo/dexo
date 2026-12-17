@@ -58,15 +58,18 @@ func TestSiteCancellationStopsExtractorChildren(t *testing.T) {
 	t.Setenv("DEXO_SITE_PROCESS_TREE_MARKER", marker)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	start := time.Now()
+	var canceledAt time.Time
 	_, err = RunWithResult(ctx, Config{
 		URL: "https://example.com/watch", Dir: t.TempDir(),
-		OnProgress: func(Progress) { cancel() },
+		OnProgress: func(Progress) { canceledAt = time.Now(); cancel() },
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled site job returned %v", err)
 	}
-	if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {
+	if canceledAt.IsZero() {
+		t.Fatal("extractor did not report progress before cancellation")
+	}
+	if elapsed := time.Since(canceledAt); elapsed > 1500*time.Millisecond {
 		t.Fatalf("site cancellation left an extractor child holding stdout for %s", elapsed)
 	}
 	time.Sleep(2300 * time.Millisecond)
