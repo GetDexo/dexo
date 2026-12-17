@@ -8,6 +8,10 @@ Run `dexo-install status` to inspect the helper-managed installation at the defa
 
 Dexo ships portable archives with a per-user installation helper and an unsigned Windows setup executable. There is no signed system installer or browser-store extension release yet. Choose the archive for your operating system and CPU architecture from a release, and verify it against `SHA256SUMS` before extracting it. Verify the Windows setup against `INSTALLER_SHA256SUMS`. Release drafts are for maintainer review and are not public downloads.
 
+### Install a Linux package
+
+The [v0.2.34 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.34) includes `.deb` and `.rpm` packages for amd64 and arm64. Download the file matching your processor and verify it against `GORELEASER_SHA256SUMS`. Install the downloaded local file with `sudo apt install ./dexo_0.2.34_linux_amd64.deb` on Debian/Ubuntu or `sudo dnf install ./dexo_0.2.34_linux_amd64.rpm` on Fedora; substitute `arm64` in the filename for an ARM64 system. Run `dxo doctor`, then `dxo ui`. Uninstall with `sudo apt remove dexo` or `sudo dnf remove dexo`. Package updates currently require downloading a newer release file. A signed apt/dnf repository is planned. These system packages are managed by apt/dnf; do not run the bundled per-user `dexo-install` helper for them. Browser extensions still need their native hosts registered separately after installation.
+
 Run `dxo update check` to compare your installed `dxo` version with the
 latest public GitHub release. Use `dxo update check -json` for machine-readable
 output. The check makes one bounded, read-only HTTPS request to the public
@@ -18,7 +22,7 @@ helper-managed installation, **Install verified update** asks for confirmation,
 rechecks the selected version, verifies the public archive, and hands the
 installation to the external helper after the service stops. Active downloads
 return to the saved queue. Read the reported `update-result.txt` and restart
-Dexo after the helper finishes. Homebrew and Scoop installations must be
+Dexo after the helper finishes. Homebrew, Scoop, apt, and dnf installations must be
 updated through their package managers.
 It ignores drafts and prereleases, verifies the release
 tag as semantic version data, and never downloads or installs a binary.
