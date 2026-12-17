@@ -158,7 +158,7 @@ async function main() {
         querySelector() { return element(); },
       };
     }
-    const selectors = new Map(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#auto-handoff", "#handoff-message", "#refresh", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id"].map((selector) => [selector, element()]));
+    const selectors = new Map(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#auto-handoff", "#handoff-message", "#refresh", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id"].map((selector) => [selector, element()]));
     selectors.get("#connection-setup").hidden = true;
     const document = { querySelector(selector) { assert.ok(selectors.has(selector), `unexpected popup selector ${selector}`); return selectors.get(selector); }, createElement: element };
     browser.tabs = { async query() { return []; } };
