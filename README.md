@@ -4,10 +4,11 @@ Dexo is a free, open-source cross-platform download manager built in Go and lice
 
 ## Download
 
-The latest public release is [Dexo v0.2.32](https://github.com/GetDexo/dexo/releases/tag/v0.2.32), with portable archives for Windows, macOS, and Linux on amd64 and arm64, plus unsigned Chrome, Edge, and Firefox development packages. Verify your desktop archive against the release's `SHA256SUMS` and browser packages against `EXTENSION_SHA256SUMS`, then follow the [installation guide](docs/INSTALL.md). The macOS and Windows builds are currently unsigned; browser extensions are still awaiting store publication.
+The latest public release is [Dexo v0.2.34](https://github.com/GetDexo/dexo/releases/tag/v0.2.34), with GoReleaser-built portable archives for Windows, macOS, and Linux on amd64 and arm64, Linux `.deb` and `.rpm` packages, a Windows installer and local Chocolatey package, plus unsigned Chrome, Edge, and Firefox development packages. Verify downloads against the release checksum manifests, then follow the [installation guide](docs/INSTALL.md) or [download page](https://getdexo.net/download/). The macOS and Windows builds are currently unsigned; browser extensions are still awaiting store publication.
 
 Windows users can use the pinned [Scoop manifest](packaging/scoop/README.md) for a verified CLI and desktop shortcut installation.
 macOS and Linux users can install through the [Dexo Homebrew tap](packaging/homebrew/README.md), which verifies the public release archive before installation.
+The [shell installer](site/install.sh) provides a checksum-verifying per-user install on macOS and Linux. Debian/Ubuntu and Fedora users can install the release packages through `apt` and `dnf` from local downloads. The [Chocolatey local package](packaging/chocolatey/README.md) has passed Windows install and removal checks. WinGet catalog submission depends on [Windows signing and install verification](docs/WINDOWS_SIGNING.md).
 
 ## Build and run
 
