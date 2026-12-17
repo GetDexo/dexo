@@ -200,7 +200,7 @@ async function addSelectedLinks() {
       showConnectionSetup();
       break;
     }
-    if (!reply?.ok || !reply.job_id) { failed++; continue; }
+    if (!confirmedQueueReply(reply)) { failed++; continue; }
     link.selected = false;
     queued++;
     linksStatus.textContent = `Queued ${queued} of ${selected.length} selected links…`;
@@ -242,6 +242,11 @@ function permissionRemove() {
 function notice(text, error = false) {
   message.textContent = text;
   message.classList.toggle("error", error);
+}
+
+function confirmedQueueReply(reply) {
+  return reply?.ok === true && /^[0-9a-f]{12}$/.test(reply.job_id || "")
+    && ["queued", "running"].includes(reply.state);
 }
 
 function validURL(value, type) {
@@ -319,7 +324,7 @@ async function submit(url, type, button) {
   notice("Sending to Dexo…");
   try {
     const reply = await native({ type, url });
-    if (!reply?.ok) throw new Error(reply?.error || "Dexo did not respond.");
+    if (!confirmedQueueReply(reply)) throw new Error(reply?.error || "Dexo did not confirm a queued job.");
     const kind = type === "enqueue_site" ? "Site media" : type === "enqueue_torrent" ? "Torrent" : "File";
     const { recentJobs = [] } = await storageGet();
     await storageSet({ recentJobs: [{ id: reply.job_id, kind, url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });

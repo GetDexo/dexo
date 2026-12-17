@@ -113,6 +113,17 @@ for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefo
     }
   });
 
+  test(`${name}: context-menu requires a confirmed queued job before showing success`, async () => {
+    for (const reply of [{ ok: true, state: "queued" }, { ok: true, job_id: "abc123abc123", state: "failed" }]) {
+      const app = fixture({ enabled: false, reply });
+      app.menuClick({ menuItemId: "dexo-download-link", linkUrl: item.url });
+      await tick();
+      assert.equal(app.calls.native.length, 1);
+      assert.equal(app.calls.badges.at(-1), "ERR");
+      assert.deepEqual(app.state.recentJobs, []);
+    }
+  });
+
   test(`${name}: saved appearance restores toolbar art and follows explicit changes`, async () => {
     const app = fixture({ theme: "dark" });
     await tick();

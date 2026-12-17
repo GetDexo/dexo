@@ -125,6 +125,29 @@ for (const [name, source, firefox] of [
     assert.equal(popup.nodes.get("#connection-setup").hidden, true);
     assert.equal(popup.document.activeElement, popup.nodes.get("#page"));
   });
+
+  test(`${name} popup keeps malformed native replies out of recent jobs and selected links`, async () => {
+    const url = "https://example.com/report.pdf";
+    const popup = popupFixture(source, firefox, true, "https://example.com/", [{ url, label: "Report" }]);
+    popup.nodes.get("#url").value = url;
+    const submit = popup.listeners.get("link-form:submit")({ preventDefault() {} });
+    await new Promise(setImmediate);
+    popup.reply({ ok: true, state: "queued" });
+    await submit;
+    assert.match(popup.nodes.get("#message").textContent, /did not confirm a queued job/i);
+    assert.equal(popup.nativeRequests.length, 1);
+    await popup.listeners.get("collect-links:click")();
+    const checkbox = popup.nodes.get("#collected-links").children[0].children[0].children[0];
+    checkbox.checked = true;
+    checkbox.dispatch("change");
+    const add = popup.listeners.get("add-selected-links:click")();
+    await new Promise(setImmediate);
+    popup.reply({ ok: true, job_id: "abc123abc123", state: "failed" });
+    await add;
+    assert.equal(popup.nativeRequests.length, 2);
+    assert.equal(popup.nodes.get("#collected-links").children[0].children[0].children[0].checked, true);
+    assert.match(popup.nodes.get("#links-status").textContent, /1 not queued/);
+  });
 }
 
 for (const [name, source, firefox] of [

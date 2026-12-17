@@ -18,15 +18,20 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 function showResult(tabId, response, error, kind) {
-  const ok = !error && response && response.ok;
+  const ok = !error && confirmedQueueReply(response);
   const target = tabId == null ? {} : { tabId };
   chrome.action.setBadgeText({ ...target, text: ok ? "OK" : "ERR" });
   chrome.action.setBadgeBackgroundColor({ ...target, color: ok ? "#16845b" : "#b42318" });
-  chrome.action.setTitle({ ...target, title: ok ? `Dexo queued ${kind} job ${response.job_id}` : `Dexo: ${error || response?.error || "No response"}` });
+  chrome.action.setTitle({ ...target, title: ok ? `Dexo queued ${kind} job ${response.job_id}` : `Dexo: ${error || response?.error || "Dexo did not confirm a queued job"}` });
   if (ok && response.job_id) chrome.storage.local.get({ recentJobs: [] }, ({ recentJobs }) => {
     const job = { id: response.job_id, kind, url: response.url, state: response.state || "queued" };
     chrome.storage.local.set({ recentJobs: [job, ...recentJobs.filter((entry) => entry.id !== job.id)].slice(0, 10) });
   });
+}
+
+function confirmedQueueReply(reply) {
+  return reply?.ok === true && /^[0-9a-f]{12}$/.test(reply.job_id || "")
+    && ["queued", "running"].includes(reply.state);
 }
 
 function validQueueURL(value, type) {
@@ -89,7 +94,7 @@ async function handoffDownload(item) {
   let reply;
   try { reply = await nativeFile(url); }
   catch (error) { showResult(null, null, `Browser download continues: ${error.message}`, "file"); return; }
-  if (!reply?.ok || !/^[0-9a-f]{12}$/.test(reply.job_id || "") || !["queued", "running"].includes(reply.state)) {
+  if (!confirmedQueueReply(reply)) {
     showResult(null, null, `Browser download continues: ${reply?.error || "Dexo did not confirm a queued job"}`, "file");
     return;
   }
