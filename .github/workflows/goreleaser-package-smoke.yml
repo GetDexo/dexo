@@ -1,0 +1,49 @@
+name: GoReleaser package smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --snapshot --clean --parallelism 4
+      - name: Verify snapshot archives and package hashes
+        run: |
+          python3 scripts/prepare_goreleaser_assets.py --dist dist
+          snapshot_tag=$(python3 -c 'import json; print("v" + json.load(open("dist/metadata.json"))["version"])')
+          mkdir "$RUNNER_TEMP/portable"
+          cp dist/SHA256SUMS dist/dexo-v*.tar.gz dist/dexo-v*.zip "$RUNNER_TEMP/portable/"
+          go run ./scripts/release/verify -version "$snapshot_tag" -dir "$RUNNER_TEMP/portable"
+          go run ./scripts/release/smoke -version "$snapshot_tag" -dir "$RUNNER_TEMP/portable"
+      - name: Install and remove Debian package with apt
+        run: |
+          sudo apt-get install -y ./dist/dexo_*_linux_amd64.deb
+          dxo version
+          test -x /usr/bin/dexo-desktop
+          test -f /usr/share/applications/dexo.desktop
+          test -f /usr/share/doc/dexo/third_party/NOTICES.md
+          sudo apt-get remove -y dexo
+          test ! -e /usr/bin/dxo
+      - name: Install and remove RPM package with dnf
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest sh -ec '
+            dnf install -y /dist/dexo_*_linux_amd64.rpm
+            dxo version
+            test -x /usr/bin/dexo-desktop
+            test -f /usr/share/applications/dexo.desktop
+            test -f /usr/share/doc/dexo/third_party/NOTICES.md
+            dnf remove -y dexo
+            test ! -e /usr/bin/dxo
+          '

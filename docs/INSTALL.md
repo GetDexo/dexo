@@ -83,10 +83,29 @@ On Linux, run `sha256sum -c SHA256SUMS`. On macOS, run `shasum -a 256 -c SHA256S
 
 ## macOS and Linux
 
-Homebrew users can install the pinned public v0.2.28 release through the
+Homebrew users can install the pinned public v0.2.32 release through the
 [repository tap and setup guide](../packaging/homebrew/README.md). Homebrew
 manages this installation independently of the helper below. The following
 portable helper instructions apply outside Homebrew.
+
+For a one-command, per-user macOS or Linux installation, download and review
+the [shell installer](../site/install.sh), then run it:
+
+```sh
+curl -fsSL https://getdexo.net/install.sh -o dexo-install.sh
+sh dexo-install.sh
+```
+
+The script detects the operating system and CPU, reads the latest public
+release, downloads its archive and `SHA256SUMS` over HTTPS, verifies the
+archive's SHA-256, and invokes the bundled `dexo-install` helper. It does not
+request administrator access. Use `--version vX.Y.Z` to pin a release,
+`--to /absolute/path` to choose a destination, `--no-desktop` for a CLI-only
+installation, or `--autostart` for per-user login startup. It refuses unknown
+architectures, a checksum mismatch, unexpected archive paths, and existing
+installations that the helper cannot verify. The downloaded script itself is
+source code; inspect it before running it. The archive checksum establishes
+consistency with the release manifest, not a publisher signature.
 
 Extract `dexo-VERSION-OS-ARCH.tar.gz` into a temporary directory you own. From the extracted archive folder, run:
 

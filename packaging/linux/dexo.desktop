@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Dexo
+Comment=Download manager
+Exec=dexo-desktop
+Icon=dexo
+Terminal=false
+Categories=Network;FileTransfer;
