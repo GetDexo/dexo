@@ -14,10 +14,28 @@ New jobs record a private ownership marker while downloading. Dexo checks it
 before resuming or removing `<dir>/<job-id>`, then removes it when the job
 completes. Jobs created before this marker existed cannot prove that their
 output directory has not been replaced. Their resume fails safely and cancel
-leaves existing output in place. To continue, keep the old files for review,
-cancel and remove the old job, then add the torrent or magnet again. The new
-job gets a new directory and downloads afresh; Dexo does not adopt or delete
-the old partial data automatically.
+leaves existing output in place.
+
+Current source adds an explicit recovery path for a paused or failed legacy
+job. First inspect the job and note its exact output directory. Choose a
+different, existing destination parent with enough free space for a complete
+copy of the old partial data:
+
+```sh
+dxo inspect JOB_ID
+dxo recover -legacy-root /old/downloads/JOB_ID -to /new/downloads JOB_ID
+dxo resume JOB_ID
+```
+
+The recovery command copies the old directory to `/new/downloads/JOB_ID`,
+leaves the original files untouched, and updates the saved job only after the
+copy succeeds. On resume, Dexo hashes the copied torrent pieces before
+starting network downloads; missing or corrupt pieces are fetched again. It
+rejects an existing destination directory and symlinks in the old output.
+The desktop UI offers the same action after a legacy ownership failure. The
+public v0.2.31 release does not yet include this recovery command. With that
+version, cancel and remove the old job, then add the torrent or magnet again;
+the new job downloads into a new directory while the old partial data remains.
 
 To download a subset of a local `.torrent` or magnet link, inspect its paths and select one or more exact names:
 
