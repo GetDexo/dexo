@@ -1,0 +1,83 @@
+name: Sign and notarize Safari app
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Source-matching release tag, for example v0.2.34
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  notarize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    environment: apple-release
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check source version and signing configuration
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          python3 scripts/check_safari_release_version.py '${{ inputs.version }}'
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          for name in APPLE_DEVELOPER_ID_P12_BASE64 APPLE_DEVELOPER_ID_P12_PASSWORD APPLE_NOTARY_KEY_P8_BASE64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
+            [[ -n "${!name}" ]] || { echo "Missing Apple signing secret: $name" >&2; exit 1; }
+          done
+      - name: Sign, archive, notarize, and staple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/dexo-signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          p12="$RUNNER_TEMP/dexo-developer-id.p12"
+          export APPLE_NOTARY_KEY_FILE="$RUNNER_TEMP/dexo-notary-key.p8"
+          cleanup() {
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            rm -f "$p12" "$APPLE_NOTARY_KEY_FILE"
+          }
+          trap cleanup EXIT
+          printf '%s' "$APPLE_DEVELOPER_ID_P12_BASE64" | base64 -D > "$p12"
+          printf '%s' "$APPLE_NOTARY_KEY_P8_BASE64" | base64 -D > "$APPLE_NOTARY_KEY_FILE"
+          chmod 600 "$p12" "$APPLE_NOTARY_KEY_FILE"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$APPLE_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          xcodebuild -project safari/DexoSafari.xcodeproj -scheme DexoSafari \
+            -configuration Release -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/DexoSafari.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$APPLE_NOTARY_KEY_FILE" \
+            -authenticationKeyID "$APPLE_NOTARY_KEY_ID" \
+            -authenticationKeyIssuerID "$APPLE_NOTARY_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY='Developer ID Application' ENABLE_HARDENED_RUNTIME=YES \
+            archive
+          app="$RUNNER_TEMP/DexoSafari.xcarchive/Products/Applications/DexoSafari.app"
+          python3 scripts/verify_safari_signed.py "$app" --version '${{ inputs.version }}' --team-id "$APPLE_TEAM_ID"
+          scripts/notarize_safari.sh '${{ inputs.version }}' "$APPLE_TEAM_ID" "$app"
+      - name: Preserve notarized Safari package for installed-browser review
+        uses: actions/upload-artifact@v7
+        with:
+          name: dexo-safari-notarized
+          path: dist/safari/dexo-safari-*-notarized.zip
+          if-no-files-found: error
+          compression-level: 0
