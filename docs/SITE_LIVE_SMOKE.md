@@ -52,7 +52,7 @@ The same workflow runs the independent Archive.org check as separate Linux and W
 gh workflow run site-live-smoke.yml -R GetDexo/dexo --ref main -f youtube=true
 ```
 
-When requested, YouTube transfer failures remain failures in the workflow; the opt-in does not suppress them. A Commons or PeerTube outage does not hide the independent Archive.org and YouTube job results.
+When requested, the YouTube jobs install Deno and yt-dlp's default dependency group, including matching EJS scripts, on disposable runners. YouTube transfer failures remain failures in the workflow; the opt-in does not suppress them. A Commons or PeerTube outage does not hide the independent Archive.org and YouTube job results.
 
 On 2026-12-16, the smoke passed on macOS arm64 with the official yt-dlp `2026.12.12` binary, whose published SHA-256 checksum was verified. It saved a 15,558-byte WebM through the direct and queued paths and exercised failed-job retry after a missing-tool error. This is one site and one host, not evidence that every site or desktop platform works.
 

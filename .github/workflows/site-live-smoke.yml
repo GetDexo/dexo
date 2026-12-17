@@ -99,9 +99,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Install current yt-dlp for this disposable runner
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: lts
+      - name: Install current yt-dlp with EJS scripts for this disposable runner
         run: |
-          python -m pip install --disable-pip-version-check yt-dlp
+          python -m pip install --disable-pip-version-check "yt-dlp[default]"
           yt-dlp --version
+          deno --version
       - name: Check independent YouTube extractor
         run: go run ./scripts/site_live_smoke -youtube-only
