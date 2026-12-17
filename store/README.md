@@ -103,6 +103,8 @@ Chrome and Edge require these privacy answers to match the public policy.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
+The public [v0.2.34 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.34) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. The release workflow also checked the current browser and UI scripts. Store signing, marketplace installation, and a fresh v0.2.34 installed-browser handoff remain unverified.
+
 The public [v0.2.31 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.31) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. The exact public packages passed [Chrome/Edge native handoff and selected-link collection](https://github.com/GetDexo/dexo/actions/runs/50009720866), optional Downloads permission checks in [Chrome](https://github.com/GetDexo/dexo/actions/runs/50009735866), [Edge](https://github.com/GetDexo/dexo/actions/runs/50009741168), and [Firefox](https://github.com/GetDexo/dexo/actions/runs/50009725496), plus [Firefox first-run recovery](https://github.com/GetDexo/dexo/actions/runs/50009730536). These checks do not establish store signing or marketplace installation.
 
 The public [v0.2.30 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.30) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. The exact public packages passed [Chrome/Edge native handoff and selected-link collection](https://github.com/GetDexo/dexo/actions/runs/50004379861), optional Downloads permission checks in [Chrome](https://github.com/GetDexo/dexo/actions/runs/50004395467), [Edge](https://github.com/GetDexo/dexo/actions/runs/50004400701), and [Firefox](https://github.com/GetDexo/dexo/actions/runs/50004385026), plus [Firefox first-run recovery](https://github.com/GetDexo/dexo/actions/runs/50004390316). These checks do not establish store signing or marketplace installation.
@@ -156,7 +158,7 @@ changes.
   app. App Store Connect requires Mac screenshots at supported sizes, such as
   1280×800 or 1440×900.
 
-## First-upload files (v0.2.32)
+## First-upload files (v0.2.34)
 
 Upload each **exact** public release asset to its corresponding publisher
 account. The two Chromium archives have the same bytes by design, but keep
@@ -164,21 +166,21 @@ separate store listings and record their different store-assigned IDs.
 
 | Store | Release asset | SHA-256 |
 | --- | --- | --- |
-| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.32/dexo-chrome.zip) | `0eda8ad5ba861ff33c523b09320b07e6e8379c72e23bcb2730803ce242ed9240` |
-| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.32/dexo-edge.zip) | `0eda8ad5ba861ff33c523b09320b07e6e8379c72e23bcb2730803ce242ed9240` |
-| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.32/dexo-firefox.xpi) | `2ea1ca02bc2f23da7e93a86f4373726fcdd25e4b8b1d52a85c10fb199cf5e425` |
+| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.34/dexo-chrome.zip) | `accef20af59fe1b1e0dc9260a94f41a8cf3a4da5d847f71fcc15267875770308` |
+| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.34/dexo-edge.zip) | `accef20af59fe1b1e0dc9260a94f41a8cf3a4da5d847f71fcc15267875770308` |
+| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.34/dexo-firefox.xpi) | `24416ab3043dd179249e404b7aa455e94f905c3a0ffdf951efabe858455642d9` |
 
 These are unsigned source packages. Use each store's signed result for public
 installation. Verify the download against the release's
-[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.32/EXTENSION_SHA256SUMS)
+[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.34/EXTENSION_SHA256SUMS)
 before submission.
 
 ## Build artifacts
 
 ```sh
 python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
-python3 scripts/package_extensions.py --version v0.2.32 --output dist/extensions
-python3 scripts/validate_store_upload.py --version v0.2.32 --output dist/extensions
+python3 scripts/package_extensions.py --version v0.2.34 --output dist/extensions
+python3 scripts/validate_store_upload.py --version v0.2.34 --output dist/extensions
 ```
 
 The build writes deterministic unsigned `dexo-chrome.zip`, `dexo-edge.zip`,
