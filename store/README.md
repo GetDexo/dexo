@@ -156,8 +156,8 @@ changes.
 
 ```sh
 python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
-python3 scripts/package_extensions.py --version v0.2.28 --output dist/extensions
-python3 scripts/validate_store_upload.py --version v0.2.28 --output dist/extensions
+python3 scripts/package_extensions.py --version v0.2.29 --output dist/extensions
+python3 scripts/validate_store_upload.py --version v0.2.29 --output dist/extensions
 ```
 
 The build writes deterministic unsigned `dexo-chrome.zip`, `dexo-edge.zip`,
