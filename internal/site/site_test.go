@@ -155,6 +155,10 @@ func TestMetadataOnlyRunWritesPrivateJSON(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
+	// Keep the exact argument assertion independent of Node installed on the CI host.
+	if err := os.WriteFile(filepath.Join(bin, "node"), []byte("#!/bin/sh\nprintf 'v20.0.0\\n'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("PATH", bin)
 	t.Setenv("DEXO_ARGS_FILE", argsFile)
 	for i := 0; i < 2; i++ {
@@ -210,6 +214,10 @@ func TestListFormatsUsesSafeArguments(t *testing.T) {
 	argsFile := filepath.Join(bin, "args")
 	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$DEXO_ARGS_FILE\"\nprintf '%s\\n' 'ID EXT RESOLUTION' '18 mp4 360p'\n"
 	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the exact argument assertion independent of Node installed on the CI host.
+	if err := os.WriteFile(filepath.Join(bin, "node"), []byte("#!/bin/sh\nprintf 'v20.0.0\\n'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
