@@ -8,6 +8,7 @@
   <script src="/ui/theme.js"></script>
   <link rel="stylesheet" href="/ui/style.css">
   <script src="/ui/batch.js" defer></script>
+  <script src="/ui/drop.js" defer></script>
   <script src="/ui/mirrors.js" defer></script>
   <script src="/ui/auth.js" defer></script>
   <script src="/ui/torrent.js" defer></script>
@@ -29,7 +30,7 @@
         <button type="button" id="refresh" class="secondary">Refresh</button>
       </div>
       <section class="card add-card" aria-labelledby="add-title">
-        <div><h2 id="add-title">New download</h2><p>Add an HTTP file, anonymous FTP file, SSH-agent SFTP file, Metalink manifest, torrent, or site URL handled by an installed yt-dlp.</p></div>
+        <div><h2 id="add-title">New download</h2><p>Add an HTTP file, anonymous FTP file, SSH-agent SFTP file, Metalink manifest, torrent, or site URL handled by an installed yt-dlp.</p><p class="drop-hint">Drop a link here to fill the form. Multiple file links move to the batch form.</p></div>
         <form id="add-form">
           <label for="type">Download type</label>
           <select id="type" name="type"><option value="file">HTTP file</option><option value="ftp">FTP file</option><option value="ftps">FTPS (implicit TLS)</option><option value="ftpes">FTPS (AUTH TLS)</option><option value="sftp">SFTP file</option><option value="metalink">Metalink</option><option value="torrent">Torrent</option><option value="site">Site media</option></select>
@@ -38,7 +39,8 @@
           <label for="not-before">Start after (optional)</label>
           <input id="not-before" name="notBefore" type="datetime-local" aria-describedby="not-before-help"><small id="not-before-help">Uses your local time. Choose a time within the next 365 days.</small>
           <label for="url" id="url-label">Download URL</label>
-          <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url">
+          <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url" aria-describedby="drop-help">
+          <small id="drop-help">You can drag an HTTP, HTTPS, or magnet link into this form. Review the fields before adding it.</small>
           <div class="form-row">
             <div class="grow"><label for="output" id="output-label">Save as</label><input id="output" name="output" type="text" placeholder="Optional: /path/to/Downloads/archive.zip" autocomplete="off" aria-describedby="output-help"><small id="output-help">Leave blank for a unique filename in Downloads, or enter a full path. Existing files are protected.</small></div>
             <div class="parts" id="parts-field"><label for="parts">Connections</label><input id="parts" name="parts" type="number" min="1" max="32" value="4" required></div>

@@ -175,6 +175,45 @@ try {
     !document.querySelector("#update-release").classList.contains("hidden") &&
     document.activeElement?.id === "check-update"`));
 
+  const dropped = await page.evaluate(`(() => {
+    const card = document.querySelector(".add-card");
+    const form = document.querySelector("#add-form");
+    const batch = document.querySelector("#batch-form");
+    function drop(text) {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData("text/uri-list", text);
+      const event = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer });
+      card.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+    const singlePrevented = drop(${JSON.stringify(fixtureURL)});
+    const single = { type: form.elements.type.value, url: form.elements.url.value,
+      focus: document.activeElement?.id, message: document.querySelector("#form-message").textContent };
+    const magnetPrevented = drop("magnet:?xt=urn:btih:abc");
+    const magnet = { type: form.elements.type.value, url: form.elements.url.value, focus: document.activeElement?.id };
+    const batchPrevented = drop("https://example.com/one\\r\\nhttps://example.com/two");
+    const multi = { urls: batch.elements.urls.value, focus: document.activeElement?.id,
+      message: document.querySelector("#batch-message").textContent };
+    drop("javascript:alert(1)");
+    const rejected = { url: form.elements.url.value, urls: batch.elements.urls.value,
+      error: document.querySelector("#form-message").classList.contains("error") };
+    batch.elements.urls.value = "";
+    form.elements.url.value = "";
+    form.elements.type.value = "file";
+    form.elements.type.dispatchEvent(new Event("change", { bubbles: true }));
+    return { singlePrevented, magnetPrevented, batchPrevented, single, magnet, multi, rejected };
+  })()`);
+  assert.deepEqual(dropped, {
+    singlePrevented: true, magnetPrevented: true, batchPrevented: true,
+    single: { type: "file", url: fixtureURL, focus: "url", message: "Link added to the form. Review the download type and destination before adding." },
+    magnet: { type: "torrent", url: "magnet:?xt=urn:btih:abc", focus: "url" },
+    multi: { urls: "https://example.com/one\nhttps://example.com/two", focus: "batch-urls",
+      message: "Added 2 links to the batch form. Review them and choose an output folder before adding." },
+    rejected: { url: "magnet:?xt=urn:btih:abc", urls: "https://example.com/one\nhttps://example.com/two", error: true },
+  }, "link drop did not populate and focus the intended form without submitting");
+  const afterDrop = await fetch(`${origin}/v1/jobs`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.deepEqual(await afterDrop.json(), [], "dragging a link submitted a job without confirmation");
+
   const outputRequired = await page.evaluate(`(() => {
     const form = document.querySelector("#add-form");
     const values = { file: form.elements.output.required };

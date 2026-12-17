@@ -339,6 +339,43 @@ form.elements.metadataOnly.addEventListener("change", updateType);
 form.elements.authBasic.addEventListener("change", updateAuthFields);
 updateType();
 
+const addCard = document.querySelector(".add-card");
+addCard.addEventListener("dragover", (event) => {
+  const types = [...(event.dataTransfer?.types || [])];
+  if (!types.some(type => ["text/uri-list", "text/plain", "Files"].includes(type))) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = types.includes("Files") ? "none" : "copy";
+  addCard.classList.toggle("drag-over", !types.includes("Files"));
+});
+addCard.addEventListener("dragleave", (event) => {
+  if (!addCard.contains(event.relatedTarget)) addCard.classList.remove("drag-over");
+});
+addCard.addEventListener("drop", (event) => {
+  event.preventDefault();
+  addCard.classList.remove("drag-over");
+  if (form.elements.url.disabled) return setMessage(formMessage, "Connect to Dexo before adding a link.", true);
+  try {
+    const dropped = DexoDrop.urls(event.dataTransfer);
+    if (dropped.kind === "batch") {
+      const current = batchForm.elements.urls.value.trim();
+      const combined = current ? `${current}\n${dropped.value}` : dropped.value;
+      DexoBatch.parse(combined);
+      batchForm.elements.urls.value = combined;
+      batchForm.elements.urls.focus();
+      setMessage(batchMessage, `Added ${dropped.count} links to the batch form. Review them and choose an output folder before adding.`);
+      setMessage(formMessage, "");
+      return;
+    }
+    if (dropped.kind === "magnet") form.elements.type.value = "torrent";
+    else if (!["file", "site", "metalink", "torrent"].includes(form.elements.type.value)) form.elements.type.value = "file";
+    updateType();
+    form.elements.url.value = dropped.value;
+    form.elements.url.dispatchEvent(new Event("input", { bubbles: true }));
+    form.elements.url.focus();
+    setMessage(formMessage, `${dropped.kind === "magnet" ? "Magnet" : "Link"} added to the form. Review the download type and destination before adding.`);
+  } catch (error) { setMessage(formMessage, error.message, true); }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const authenticated = ["file", "ftps", "ftpes"].includes(form.elements.type.value) && form.elements.authBasic.checked;
