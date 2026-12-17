@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 function popupFixture(source, firefox = false, initialPingAvailable = true) {
   const listeners = new Map();
+  const nativeRequests = [];
   const state = { recentJobs: [], autoHandoff: false };
   const body = {};
   const document = { body, activeElement: body, createElement: () => ({ append() {} }) };
@@ -46,6 +47,7 @@ function popupFixture(source, firefox = false, initialPingAvailable = true) {
       callback({ ok: true, job_id: request.id, state: "queued" });
       return;
     }
+    nativeRequests.push(request);
     return new Promise((resolve) => { resolveNative = (reply) => {
       if (firefox) resolve(reply);
       else { callback(reply); resolve(); }
@@ -76,7 +78,7 @@ function popupFixture(source, firefox = false, initialPingAvailable = true) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, source), "utf8"), {
     document, URL, ...(firefox ? { browser: api } : { chrome: api }),
   });
-  return { document, nodes, button, listeners, reply: (value) => resolveNative(value), setPingAvailable: (value) => { pingAvailable = value; } };
+  return { document, nodes, button, listeners, nativeRequests, reply: (value) => resolveNative(value), setPingAvailable: (value) => { pingAvailable = value; } };
 }
 
 for (const [name, source, firefox] of [
@@ -133,6 +135,19 @@ for (const [name, source, firefox] of [
   ["Chromium", "chromium/popup.js", false],
   ["Firefox", "firefox/popup.js", true],
 ]) {
+  test(`${name} popup sends pasted magnet links as torrent jobs`, async () => {
+    const popup = popupFixture(source, firefox);
+    const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+    popup.nodes.get("#url").value = magnet;
+    const submission = popup.listeners.get("link-form:submit")({ preventDefault() {} });
+    assert.equal(popup.nativeRequests.length, 1);
+    assert.equal(popup.nativeRequests[0].type, "enqueue_torrent");
+    assert.equal(popup.nativeRequests[0].url, magnet);
+    popup.reply({ ok: true, job_id: "abc123abc123", state: "queued" });
+    await submission;
+    assert.match(popup.nodes.get("#message").textContent, /Queued torrent job/);
+  });
+
   test(`${name} popup returns focus after changing browser handoff`, async () => {
     const popup = popupFixture(source, firefox);
     const toggle = popup.nodes.get("#auto-handoff");

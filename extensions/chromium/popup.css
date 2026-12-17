@@ -41,9 +41,9 @@ h2 { margin: 4px 0 6px; font: 500 22px/1.12 Newsreader, Georgia, serif; letter-s
 .primary span { font-size: 18px; line-height: 1; }
 form { display: grid; gap: 7px; margin: 11px 0 0; }
 form label { font-size: 12px; font-weight: 750; }
-input[type="url"] { width: 100%; height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--ink); }
-input[type="url"]::placeholder { color: var(--muted); opacity: 1; }
-input[type="url"]:focus { border-color: var(--focus); }
+#url { width: 100%; height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--ink); }
+#url::placeholder { color: var(--muted); opacity: 1; }
+#url:focus { border-color: var(--focus); }
 .message { min-height: 0; margin: 8px 0 0; color: var(--aqua); font-size: 12px; overflow-wrap: anywhere; }
 .message:empty { display: none; }
 .message.error { color: var(--accent); }

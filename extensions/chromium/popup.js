@@ -92,9 +92,12 @@ function notice(text, error = false) {
   message.classList.toggle("error", error);
 }
 
-function validURL(value) {
-  try { return ["http:", "https:"].includes(new URL(value).protocol); }
-  catch { return false; }
+function validURL(value, type) {
+  try {
+    const parsed = new URL(value);
+    return type === "enqueue_torrent" ? parsed.protocol === "magnet:" && parsed.searchParams.has("xt")
+      : ["http:", "https:"].includes(parsed.protocol);
+  } catch { return false; }
 }
 
 function render(list) {
@@ -133,14 +136,15 @@ async function refresh() {
 }
 
 async function submit(url, type, button) {
-  if (!validURL(url)) return notice("Enter an HTTP or HTTPS URL.", true);
+  if (type === "enqueue" && /^magnet:\?/i.test(url)) type = "enqueue_torrent";
+  if (!validURL(url, type)) return notice(type === "enqueue_site" ? "Enter an HTTP or HTTPS page URL." : "Enter an HTTP(S) URL or magnet link.", true);
   const restoreFocus = document.activeElement === button;
   button.disabled = true;
   notice("Sending to Dexo…");
   try {
     const reply = await native({ type, url });
     if (!reply?.ok) throw new Error(reply?.error || "Dexo did not respond.");
-    const kind = type === "enqueue_site" ? "Site media" : "File";
+    const kind = type === "enqueue_site" ? "Site media" : type === "enqueue_torrent" ? "Torrent" : "File";
     const { recentJobs = [] } = await storageGet();
     await storageSet({ recentJobs: [{ id: reply.job_id, kind, url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });
     notice(`Queued ${kind.toLowerCase()} job ${reply.job_id}.`);

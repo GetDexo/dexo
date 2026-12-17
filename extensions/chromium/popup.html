@@ -35,9 +35,9 @@
       <p class="eyebrow">FILE</p>
       <h2 id="file-title">Add a link</h2>
       <form id="link-form">
-        <label for="url">HTTP or HTTPS URL</label>
-        <input id="url" type="url" placeholder="https://example.com/file.zip" required autocomplete="url">
-        <button class="primary" type="submit">Add file download <span aria-hidden="true">↗</span></button>
+        <label for="url">HTTP(S) URL or magnet link</label>
+        <input id="url" type="text" inputmode="url" placeholder="https://example.com/file.zip" required autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="primary" type="submit">Add download <span aria-hidden="true">↗</span></button>
       </form>
       <p id="message" class="message" role="status" aria-live="polite"></p>
     </section>

@@ -338,6 +338,24 @@ try {
   console.log(`Native host queued Dexo job ${job.id}; Dexo downloaded the local HTTP fixture and popup refreshed its completed status.`);
   if (!extensionArchive) assert.equal(await popup.evaluate('document.querySelector("#connection-setup").hidden'), true);
 
+  if (!captureStoreAssets) {
+    const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Dexo";
+    await popup.evaluate(`(() => {
+      document.querySelector("#url").value = ${JSON.stringify(magnet)};
+      document.querySelector("#link-form").dispatchEvent(new Event("submit", {cancelable: true}));
+    })()`);
+    const torrent = await until("pasted magnet queued as torrent", async () => {
+      const { recentJobs } = await popup.evaluate("(async () => await chrome.storage.local.get({recentJobs:[]}))()");
+      return recentJobs?.[0]?.url === magnet && recentJobs[0].kind === "Torrent" ? recentJobs[0] : null;
+    });
+    const torrentResponse = await fetch(`http://127.0.0.1:39009/v1/jobs/${torrent.id}`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(500),
+    });
+    assert.equal(torrentResponse.status, 200);
+    assert.equal((await torrentResponse.json()).type, "torrent");
+    console.log(`Pasted magnet queued torrent job ${torrent.id} through the real ${browserName} popup.`);
+  }
+
   if (captureStoreAssets) {
     const assets = path.join(repository, "store/assets");
     await mkdir(assets, { recursive: true });
