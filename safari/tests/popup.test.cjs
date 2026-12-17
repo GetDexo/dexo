@@ -140,3 +140,92 @@ test("Safari popup explains first-run setup and recovers after reconnect", async
   await elements["#link-form"].listeners.submit({ preventDefault() {} });
   assert.equal(recentJobs[0].id, "abc123abc123");
 });
+
+test("Safari popup collects selected page links and retains failed selections", async () => {
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  elements["#link-form"].button = element();
+  const pageURL = "https://example.com/page";
+  const hrefs = ["/one.bin", "/unselected.bin", "/two.bin", "javascript:alert(1)",
+    "https://user:secret@example.com/secret.bin", "/one.bin#duplicate", "ftps://example.com/private.bin?query=1",
+    ...Array.from({ length: 203 }, (_, index) => `/extra-${index}.bin`)];
+  const page = {
+    baseURI: pageURL,
+    querySelectorAll(selector) {
+      assert.equal(selector, "a[href]");
+      return hrefs.map((href) => ({ textContent: href, getAttribute(name) { return name === "href" ? href : null; } }));
+    },
+  };
+  let currentTab = { id: 7, url: pageURL };
+  let recentJobs = [];
+  let failHost = false;
+  const requests = [];
+  const browser = {
+    runtime: { async sendNativeMessage(host, request) {
+      assert.equal(host, "net.getdexo.safari");
+      requests.push(request);
+      if (request.type === "ping") return { ok: true };
+      if (request.type === "status") return { ok: true, job_id: request.id, state: "completed" };
+      if (failHost) throw new Error("host unavailable");
+      return { ok: true, job_id: `job${String(requests.filter((entry) => entry.type === "enqueue").length).padStart(9, "0")}`, state: "queued" };
+    } },
+    tabs: { async query() { return [currentTab]; } },
+    scripting: { async executeScript({ target, func }) {
+      assert.equal(target.tabId, currentTab.id);
+      return [{ result: vm.runInNewContext(`(${func.toString()})()`, { document: page, URL, Set }) }];
+    } },
+    storage: { local: {
+      async get() { return { recentJobs }; },
+      async set(value) { recentJobs = value.recentJobs; },
+    } },
+  };
+  const document = { querySelector(id) { return elements[id]; }, createElement() { return element(); } };
+  vm.runInNewContext(source, { browser, document, URL });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  await elements["#collect-links"].listeners.click();
+  const collected = elements["#collected-links"].children;
+  assert.equal(collected.length, 200);
+  assert.match(elements["#links-count"].textContent, /^200 distinct links found/);
+  assert.equal(elements["#links-panel"].hidden, false);
+  assert.deepEqual(collected.slice(0, 3).map((row) => row.children[0].children[1].children[0].textContent),
+    ["https://example.com/one.bin", "https://example.com/unselected.bin", "https://example.com/two.bin"]);
+  assert.ok(collected.every((row) => !/javascript:|secret\.bin|duplicate|private\.bin/.test(row.children[0].children[1].children[0].textContent)));
+  const checkbox = (index) => collected[index].children[0].children[0];
+  for (let index = 0; index < 51; index++) {
+    checkbox(index).checked = true;
+    checkbox(index).listeners.change();
+  }
+  await elements["#add-selected-links"].listeners.click();
+  assert.match(elements["#links-status"].textContent, /Choose at most 50 links/);
+  assert.equal(requests.filter((request) => request.type === "enqueue").length, 0);
+
+  for (let index = 1; index < 51; index++) {
+    if (index === 2) continue;
+    checkbox(index).checked = false;
+    checkbox(index).listeners.change();
+  }
+  await elements["#add-selected-links"].listeners.click();
+  assert.deepEqual(requests.filter((request) => request.type === "enqueue").map((request) => request.url),
+    ["https://example.com/one.bin", "https://example.com/two.bin"]);
+  assert.match(elements["#links-status"].textContent, /^Queued 2 links\./);
+
+  checkbox(1).checked = true;
+  checkbox(1).listeners.change();
+  currentTab = { ...currentTab, url: "https://example.com/other-page" };
+  await elements["#add-selected-links"].listeners.click();
+  assert.match(elements["#links-status"].textContent, /Page changed\. Collect links again/);
+  assert.equal(requests.filter((request) => request.type === "enqueue").length, 2);
+  currentTab = { ...currentTab, url: pageURL };
+  await elements["#collect-links"].listeners.click();
+  const retry = elements["#collected-links"].children[0].children[0].children[0];
+  retry.checked = true;
+  retry.listeners.change();
+  failHost = true;
+  await elements["#add-selected-links"].listeners.click();
+  assert.equal(elements["#connection-setup"].hidden, false);
+  assert.equal(elements["#collected-links"].children[0].children[0].children[0].checked, true);
+  failHost = false;
+  await elements["#add-selected-links"].listeners.click();
+  assert.match(elements["#links-status"].textContent, /^Queued 1 link\./);
+  assert.equal(requests.filter((request) => request.type === "enqueue").length, 4);
+});
