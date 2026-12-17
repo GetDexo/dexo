@@ -328,11 +328,14 @@ try {
   await until("second large-queue page", async () => page.evaluate(`
     document.querySelectorAll('#jobs [data-job-id]').length === 100 &&
     document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-2399' &&
-    document.querySelector('#queue-count').textContent === '100 of 2500 jobs shown, page 2 of 25, newest first'`));
+    document.querySelector('#queue-count').textContent === '100 of 2500 jobs shown, page 2 of 25, newest first' &&
+    document.activeElement?.id === 'jobs' &&
+    document.querySelector('#jobs').getAttribute('aria-describedby') === 'queue-count'`));
   await page.evaluate("document.querySelector('#queue-newer').click()");
   await until("newer large-queue page", async () => page.evaluate(`
     document.querySelectorAll('#jobs [data-job-id]').length === 100 &&
-    document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-2499'`));
+    document.querySelector('#jobs [data-job-id]')?.dataset.jobId === 'bulk-2499' &&
+    document.activeElement?.id === 'jobs'`));
   for (let pageNumber = 2; pageNumber <= 25; pageNumber++) {
     await page.evaluate("document.querySelector('#queue-older').click()");
     await until(`large-queue page ${pageNumber}`, async () => page.evaluate(`

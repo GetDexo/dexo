@@ -570,12 +570,12 @@ document.getElementById("category-filter").addEventListener("change", () => { qu
 queueOlder.addEventListener("click", async () => {
   queuePage++;
   await refresh();
-  (jobsNode.querySelector("summary") || jobsNode).focus();
+  jobsNode.focus();
 });
 queueNewer.addEventListener("click", async () => {
   queuePage = Math.max(0, queuePage - 1);
   await refresh();
-  (jobsNode.querySelector("summary") || jobsNode).focus();
+  jobsNode.focus();
 });
 async function initialize() {
   if (launchCode) {
