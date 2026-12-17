@@ -12,6 +12,7 @@ function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAv
   const calls = { native: [], canceled: [], badges: [], icons: [] };
   const state = { autoHandoff: enabled, recentJobs: [], theme };
   let onCreated;
+  let menuClick;
   let onAdded;
   let onStorageChanged;
   let searches = 0;
@@ -22,7 +23,7 @@ function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAv
       callback(nativeError ? undefined : reply);
       delete chrome.runtime.lastError;
     } },
-    contextMenus: { create() {}, onClicked: { addListener() {} } },
+    contextMenus: { create() {}, onClicked: { addListener(listener) { menuClick = listener; } } },
     action: { setBadgeText(value) { calls.badges.push(value.text); }, setBadgeBackgroundColor() {}, setTitle() {}, setIcon(value) { calls.icons.push(value.path); } },
     storage: { local: {
       get(defaults, callback) { callback({ ...defaults, ...state }); },
@@ -37,13 +38,14 @@ function chromiumFixture({ enabled = true, reply = queued, granted = true, apiAv
   };
   const source = fs.readFileSync(path.join(__dirname, "chromium/background.js"), "utf8");
   vm.runInNewContext(source, { chrome, URL });
-  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, onStorageChanged, chrome };
+  return { calls, state, onCreated: (candidate) => onCreated(candidate), menuClick: (info) => menuClick(info, { id: 1 }), onAdded, onStorageChanged, chrome };
 }
 
 function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAvailable = true, afterState = "in_progress", nativeError = "", theme = "system" } = {}) {
   const calls = { native: [], canceled: [], badges: [], icons: [] };
   const state = { autoHandoff: enabled, recentJobs: [], theme };
   let onCreated;
+  let menuClick;
   let onAdded;
   let onStorageChanged;
   let searches = 0;
@@ -53,7 +55,7 @@ function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAva
       if (nativeError) throw new Error(nativeError);
       return reply;
     } },
-    contextMenus: { create() {}, onClicked: { addListener() {} } },
+    contextMenus: { create() {}, onClicked: { addListener(listener) { menuClick = listener; } } },
     action: { async setBadgeText(value) { calls.badges.push(value.text); }, async setBadgeBackgroundColor() {}, async setTitle() {}, async setIcon(value) { calls.icons.push(value.path); } },
     storage: { local: {
       async get(defaults) { return { ...defaults, ...state }; },
@@ -68,10 +70,30 @@ function firefoxFixture({ enabled = true, reply = queued, granted = true, apiAva
   };
   const source = fs.readFileSync(path.join(__dirname, "firefox/background.js"), "utf8");
   vm.runInNewContext(source, { browser, URL });
-  return { calls, state, onCreated: (candidate) => onCreated(candidate), onAdded, onStorageChanged, browser };
+  return { calls, state, onCreated: (candidate) => onCreated(candidate), menuClick: (info) => menuClick(info, { id: 1 }), onAdded, onStorageChanged, browser };
 }
 
 for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefoxFixture]]) {
+  test(`${name}: context-menu magnet enters the torrent queue`, async () => {
+    const app = fixture({ enabled: false });
+    const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+    app.menuClick({ menuItemId: "dexo-download-link", linkUrl: magnet });
+    await tick();
+    assert.equal(app.calls.native.length, 1);
+    assert.equal(app.calls.native[0].type, "enqueue_torrent");
+    assert.equal(app.calls.native[0].url, magnet);
+    assert.equal(app.state.recentJobs[0].kind, "torrent");
+    assert.deepEqual(app.calls.canceled, []);
+  });
+
+  test(`${name}: context-menu rejects unsupported links before native messaging`, async () => {
+    const app = fixture({ enabled: false });
+    app.menuClick({ menuItemId: "dexo-download-link", linkUrl: "file:///private/data" });
+    await tick();
+    assert.equal(app.calls.native.length, 0);
+    assert.equal(app.calls.badges.at(-1), "ERR");
+  });
+
   test(`${name}: saved appearance restores toolbar art and follows explicit changes`, async () => {
     const app = fixture({ theme: "dark" });
     await tick();

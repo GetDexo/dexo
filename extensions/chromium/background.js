@@ -30,9 +30,9 @@ function showResult(tabId, response, error, kind) {
 }
 
 function enqueue(tabId, url, type) {
-  const kind = type === "enqueue_site" ? "site media" : "file";
-  if (!/^https?:\/\//i.test(url || "")) {
-    showResult(tabId, null, "Only HTTP and HTTPS links are supported", kind);
+  const kind = type === "enqueue_site" ? "site media" : type === "enqueue_torrent" ? "torrent" : "file";
+  if (type === "enqueue_torrent" ? !/^magnet:\?/i.test(url || "") : !/^https?:\/\//i.test(url || "")) {
+    showResult(tabId, null, type === "enqueue_torrent" ? "A magnet link is required" : "Only HTTP and HTTPS links are supported", kind);
     return;
   }
   chrome.runtime.sendNativeMessage(HOST, { type, url }, (response) => {
@@ -42,7 +42,7 @@ function enqueue(tabId, url, type) {
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === MENU_ID) enqueue(tab?.id, info.linkUrl, "enqueue");
+  if (info.menuItemId === MENU_ID) enqueue(tab?.id, info.linkUrl, /^magnet:\?/i.test(info.linkUrl || "") ? "enqueue_torrent" : "enqueue");
 });
 
 function handoffURL(item) {

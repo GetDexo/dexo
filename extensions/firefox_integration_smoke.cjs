@@ -115,6 +115,17 @@ async function main() {
     assert.deepEqual(await fs.readFile(path.join(home, "Downloads", first)), body);
     assert.deepEqual(calls.canceled, [], "explicit context-menu handoff does not cancel a browser download");
 
+    const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Dexo";
+    menuClick({ menuItemId: "dexo-download-link", linkUrl: magnet }, { id: 1 });
+    const torrent = await until("explicit magnet handoff", () => state.recentJobs[0]?.url === magnet && state.recentJobs[0]);
+    assert.equal(torrent.kind, "torrent");
+    assert.ok(calls.native.some((entry) => entry.type === "enqueue_torrent" && entry.url === magnet));
+    const token = (await fs.readFile(path.join(stateDir, "token"), "utf8")).trim();
+    const torrentResponse = await fetch(`http://127.0.0.1:39009/v1/jobs/${torrent.id}`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(torrentResponse.status, 200);
+    assert.equal((await torrentResponse.json()).type, "torrent");
+    assert.deepEqual(calls.canceled, [], "magnet context-menu handoff does not cancel a browser download");
+
     state.autoHandoff = true;
     downloadCreated({ id: 42, state: "in_progress", danger: "safe", url });
     await until("confirmed download-event handoff", () => calls.canceled.includes(42));
@@ -153,7 +164,7 @@ async function main() {
     browser.permissions.request = async () => true;
     browser.permissions.remove = async () => true;
     vm.runInNewContext(await fs.readFile(path.join(__dirname, "firefox/popup.js"), "utf8"), { browser, document, URL });
-    await until("popup initial recent jobs and host connection", () => selectors.get("#jobs").children.length === 2 && selectors.get("#connection-setup").hidden);
+    await until("popup initial recent jobs and host connection", () => selectors.get("#jobs").children.length === 3 && selectors.get("#connection-setup").hidden);
     assert.equal(selectors.get("#extension-id").textContent, "bridge@getdexo.net");
     browser.runtime.sendNativeMessage = async () => { throw new Error("host unavailable"); };
     await selectors.get("#retry-connection").fire("click");

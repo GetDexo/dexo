@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/GetDexo/dexo/internal/manager"
+	"github.com/GetDexo/dexo/internal/torrentadapter"
 )
 
 const (
@@ -109,10 +110,18 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 	switch message.Type {
 	case "ping":
 		return Reply{OK: true}
-	case "enqueue", "enqueue_site":
-		u, err := url.Parse(message.URL)
-		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-			return Reply{Error: "a plain HTTP or HTTPS URL is required"}
+	case "enqueue", "enqueue_site", "enqueue_torrent":
+		var u *url.URL
+		if message.Type == "enqueue_torrent" {
+			if err := torrentadapter.ValidateMagnet(message.URL); err != nil {
+				return Reply{Error: err.Error()}
+			}
+		} else {
+			var err error
+			u, err = url.Parse(message.URL)
+			if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
+				return Reply{Error: "a plain HTTP or HTTPS URL is required"}
+			}
 		}
 		dir := cfg.DownloadDir
 		if dir == "" {
@@ -126,7 +135,9 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 			return Reply{Error: err.Error()}
 		}
 		payload := map[string]any{"type": "site", "url": message.URL, "dir": dir, "playlist": false}
-		if message.Type == "enqueue_site" {
+		if message.Type == "enqueue_torrent" {
+			payload = map[string]any{"type": "torrent", "url": message.URL, "dir": dir}
+		} else if message.Type == "enqueue_site" {
 			check := cfg.CheckSiteTool
 			if check == nil {
 				check = func() error { _, err := exec.LookPath("yt-dlp"); return err }

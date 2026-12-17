@@ -118,6 +118,38 @@ func TestEnqueueSiteUsesSharedSiteQueue(t *testing.T) {
 	}
 }
 
+func TestEnqueueMagnetUsesSharedTorrentQueue(t *testing.T) {
+	const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Dexo"
+	downloads := filepath.Join(t.TempDir(), "Downloads")
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		var body struct {
+			Type   string `json:"type"`
+			URL    string `json:"url"`
+			Dir    string `json:"dir"`
+			Output string `json:"output"`
+		}
+		if r.Method != "POST" || r.URL.Path != "/v1/jobs" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Type != "torrent" || body.URL != magnet || body.Dir != downloads || body.Output != "" {
+			t.Errorf("torrent payload = %+v", body)
+		}
+		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(`{"id":"abcdef123456","state":"queued"}`)), Header: make(http.Header)}, nil
+	})}
+	reply := Handle(context.Background(), Config{StateDir: t.TempDir(), DownloadDir: downloads, Client: client}, Message{Type: "enqueue_torrent", URL: magnet})
+	if !reply.OK || reply.JobID != "abcdef123456" {
+		t.Fatalf("torrent reply = %+v", reply)
+	}
+	for _, bad := range []string{"magnet:?dn=missing-hash", "magnet:?xt=urn:btih:bogus", "https://example.com/file"} {
+		if got := Handle(context.Background(), Config{}, Message{Type: "enqueue_torrent", URL: bad}); got.OK {
+			t.Fatalf("accepted invalid magnet %q", bad)
+		}
+	}
+}
+
 func TestRejectsUnsafeMessage(t *testing.T) {
 	for _, url := range []string{"file:///etc/passwd", "https://user:pass@example.com/x", "javascript:alert(1)", "https://"} {
 		reply := Handle(context.Background(), Config{}, Message{Type: "enqueue", URL: url})
