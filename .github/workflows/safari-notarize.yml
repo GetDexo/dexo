@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check source version and signing configuration
         env:
+          DEXO_RELEASE_TAG: ${{ inputs.version }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
           APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
@@ -28,13 +29,14 @@ jobs:
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
         run: |
           set -euo pipefail
-          python3 scripts/check_safari_release_version.py '${{ inputs.version }}'
+          python3 scripts/check_safari_release_version.py "$DEXO_RELEASE_TAG"
           [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
           for name in APPLE_DEVELOPER_ID_P12_BASE64 APPLE_DEVELOPER_ID_P12_PASSWORD APPLE_NOTARY_KEY_P8_BASE64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
             [[ -n "${!name}" ]] || { echo "Missing Apple signing secret: $name" >&2; exit 1; }
           done
       - name: Sign, archive, notarize, and staple
         env:
+          DEXO_RELEASE_TAG: ${{ inputs.version }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
           APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
@@ -72,8 +74,8 @@ jobs:
             CODE_SIGN_IDENTITY='Developer ID Application' ENABLE_HARDENED_RUNTIME=YES \
             archive
           app="$RUNNER_TEMP/DexoSafari.xcarchive/Products/Applications/DexoSafari.app"
-          python3 scripts/verify_safari_signed.py "$app" --version '${{ inputs.version }}' --team-id "$APPLE_TEAM_ID"
-          scripts/notarize_safari.sh '${{ inputs.version }}' "$APPLE_TEAM_ID" "$app"
+          python3 scripts/verify_safari_signed.py "$app" --version "$DEXO_RELEASE_TAG" --team-id "$APPLE_TEAM_ID"
+          scripts/notarize_safari.sh "$DEXO_RELEASE_TAG" "$APPLE_TEAM_ID" "$app"
       - name: Preserve notarized Safari package for installed-browser review
         uses: actions/upload-artifact@v7
         with:
