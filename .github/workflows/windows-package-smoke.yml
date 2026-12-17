@@ -98,3 +98,29 @@ jobs:
           winget uninstall --name Dexo --exact --silent --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw 'WinGet uninstall failed.' }
           if (Test-Path -LiteralPath $cli) { throw 'WinGet uninstall left the Dexo CLI behind.' }
+      - name: Preserve WinGet diagnostics
+        if: always() && inputs.winget_install
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'winget-diagnostics'
+          New-Item -ItemType Directory -Path $output -Force | Out-Null
+          Get-CimInstance Win32_Process |
+            Where-Object { $_.Name -match 'winget|dexo|setup|nsis' } |
+            Select-Object ProcessId, ParentProcessId, Name, CommandLine |
+            ConvertTo-Json -Depth 3 |
+            Out-File (Join-Path $output 'processes.json') -Encoding utf8
+          $logDir = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir'
+          if (Test-Path -LiteralPath $logDir) {
+            Copy-Item -Path (Join-Path $logDir '*') -Destination $output -ErrorAction SilentlyContinue
+          }
+          Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'Dexo\app\dxo.exe') -ErrorAction SilentlyContinue |
+            Select-Object FullName, Length, LastWriteTime |
+            ConvertTo-Json |
+            Out-File (Join-Path $output 'installation.json') -Encoding utf8
+      - name: Upload WinGet diagnostics
+        if: always() && inputs.winget_install
+        uses: actions/upload-artifact@v7
+        with:
+          name: winget-diagnostics
+          path: ${{ runner.temp }}/winget-diagnostics/*
+          if-no-files-found: warn
