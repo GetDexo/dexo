@@ -392,6 +392,11 @@ try {
           (document.documentElement.getAttribute("data-theme") || "system"))()`));
       }
       assert.equal(await popup.evaluate('document.documentElement.getAttribute("data-theme")'), theme);
+      // Submitting the third fixture leaves its button focused and can scroll
+      // the popup past the brand. Store captures should show the top of the
+      // actual extension, not a synthetic crop of its middle.
+      await popup.evaluate('document.activeElement?.blur(); window.scrollTo(0, 0); document.scrollingElement.scrollTop = 0');
+      assert.equal(await popup.evaluate('document.scrollingElement.scrollTop'), 0);
       await captureScreenshot(popup, path.join(assets, filename));
     }
     if (captureQueue) {
