@@ -20,6 +20,9 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         }
 
         switch type {
+        case "ping":
+            send(context, method: "HEAD", path: "/v1/settings", token: config.token,
+                 payload: nil, ping: true)
         case "enqueue", "enqueue_site":
             guard let rawURL = message["url"] as? String,
                   let url = URL(string: rawURL),
@@ -72,7 +75,8 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     }
 
     private func send(_ context: NSExtensionContext, method: String, path: String,
-                      token: String, payload: [String: Any]?, expectedID: String? = nil) {
+                      token: String, payload: [String: Any]?, expectedID: String? = nil,
+                      ping: Bool = false) {
         var request = URLRequest(url: service.appendingPathComponent(path))
         request.httpMethod = method
         request.timeoutInterval = 10
@@ -87,8 +91,10 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 return
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            self.respond(context, DexoBridgeProtocol.reply(status: status, data: data,
-                                                            method: method, expectedID: expectedID))
+            let reply = ping ? DexoBridgeProtocol.pingReply(status: status) :
+                DexoBridgeProtocol.reply(status: status, data: data,
+                                         method: method, expectedID: expectedID)
+            self.respond(context, reply)
         }.resume()
     }
 
@@ -100,6 +106,14 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 }
 
 enum DexoBridgeProtocol {
+    static func pingReply(status: Int) -> [String: Any] {
+        if status == 401 || status == 403 {
+            return ["ok": false, "error": "Dexo authorization expired. Open Dexo for Safari and choose Reconnect."]
+        }
+        if status == 200 { return ["ok": true] }
+        return ["ok": false, "error": "Dexo service unavailable. Start dxo ui and retry."]
+    }
+
     static func validJobID(_ id: String) -> Bool {
         id.count == 12 && id.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
     }

@@ -6,6 +6,19 @@ const jobs = document.querySelector("#jobs");
 const pageButton = document.querySelector("#page");
 const linkForm = document.querySelector("#link-form");
 const urlInput = document.querySelector("#url");
+const connectionSetup = document.querySelector("#connection-setup");
+const connectionStatus = document.querySelector("#connection-status");
+const retryConnection = document.querySelector("#retry-connection");
+
+function showConnectionSetup() {
+  connectionSetup.hidden = false;
+  connectionStatus.textContent = "Safari cannot reach Dexo yet. Check the app and token setup, then retry.";
+}
+
+function hideConnectionSetup() {
+  connectionSetup.hidden = true;
+  connectionStatus.textContent = "";
+}
 
 function native(request) {
   if (isFirefox) return api.runtime.sendNativeMessage(HOST, request);
@@ -14,6 +27,20 @@ function native(request) {
     if (error) reject(new Error(error.message));
     else resolve(response);
   }));
+}
+
+async function checkConnection() {
+  const restoreFocus = document.activeElement === retryConnection;
+  retryConnection.disabled = true;
+  try {
+    const reply = await native({ type: "ping" });
+    if (!reply?.ok) throw new Error(reply?.error || "Dexo did not answer.");
+    hideConnectionSetup();
+  } catch { showConnectionSetup(); }
+  finally {
+    retryConnection.disabled = false;
+    if (restoreFocus && document.activeElement === document.body) (connectionSetup.hidden ? pageButton : retryConnection).focus();
+  }
 }
 
 function storageGet() {
@@ -109,4 +136,6 @@ linkForm.addEventListener("submit", async (event) => {
   await submit(urlInput.value.trim(), "enqueue", linkForm.querySelector("button"));
 });
 document.querySelector("#refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message, true)));
+retryConnection.addEventListener("click", checkConnection);
+checkConnection();
 refresh().catch((error) => notice(error.message, true));

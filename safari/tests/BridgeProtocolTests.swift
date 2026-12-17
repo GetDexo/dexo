@@ -7,6 +7,10 @@ struct BridgeProtocolTests {
         precondition(DexoBridgeProtocol.validJobID(id))
         precondition(!DexoBridgeProtocol.validJobID("ABCDEF123456"))
         precondition(!DexoBridgeProtocol.validJobID("../../escape"))
+        precondition(DexoBridgeProtocol.pingReply(status: 200)["ok"] as? Bool == true)
+        precondition(DexoBridgeProtocol.pingReply(status: 401)["ok"] as? Bool == false)
+        precondition((DexoBridgeProtocol.pingReply(status: 401)["error"] as? String)?.contains("Reconnect") == true)
+        precondition(DexoBridgeProtocol.pingReply(status: 503)["ok"] as? Bool == false)
 
         func response(_ status: Int, _ body: String, _ method: String = "POST",
                       _ expectedID: String? = nil) -> [String: Any] {

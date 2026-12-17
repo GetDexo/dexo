@@ -41,6 +41,9 @@ input[type="url"]:focus { border-color: var(--focus); }
 .message { min-height: 0; margin: 8px 0 0; color: var(--aqua); font-size: 12px; overflow-wrap: anywhere; }
 .message:empty { display: none; }
 .message.error { color: var(--accent); }
+.setup { background: var(--soft); margin: 0 -20px; padding: 16px 20px 17px; }
+.setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.setup-actions a { color: var(--accent); font-size: 11px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .toggle { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; font-size: 13px; font-weight: 750; line-height: 1.4; cursor: pointer; }
 .toggle input { width: 16px; height: 16px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .toggle + .hint { margin: 3px 0 0 26px; }

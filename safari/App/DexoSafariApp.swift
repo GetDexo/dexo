@@ -4,7 +4,7 @@ import SafariServices
 private enum DexoSetup {
     static let groupID = "group.net.getdexo.safari"
     static let extensionID = "net.getdexo.DexoSafariExtension"
-    static let service = URL(string: "http://127.0.0.1:39009/v1/jobs")!
+    static let service = URL(string: "http://127.0.0.1:39009/v1/settings")!
 
     static func validToken(_ token: String) -> Bool {
         token.utf8.count == 64 && token.utf8.allSatisfy {
@@ -48,6 +48,7 @@ private enum DexoSetup {
 
     static func checkService(token: String, completion: @escaping (Result<Void, Error>) -> Void) {
         var request = URLRequest(url: service)
+        request.httpMethod = "HEAD"
         request.timeoutInterval = 5
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         URLSession.shared.dataTask(with: request) { _, response, error in
