@@ -2,6 +2,8 @@
 
 This tracks the current source and the public [v0.2.23 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.23). A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
 
+After v0.2.23, `main` added read-only Deno 2.3+ diagnostics for YouTube and made yt-dlp subprocesses discover Deno in common local tool directories. [Current main CI](https://github.com/GetDexo/dexo/actions/runs/49973586490) passed Windows, macOS, and Linux tests, race checks, and all six cross-builds. These changes are not yet in a public release. The diagnostic cannot confirm yt-dlp-ejs scripts, authenticated access, or whether YouTube allows a request from the user's IP.
+
 | Area | Current state | Release gate |
 | --- | --- | --- |
 | HTTP(S) engine | Parallel validated ranges; verified completed-part resume; one-stream fallback; live progress; bounded transient retries; per-job and shared global speed limits; SHA-256 checks; HTTP proxy; up to eight file mirrors. On current `main`, with an expected SHA-256 and compatible range servers, distinct origins supply concurrent pieces to a separate durable partial; the full digest gates publication. Without a digest or compatible ranges, mirrors remain complete-source fallbacks. Real local HTTP tests check concurrent origins with separate validators, resume, joined output, rejection of redirected ranges, and single-stream fallback for weak or malformed validators | Broader real-world server compatibility beyond the cross-platform fixture matrix |
