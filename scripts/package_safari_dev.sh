@@ -87,7 +87,9 @@ done
 mkdir -p "$output_dir"
 archive="$output_dir/dexo-safari-v${version}-unsigned-dev.zip"
 [[ ! -e "$archive" && ! -L "$archive" ]] || { echo "Refusing to replace $archive" >&2; exit 1; }
-ditto -c -k --keepParent "$app" "$build_root/archive.zip"
+# Resource forks and extended attributes become AppleDouble `._*` entries in
+# ZIP files. The developer package needs only the app bundle's actual files.
+ditto -c -k --keepParent --norsrc --noextattr --noqtn "$app" "$build_root/archive.zip"
 ditto -x -k "$build_root/archive.zip" "$build_root/unpacked"
 test -x "$build_root/unpacked/DexoSafari.app/Contents/MacOS/DexoSafari"
 test -f "$build_root/unpacked/DexoSafari.app/Contents/PlugIns/DexoSafariExtension.appex/Contents/Resources/manifest.json"
