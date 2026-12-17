@@ -33,9 +33,9 @@ copy succeeds. On resume, Dexo hashes the copied torrent pieces before
 starting network downloads; missing or corrupt pieces are fetched again. It
 rejects an existing destination directory and symlinks in the old output.
 The desktop UI offers the same action after a legacy ownership failure. The
-public v0.2.31 release does not yet include this recovery command. With that
-version, cancel and remove the old job, then add the torrent or magnet again;
-the new job downloads into a new directory while the old partial data remains.
+recovery command is included in the public v0.2.32 release. With v0.2.31,
+cancel and remove the old job, then add the torrent or magnet again; the new
+job downloads into a new directory while the old partial data remains.
 
 To download a subset of a local `.torrent` or magnet link, inspect its paths and select one or more exact names:
 

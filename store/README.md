@@ -156,7 +156,7 @@ changes.
   app. App Store Connect requires Mac screenshots at supported sizes, such as
   1280×800 or 1440×900.
 
-## First-upload files (v0.2.31)
+## First-upload files (v0.2.32)
 
 Upload each **exact** public release asset to its corresponding publisher
 account. The two Chromium archives have the same bytes by design, but keep
@@ -164,13 +164,13 @@ separate store listings and record their different store-assigned IDs.
 
 | Store | Release asset | SHA-256 |
 | --- | --- | --- |
-| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.31/dexo-chrome.zip) | `0c1a5d397512f010e59fc4a8763e629ef76d0d179e420fe63a11cf0d4c52a2ad` |
-| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.31/dexo-edge.zip) | `0c1a5d397512f010e59fc4a8763e629ef76d0d179e420fe63a11cf0d4c52a2ad` |
-| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.31/dexo-firefox.xpi) | `5c60b1bd60f6d0ee8aea46e32e1a502850a9f2256a3f6b3c23dad3020b7784cf` |
+| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.32/dexo-chrome.zip) | `0eda8ad5ba861ff33c523b09320b07e6e8379c72e23bcb2730803ce242ed9240` |
+| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.32/dexo-edge.zip) | `0eda8ad5ba861ff33c523b09320b07e6e8379c72e23bcb2730803ce242ed9240` |
+| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.32/dexo-firefox.xpi) | `2ea1ca02bc2f23da7e93a86f4373726fcdd25e4b8b1d52a85c10fb199cf5e425` |
 
 These are unsigned source packages. Use each store's signed result for public
 installation. Verify the download against the release's
-[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.31/EXTENSION_SHA256SUMS)
+[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.32/EXTENSION_SHA256SUMS)
 before submission.
 
 ## Build artifacts
