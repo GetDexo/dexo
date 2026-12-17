@@ -103,7 +103,9 @@ Chrome and Edge require these privacy answers to match the public policy.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
-The public [v0.2.29 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.29) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. The exact public packages passed [Chrome/Edge native handoff and selected-link collection](https://github.com/GetDexo/dexo/actions/runs/50001162688), optional Downloads permission checks in [Chrome](https://github.com/GetDexo/dexo/actions/runs/50001175765), [Edge](https://github.com/GetDexo/dexo/actions/runs/50001180021), and [Firefox](https://github.com/GetDexo/dexo/actions/runs/50001167023), plus [Firefox first-run recovery](https://github.com/GetDexo/dexo/actions/runs/50001171398). These checks do not establish store signing or marketplace installation. Use the v0.2.29 files for the first submission; the older runs below remain historical evidence.
+The public [v0.2.30 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.30) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. Public-package browser smoke runs are in progress. These checks do not establish store signing or marketplace installation.
+
+The public [v0.2.29 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.29) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. The exact public packages passed [Chrome/Edge native handoff and selected-link collection](https://github.com/GetDexo/dexo/actions/runs/50001162688), optional Downloads permission checks in [Chrome](https://github.com/GetDexo/dexo/actions/runs/50001175765), [Edge](https://github.com/GetDexo/dexo/actions/runs/50001180021), and [Firefox](https://github.com/GetDexo/dexo/actions/runs/50001167023), plus [Firefox first-run recovery](https://github.com/GetDexo/dexo/actions/runs/50001171398). These checks do not establish store signing or marketplace installation. The older runs below remain historical evidence.
 
 The exact public v0.2.27 [Chrome and Edge ZIPs](https://github.com/GetDexo/dexo/actions/runs/49988763214) passed real-browser native-host handoff. [Chrome](https://github.com/GetDexo/dexo/actions/runs/49988775504) and [Edge](https://github.com/GetDexo/dexo/actions/runs/49988780037) optional Downloads permission checks passed with queue confirmation. The v0.2.27 Firefox XPI passed [first-run host setup recovery](https://github.com/GetDexo/dexo/actions/runs/49988771746) and [optional Downloads permission handoff](https://github.com/GetDexo/dexo/actions/runs/49991954216) on Windows. These checks do not establish store signing or marketplace installation.
 
@@ -152,7 +154,7 @@ changes.
   app. App Store Connect requires Mac screenshots at supported sizes, such as
   1280×800 or 1440×900.
 
-## First-upload files (v0.2.29)
+## First-upload files (v0.2.30)
 
 Upload each **exact** public release asset to its corresponding publisher
 account. The two Chromium archives have the same bytes by design, but keep
@@ -160,13 +162,13 @@ separate store listings and record their different store-assigned IDs.
 
 | Store | Release asset | SHA-256 |
 | --- | --- | --- |
-| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.29/dexo-chrome.zip) | `481f456dbb91af7629b20b180f224a381e6beaf5bb5628becfd4e6c49eb19189` |
-| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.29/dexo-edge.zip) | `481f456dbb91af7629b20b180f224a381e6beaf5bb5628becfd4e6c49eb19189` |
-| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.29/dexo-firefox.xpi) | `2c658018dc55238758440f9b067eb1bc83f5458f41b2b6883d3a724f664979ab` |
+| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.30/dexo-chrome.zip) | `96280e89544bae809712a62148a4931c3277cf1fca5a51ed5778245333beb205` |
+| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.30/dexo-edge.zip) | `96280e89544bae809712a62148a4931c3277cf1fca5a51ed5778245333beb205` |
+| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.30/dexo-firefox.xpi) | `960557a1dbb0e36f4b9539ee929d95651c3d886115562a73eb64be8144aa8aaa` |
 
 These are unsigned source packages. Use each store's signed result for public
 installation. Verify the download against the release's
-[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.29/EXTENSION_SHA256SUMS)
+[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.30/EXTENSION_SHA256SUMS)
 before submission.
 
 ## Build artifacts
