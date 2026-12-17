@@ -175,6 +175,18 @@ try {
     !document.querySelector("#update-release").classList.contains("hidden") &&
     document.activeElement?.id === "check-update"`));
 
+  const outputRequired = await page.evaluate(`(() => {
+    const form = document.querySelector("#add-form");
+    const values = { file: form.elements.output.required };
+    for (const type of ["site", "ftp", "file"]) {
+      form.elements.type.value = type;
+      form.elements.type.dispatchEvent(new Event("change", { bubbles: true }));
+      values[type] = form.elements.output.required;
+    }
+    return values;
+  })()`);
+  assert.deepEqual(outputRequired, { file: false, site: true, ftp: true }, "file output should be optional while site/FTP destinations remain required");
+
   await page.evaluate(`(() => {
     const form = document.querySelector("#add-form");
     form.elements.url.value = ${JSON.stringify(fixtureURL)};
