@@ -22,5 +22,5 @@ jobs:
       - name: Repeat hostile, changing, and range-free server cases
         run: >-
           go test ./internal/transfer
-          -run 'Test(ChangingValidatorOverHTTP|MisbehavingHTTPRange|RangeFreeHTTP|EmptyHTTPResource|UnsatisfiedNonemptyRange|HTTPRangeValidatorStrength|ParallelRangesFromSlowHTTPServer|RejectsRangesRedirectedToDifferentResources|ParallelRangesFollowStableRedirect|DownloadRetriesInterruptedRangeBody|ChangedValidatorRestartsPartial)'
+          -run 'Test(ChangingValidatorOverHTTP|MisbehavingHTTPRange|RangeFreeHTTP|UnknownLengthRangeProbe|UnknownLengthProbeRejectsWrongByteRange|EmptyHTTPResource|UnsatisfiedNonemptyRange|HTTPRangeValidatorStrength|ParallelRangesFromSlowHTTPServer|RejectsRangesRedirectedToDifferentResources|ParallelRangesFollowStableRedirect|DownloadRetriesInterruptedRangeBody|ChangedValidatorRestartsPartial)'
           -shuffle=on -count=10 -timeout=10m

@@ -168,6 +168,12 @@ func probe(ctx context.Context, client *http.Client, rawURL string) (resource, e
 	if resp.StatusCode != http.StatusPartialContent {
 		return resource{}, fmt.Errorf("probe returned %s", resp.Status)
 	}
+	// RFC 9110 permits a 206 response to omit the complete representation
+	// length. We cannot divide or resume that resource safely, but a fresh
+	// full GET can still stream it as a single download.
+	if strings.TrimSpace(resp.Header.Get("Content-Range")) == "bytes 0-0/*" {
+		return resource{}, nil
+	}
 	start, end, size, err := parseContentRange(resp.Header.Get("Content-Range"))
 	if err != nil || start != 0 || end != 0 || size < 1 {
 		return resource{}, errors.New("invalid probe Content-Range")

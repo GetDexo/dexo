@@ -173,6 +173,78 @@ func TestRangeFreeHTTPServerStreamsOneVerifiedFile(t *testing.T) {
 	}
 }
 
+func TestUnknownLengthRangeProbeStreamsOneVerifiedFile(t *testing.T) {
+	want := bytes.Repeat([]byte("unknown-complete-length"), 64)
+	var probes, full atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Range") {
+		case "bytes=0-0":
+			probes.Add(1)
+			w.Header().Set("Content-Range", "bytes 0-0/*")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(want[:1])
+		case "":
+			full.Add(1)
+			w.Header().Set("Content-Length", fmt.Sprint(len(want)))
+			_, _ = w.Write(want)
+		default:
+			http.Error(w, "unexpected parallel range", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	partial := filepath.Join(dir, ".stale-partial")
+	for _, path := range []string{partial, partial + ".json"} {
+		if err := os.WriteFile(path, []byte("stale"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output := filepath.Join(dir, "streamed.bin")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := Download(ctx, Config{URL: server.URL + "/file", Output: output, Parts: 4, ResumePath: partial}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("single-stream output differs: %v", err)
+	}
+	if probes.Load() != 1 || full.Load() != 1 {
+		t.Fatalf("requests probe=%d full=%d, want one of each", probes.Load(), full.Load())
+	}
+	for _, path := range []string{partial, partial + ".json"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("stale partial remains: %s (%v)", path, err)
+		}
+	}
+}
+
+func TestUnknownLengthProbeRejectsWrongByteRange(t *testing.T) {
+	var full atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") != "bytes=0-0" {
+			full.Add(1)
+		}
+		w.Header().Set("Content-Range", "bytes 1-1/*")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte("x"))
+	}))
+	defer server.Close()
+
+	output := filepath.Join(t.TempDir(), "not-published.bin")
+	err := Download(context.Background(), Config{URL: server.URL + "/file", Output: output, Parts: 4})
+	if err == nil || !strings.Contains(err.Error(), "invalid probe Content-Range") {
+		t.Fatalf("wrong unknown-length probe error = %v", err)
+	}
+	if full.Load() != 0 {
+		t.Fatalf("full GET attempted after invalid probe: %d", full.Load())
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("published invalid response: %v", err)
+	}
+}
+
 func TestEmptyHTTPResourceFallsBackAfterUnsatisfiedRange(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
