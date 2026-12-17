@@ -83,7 +83,7 @@ On Linux, run `sha256sum -c SHA256SUMS`. On macOS, run `shasum -a 256 -c SHA256S
 
 ## macOS and Linux
 
-Homebrew users can install the pinned public v0.2.24 release through the
+Homebrew users can install the pinned public v0.2.25 release through the
 [repository tap and setup guide](../packaging/homebrew/README.md). Homebrew
 manages this installation independently of the helper below. The following
 portable helper instructions apply outside Homebrew.
@@ -115,7 +115,7 @@ For Firefox, run `./dexo-host-install -host "$PWD/dexo-native-host" -firefox` af
 
 ## Windows
 
-Windows users with Scoop can install the pinned v0.2.24 release through the [Scoop manifest and setup guide](../packaging/scoop/README.md). Scoop installs CLI shims and a Start Menu shortcut and verifies the archive hash. The following portable helper instructions apply outside Scoop.
+Windows users with Scoop can install the pinned v0.2.25 release through the [Scoop manifest and setup guide](../packaging/scoop/README.md). Scoop installs CLI shims and a Start Menu shortcut and verifies the archive hash. The following portable helper instructions apply outside Scoop.
 
 For a guided per-user installation on x64 Windows, download `dexo-v0.2.25-windows-amd64-setup-unsigned.exe` and `INSTALLER_SHA256SUMS` from the [v0.2.25 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.25). Verify the executable's SHA-256, then run it normally. It installs to `%LOCALAPPDATA%\Dexo\app`, adds a Start Menu shortcut and an Add/Remove Programs entry, and registers the Firefox native host. Stop a running Dexo service before upgrading or uninstalling. The executable is **unsigned**, and Windows may show an unrecognized-app warning. Public setup checks are tracked in [build status](STATUS.md). For Windows ARM64, use the portable ZIP or Scoop manifest.
 
