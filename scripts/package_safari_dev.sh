@@ -11,6 +11,11 @@ version="${1#v}"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 output_dir="${2:-$repo_root/dist/safari}"
 
+# Do not relabel an older Safari build as a new release. Signed builds cannot
+# rewrite their embedded manifest, so the unsigned package must follow the
+# same source-version rule.
+python3 "$repo_root/scripts/check_safari_release_version.py" "v${version}"
+
 if ! xcodebuild -version >/dev/null 2>&1; then
   if [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -62,8 +67,8 @@ done
 for resource in icons/dexo-16.png icons/dexo-128.png fonts/manrope-latin.woff2; do
   test -f "$extension/Contents/Resources/$resource"
 done
-# The Xcode bundle version is overridden above; match the Web Extension's
-# internal manifest version to it before creating this unsigned package.
+# The packaged manifest must be the exact versioned source manifest. Changing
+# resources after archiving would hide source-version drift.
 python3 - "$extension/Contents/Resources/manifest.json" "$version" <<'PY'
 import json
 import pathlib
@@ -73,8 +78,8 @@ path = pathlib.Path(sys.argv[1])
 manifest = json.loads(path.read_text())
 if manifest.get("manifest_version") != 3:
     raise SystemExit("expected a Manifest V3 Safari extension")
-manifest["version"] = sys.argv[2]
-path.write_text(json.dumps(manifest, indent=2) + "\n")
+if manifest.get("version") != sys.argv[2]:
+    raise SystemExit("built Safari manifest version does not match the source release")
 PY
 for bundle in "$app" "$extension"; do
   actual="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")"
