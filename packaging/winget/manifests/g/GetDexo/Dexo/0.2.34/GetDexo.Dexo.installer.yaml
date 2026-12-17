@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: GetDexo.Dexo
+PackageVersion: 0.2.34
+InstallerType: nullsoft
+Scope: user
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/GetDexo/dexo/releases/download/v0.2.34/dexo-v0.2.34-windows-amd64-setup-unsigned.exe
+    InstallerSha256: D010C105E62853D827363F2B1886794811E5462F22C21F2D6150AB5440023F81
+    AppsAndFeaturesEntries:
+      - DisplayName: Dexo
+        DisplayVersion: v0.2.34
+        Publisher: GetDexo
+ManifestType: installer
+ManifestVersion: 1.9.0

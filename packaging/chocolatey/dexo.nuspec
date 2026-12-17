@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>dexo</id>
+    <version>0.2.34</version>
+    <title>Dexo</title>
+    <authors>GetDexo contributors</authors>
+    <owners>GetDexo</owners>
+    <projectUrl>https://getdexo.net/</projectUrl>
+    <projectSourceUrl>https://github.com/GetDexo/dexo</projectSourceUrl>
+    <packageSourceUrl>https://github.com/GetDexo/dexo/tree/main/packaging/chocolatey</packageSourceUrl>
+    <licenseUrl>https://github.com/GetDexo/dexo/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>Free and open-source download manager with a shared CLI and desktop queue. This package downloads the official per-user Windows installer, verifies its SHA-256, and runs it silently.</description>
+    <summary>Download files, torrents, and supported site media with Dexo.</summary>
+    <tags>download download-manager torrent cli</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

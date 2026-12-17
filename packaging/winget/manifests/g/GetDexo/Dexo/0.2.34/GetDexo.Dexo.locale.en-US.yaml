@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: GetDexo.Dexo
+PackageVersion: 0.2.34
+PackageLocale: en-US
+Publisher: GetDexo
+PublisherUrl: https://getdexo.net/
+PackageName: Dexo
+PackageUrl: https://getdexo.net/
+License: Apache-2.0
+LicenseUrl: https://github.com/GetDexo/dexo/blob/main/LICENSE
+ShortDescription: Free and open-source download manager with a shared CLI and desktop queue.
+Description: Dexo downloads files, torrents, and supported site media through one local queue controlled by its CLI, desktop UI, and browser extensions.
+Tags:
+  - download
+  - download-manager
+  - torrent
+  - cli
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

@@ -1,0 +1,5 @@
+# Chocolatey package preparation
+
+This package definition targets the published x64 per-user NSIS installer. It is **not yet published** on the Chocolatey Community Repository. The PowerShell install script downloads the official release executable, verifies its SHA-256, and runs the NSIS `/S` silent mode. The uninstall script checks the per-user Dexo registry entry and invokes only its matching uninstaller. ARM64 Windows currently uses the portable ZIP or Scoop manifest.
+
+Before publication, download the installer and `INSTALLER_SHA256SUMS`, then run `python3 scripts/verify_windows_package_manifests.py --version v0.2.34 --release-dir /path/to/release`. On an isolated Windows runner, use `choco pack packaging/chocolatey/dexo.nuspec --outputdirectory <folder>` from the repository root, install the resulting `.nupkg` from that folder, verify `dxo version` and `dxo doctor`, then uninstall. Submit the package to Chocolatey only after a clean install/upgrade/uninstall smoke and package moderation checks. The website must continue to label Chocolatey as in progress until its community listing is live.

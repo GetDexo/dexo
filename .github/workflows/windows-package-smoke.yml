@@ -1,0 +1,61 @@
+name: Windows package smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chocolatey-and-winget:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download and verify published installer metadata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Join-Path $env:RUNNER_TEMP 'dexo-v0.2.34-release'
+          New-Item -ItemType Directory -Path $release | Out-Null
+          $base = 'https://github.com/GetDexo/dexo/releases/download/v0.2.34/'
+          Invoke-WebRequest -Uri ($base + 'INSTALLER_SHA256SUMS') -OutFile (Join-Path $release 'INSTALLER_SHA256SUMS')
+          Invoke-WebRequest -Uri ($base + 'dexo-v0.2.34-windows-amd64-setup-unsigned.exe') -OutFile (Join-Path $release 'dexo-v0.2.34-windows-amd64-setup-unsigned.exe')
+          python scripts/verify_windows_package_manifests.py --version v0.2.34 --release-dir $release
+          if ($LASTEXITCODE -ne 0) { throw 'Windows package metadata differs from the public installer.' }
+      - name: Validate WinGet manifest when available
+        shell: pwsh
+        run: |
+          $winget = Get-Command winget -ErrorAction SilentlyContinue
+          if ($null -eq $winget) {
+            Write-Warning 'winget is unavailable on this runner; community validation remains pending.'
+          } else {
+            winget validate --manifest packaging/winget/manifests/g/GetDexo/Dexo/0.2.34
+            if ($LASTEXITCODE -ne 0) { throw 'WinGet manifest validation failed.' }
+          }
+      - name: Pack Chocolatey package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = Join-Path $env:RUNNER_TEMP 'dexo-chocolatey-package'
+          New-Item -ItemType Directory -Path $output | Out-Null
+          Push-Location packaging/chocolatey
+          try {
+            choco pack dexo.nuspec --outputdirectory $output --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Chocolatey pack failed.' }
+          } finally { Pop-Location }
+          if (-not (Test-Path -LiteralPath (Join-Path $output 'dexo.0.2.34.nupkg'))) { throw 'Chocolatey package was not produced.' }
+      - name: Install and remove Chocolatey package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = Join-Path $env:RUNNER_TEMP 'dexo-chocolatey-package'
+          choco install dexo --version 0.2.34 --source $output --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Chocolatey install failed.' }
+          $app = Join-Path $env:LOCALAPPDATA 'Dexo\app'
+          $cli = Join-Path $app 'dxo.exe'
+          if (-not (Test-Path -LiteralPath $cli)) { throw 'Dexo CLI was not installed.' }
+          & $cli version
+          if ($LASTEXITCODE -ne 0) { throw 'Installed Dexo CLI failed.' }
+          choco uninstall dexo --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Chocolatey uninstall failed.' }
+          if (Test-Path -LiteralPath $cli) { throw 'Chocolatey uninstall left the Dexo CLI behind.' }
