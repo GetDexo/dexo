@@ -103,10 +103,10 @@ func Download(ctx context.Context, cfg Config) error {
 		// combine the old partial with that response; start a fresh full GET.
 		forceSingle = true
 	}
-	if cfg.ResumePath != "" {
-		_ = os.Remove(cfg.ResumePath)
-		_ = os.Remove(cfg.ResumePath + ".json")
-	}
+	// A server may temporarily stop honoring ranges or omit its validator.
+	// The complete GET uses a separate temporary inode, so keep previously
+	// verified ranges until that full transfer is actually published. If the
+	// full GET fails, a later attempt can still resume the saved partial.
 	tmp, err := os.CreateTemp(filepath.Dir(cfg.Output), ".dexo-*.part")
 	if err != nil {
 		return err
@@ -158,6 +158,10 @@ func Download(ctx context.Context, cfg Config) error {
 	if err := os.Link(tmp.Name(), cfg.Output); err != nil {
 		tracker.set(0, tracker.total())
 		return fmt.Errorf("publish download: %w", err)
+	}
+	if cfg.ResumePath != "" {
+		_ = os.Remove(cfg.ResumePath)
+		_ = os.Remove(cfg.ResumePath + ".json")
 	}
 	tracker.set(tracker.done(), tracker.done())
 	return nil

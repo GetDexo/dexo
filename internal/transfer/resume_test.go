@@ -67,6 +67,73 @@ func TestResumeReusesVerifiedPart(t *testing.T) {
 	}
 }
 
+func TestFailedFullFallbackPreservesVerifiedPartial(t *testing.T) {
+	want := bytes.Repeat([]byte("server-range-recovery"), 256)
+	dir := t.TempDir()
+	cfg := Config{URL: "https://example.com/file", Output: filepath.Join(dir, "out.bin"), Parts: 2, ResumePath: filepath.Join(dir, ".partial")}
+	meta := resource{size: int64(len(want)), validator: `"v1"`, key: "ETag", finalURL: cfg.URL}
+	manifest := newManifest(cfg, meta)
+	if err := os.WriteFile(cfg.ResumePath, want, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(cfg.ResumePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := hashPart(f, manifest.Parts[0])
+	_ = f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.Parts[0].Done, manifest.Parts[0].Hash = true, hash
+	if err := writeManifest(cfg.ResumePath+".json", manifest); err != nil {
+		t.Fatal(err)
+	}
+	var phase atomic.Int32
+	var firstPartRequests atomic.Int32
+	cfg.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if phase.Load() == 0 {
+			if r.Header.Get("Range") != "bytes=0-0" {
+				return response(http.StatusServiceUnavailable, nil, nil), nil
+			}
+			return response(http.StatusOK, nil, nil), nil
+		}
+		if r.Header.Get("Range") == "bytes=0-0" {
+			return response(http.StatusPartialContent, http.Header{"Etag": {`"v1"`}, "Content-Range": {fmt.Sprintf("bytes 0-0/%d", len(want))}}, want[:1]), nil
+		}
+		start, end := requestedBounds(t, r.Header.Get("Range"))
+		if start == 0 {
+			firstPartRequests.Add(1)
+		}
+		return response(http.StatusPartialContent, http.Header{"Etag": {`"v1"`}, "Content-Range": {fmt.Sprintf("bytes %d-%d/%d", start, end, len(want))}}, want[start:end+1]), nil
+	})}
+	if err := Download(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "Service Unavailable") {
+		t.Fatalf("failed full fallback error = %v", err)
+	}
+	if _, err := os.Stat(cfg.Output); !os.IsNotExist(err) {
+		t.Fatalf("output exists after failed full fallback: %v", err)
+	}
+	if saved, err := readManifest(cfg.ResumePath + ".json"); err != nil || !saved.Parts[0].Done {
+		t.Fatalf("verified partial lost after failed full fallback: %+v, %v", saved, err)
+	}
+	phase.Store(1)
+	if err := Download(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(cfg.Output)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("resumed output mismatch: %v", err)
+	}
+	if firstPartRequests.Load() != 0 {
+		t.Fatalf("verified first part was fetched %d times", firstPartRequests.Load())
+	}
+	for _, path := range []string{cfg.ResumePath, cfg.ResumePath + ".json"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("partial remains after completion %s: %v", path, err)
+		}
+	}
+}
+
 func TestChangedValidatorRestartsPartial(t *testing.T) {
 	oldData := bytes.Repeat([]byte("a"), 4096)
 	newData := bytes.Repeat([]byte("b"), 4096)
