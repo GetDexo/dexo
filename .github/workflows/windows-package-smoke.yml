@@ -38,6 +38,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'WinGet manifest validation failed.' }
           }
       - name: Pack Chocolatey package
+        if: '!inputs.winget_install'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -53,6 +54,7 @@ jobs:
           $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
           [IO.File]::WriteAllText((Join-Path $output 'CHOCOLATEY_SHA256SUMS'), "$digest  dexo.0.2.34.nupkg`n", [Text.Encoding]::ASCII)
       - name: Preserve verified Chocolatey package and checksum
+        if: '!inputs.winget_install'
         uses: actions/upload-artifact@v7
         with:
           name: dexo-chocolatey-package
@@ -60,6 +62,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
       - name: Install and remove Chocolatey package
+        if: '!inputs.winget_install'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -74,6 +77,8 @@ jobs:
           choco uninstall dexo --yes --no-progress
           if ($LASTEXITCODE -ne 0) { throw 'Chocolatey uninstall failed.' }
           if (Test-Path -LiteralPath $cli) { throw 'Chocolatey uninstall left the Dexo CLI behind.' }
+          if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Dexo\Uninstall.exe')) { throw 'Chocolatey uninstall left the NSIS uninstaller behind.' }
+          if (Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dexo') { throw 'Chocolatey uninstall left the Dexo registry entry behind.' }
       - name: Install and remove WinGet local manifest
         if: inputs.winget_install
         timeout-minutes: 10
