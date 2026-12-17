@@ -96,6 +96,7 @@ func Parse(r io.Reader) (Document, error) {
 	}
 	result := Document{Files: make([]File, 0, len(raw.Files))}
 	seenNames := make(map[string]bool)
+	seenDirectories := make(map[string]bool)
 	for _, input := range raw.Files {
 		file, err := parseFile(input)
 		if err != nil {
@@ -104,6 +105,19 @@ func Parse(r io.Reader) (Document, error) {
 		key := strings.ToLower(file.Name)
 		if seenNames[key] {
 			return Document{}, fmt.Errorf("duplicate file name %q", file.Name)
+		}
+		if seenDirectories[key] {
+			return Document{}, fmt.Errorf("file name %q conflicts with a directory", file.Name)
+		}
+		parts := strings.Split(key, "/")
+		for i := 1; i < len(parts); i++ {
+			directory := strings.Join(parts[:i], "/")
+			if seenNames[directory] {
+				return Document{}, fmt.Errorf("file name %q conflicts with file %q", file.Name, directory)
+			}
+		}
+		for i := 1; i < len(parts); i++ {
+			seenDirectories[strings.Join(parts[:i], "/")] = true
 		}
 		seenNames[key] = true
 		result.Files = append(result.Files, file)
