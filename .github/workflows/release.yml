@@ -53,22 +53,53 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Verify Firefox native handoff
         run: node extensions/firefox_integration_smoke.cjs
-      - name: Build portable archives
-        run: go run ./scripts/release -version "${GITHUB_REF_NAME}" -out dist
-      - name: Verify archives and native CLI
-        run: go run ./scripts/release/verify -version "${GITHUB_REF_NAME}" -dir dist
-      - name: Smoke installed Linux archive
-        run: go run ./scripts/release/smoke -version "${GITHUB_REF_NAME}" -dir dist
+      - name: Build portable archives and Linux packages with GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --clean --parallelism 4 --skip=publish
+      - name: Verify archives, packages, and native CLI
+        run: |
+          python3 scripts/prepare_goreleaser_assets.py --dist dist --version "${GITHUB_REF_NAME}"
+          mkdir -p "$RUNNER_TEMP/portable-verify"
+          cp dist/SHA256SUMS dist/dexo-"${GITHUB_REF_NAME}"-*.tar.gz dist/dexo-"${GITHUB_REF_NAME}"-*.zip "$RUNNER_TEMP/portable-verify/"
+          go run ./scripts/release/verify -version "${GITHUB_REF_NAME}" -dir "$RUNNER_TEMP/portable-verify"
+          go run ./scripts/release/smoke -version "${GITHUB_REF_NAME}" -dir "$RUNNER_TEMP/portable-verify"
+      - name: Install and remove Debian package with apt
+        run: |
+          sudo apt-get install -y ./dist/dexo_*_linux_amd64.deb
+          dxo version
+          test -x /usr/bin/dexo-desktop
+          test -f /usr/share/applications/dexo.desktop
+          sudo apt-get remove -y dexo
+          test ! -e /usr/bin/dxo
+      - name: Install and remove RPM package with dnf
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest sh -ec '
+            dnf install -y /dist/dexo_*_linux_amd64.rpm
+            dxo version
+            test -x /usr/bin/dexo-desktop
+            test -f /usr/share/applications/dexo.desktop
+            dnf remove -y dexo
+            test ! -e /usr/bin/dxo
+          '
       - name: Verify and package unsigned browser extensions
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/package_extensions.py --version "${GITHUB_REF_NAME}" --output dist
           python3 scripts/validate_store_upload.py --version "${GITHUB_REF_NAME}" --output dist
+      - name: Stage only verified release files
+        run: |
+          mkdir release-files
+          cp dist/dexo-v*.tar.gz dist/dexo-v*.zip dist/dexo_*_linux_*.deb dist/dexo_*_linux_*.rpm release-files/
+          cp dist/SHA256SUMS dist/GORELEASER_SHA256SUMS dist/EXTENSION_SHA256SUMS release-files/
+          cp dist/dexo-chrome.zip dist/dexo-edge.zip dist/dexo-firefox.xpi release-files/
       - name: Preserve verified release files
         uses: actions/upload-artifact@v7
         with:
           name: dexo-release-files
-          path: dist/*
+          path: release-files/*
           if-no-files-found: error
           compression-level: 0
 
@@ -137,6 +168,7 @@ jobs:
         run: |
           cd dist
           sha256sum -c SHA256SUMS
+          sha256sum -c GORELEASER_SHA256SUMS
           sha256sum -c EXTENSION_SHA256SUMS
           sha256sum -c INSTALLER_SHA256SUMS
           cd ..

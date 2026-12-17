@@ -1,8 +1,7 @@
 version: 2
 project_name: dexo
 
-# Snapshot builds are validated alongside the existing release pipeline until
-# their archives and package-manager installs have independent smoke coverage.
+# The tagged release workflow verifies every artifact before making a draft.
 builds:
   - id: dxo
     main: ./cmd/dxo
