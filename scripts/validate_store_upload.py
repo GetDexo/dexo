@@ -11,10 +11,11 @@ from pathlib import Path, PurePosixPath
 import re
 import struct
 import sys
+import tempfile
 import zipfile
 import zlib
 
-from package_extensions import ROOT, TARGETS, extension_version
+from package_extensions import ROOT, TARGETS, extension_version, package
 
 
 SCREENSHOTS = {
@@ -178,6 +179,17 @@ def verify_checksums(output: Path, blobs: dict[str, bytes]) -> None:
         raise ValueError(f"{checksums}: does not match the exact upload archives")
 
 
+def verify_source_reproducibility(blobs: dict[str, bytes], tag: str) -> None:
+    """Ensure the reviewed source, not just a rewritten checksum, produced each upload."""
+    with tempfile.TemporaryDirectory(prefix="dexo-store-preflight-") as temporary:
+        output = Path(temporary)
+        for directory, name in TARGETS:
+            rebuilt = output / name
+            package(ROOT / "extensions" / directory, rebuilt, tag)
+            if rebuilt.read_bytes() != blobs[name]:
+                raise ValueError(f"{name}: upload archive differs from packaged repository source")
+
+
 def verify(output: Path, tag: str, assets: Path) -> None:
     version = extension_version(tag)
     verify_artwork(assets)
@@ -186,6 +198,7 @@ def verify(output: Path, tag: str, assets: Path) -> None:
     if blobs["dexo-chrome.zip"] != blobs["dexo-edge.zip"]:
         raise ValueError("Chrome and Edge archives differ; review store-specific code and permissions")
     verify_checksums(output, blobs)
+    verify_source_reproducibility(blobs, tag)
 
 
 def main() -> int:

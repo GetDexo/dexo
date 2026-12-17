@@ -152,6 +152,12 @@ malformed icon assets and symlinks. Re-run
 `python3 scripts/generate_extension_icons.py` only when changing the mark,
 then review and commit the resulting assets.
 
+Preflight also rebuilds each archive from the checked-out extension source and
+compares its bytes with the proposed upload. This catches a modified ZIP/XPI
+even if someone regenerated `EXTENSION_SHA256SUMS` for it. Run preflight from
+the same release tag checkout that produced the package; a signed store-delivered
+XPI is a different artifact and is not an input to this check.
+
 Run the preflight against the **exact archives to upload** using their release
 tag. It checks their manifest versions, permission disclosures, referenced
 files, CRCs and SHA-256 file, Chrome/Edge parity, and the committed listing

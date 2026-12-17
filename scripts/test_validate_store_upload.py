@@ -44,6 +44,18 @@ class StoreUploadPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match the exact upload archives"):
             verify(self.archives, "v0.2.12", self.assets)
 
+    def test_rejects_changed_script_even_with_updated_checksum(self):
+        path = self.archives / "dexo-firefox.xpi"
+        with zipfile.ZipFile(path) as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        files["background.js"] += b"\nconsole.log('unexpected upload edit');\n"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        write_checksums(self.archives)
+        with self.assertRaisesRegex(ValueError, "upload archive differs from packaged repository source"):
+            verify(self.archives, "v0.2.12", self.assets)
+
     def test_rejects_new_permission_even_with_updated_checksum(self):
         path = self.archives / "dexo-firefox.xpi"
         with zipfile.ZipFile(path) as archive:
