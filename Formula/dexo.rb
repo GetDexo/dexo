@@ -5,23 +5,23 @@ class Dexo < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/GetDexo/dexo/releases/download/v0.2.26/dexo-v0.2.26-darwin-arm64.tar.gz"
-      sha256 "c6649dd486adc73cdd2191fcd12f3697510add8620b3416ae30768ca747a3cd2"
+      url "https://github.com/GetDexo/dexo/releases/download/v0.2.27/dexo-v0.2.27-darwin-arm64.tar.gz"
+      sha256 "fbce4843b1a76141ae6050a779dae1790f2b887dca725135c854f4e88331cb19"
     end
     on_intel do
-      url "https://github.com/GetDexo/dexo/releases/download/v0.2.26/dexo-v0.2.26-darwin-amd64.tar.gz"
-      sha256 "86ff3f31760e512ba106e144ae1a2c42162824ee36e67cce85b9181565369f98"
+      url "https://github.com/GetDexo/dexo/releases/download/v0.2.27/dexo-v0.2.27-darwin-amd64.tar.gz"
+      sha256 "ee10f425a8366f437a7b23409c762a565403720c37bf6cf3979b71ac337a6de0"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/GetDexo/dexo/releases/download/v0.2.26/dexo-v0.2.26-linux-arm64.tar.gz"
-      sha256 "7f60b163b4e411fa1a3aef22c5c36eda7d1f35e466caf5d1cad5400d51bf0d7d"
+      url "https://github.com/GetDexo/dexo/releases/download/v0.2.27/dexo-v0.2.27-linux-arm64.tar.gz"
+      sha256 "a87421c130bf8f370e661764546ed799efbfcdb2105fa04d8fb208437bdeeeb3"
     end
     on_intel do
-      url "https://github.com/GetDexo/dexo/releases/download/v0.2.26/dexo-v0.2.26-linux-amd64.tar.gz"
-      sha256 "3ee3885e1c338eea4281f32b53b336b4d4b7129c0876db4f76a1c3911afb233a"
+      url "https://github.com/GetDexo/dexo/releases/download/v0.2.27/dexo-v0.2.27-linux-amd64.tar.gz"
+      sha256 "b76d9716bedbb10a3d75179bba8eb5ba89415b9908b4daf16b4a50c45d7c21cc"
     end
   end
 
