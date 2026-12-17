@@ -103,6 +103,8 @@ Chrome and Edge require these privacy answers to match the public policy.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
+The public [v0.2.28 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.28) matched `EXTENSION_SHA256SUMS` after download and passed source-reproducibility store preflight. The updated popup and right-click scripts require a confirmed queued or running job before showing success. Browser runtime checks of the exact v0.2.28 packages are still pending; the earlier results below apply to v0.2.27.
+
 The exact public v0.2.27 [Chrome and Edge ZIPs](https://github.com/GetDexo/dexo/actions/runs/49988763214) passed real-browser native-host handoff. [Chrome](https://github.com/GetDexo/dexo/actions/runs/49988775504) and [Edge](https://github.com/GetDexo/dexo/actions/runs/49988780037) optional Downloads permission checks passed with queue confirmation. The v0.2.27 Firefox XPI passed [first-run host setup recovery](https://github.com/GetDexo/dexo/actions/runs/49988771746) and [optional Downloads permission handoff](https://github.com/GetDexo/dexo/actions/runs/49991954216) on Windows. These checks do not establish store signing or marketplace installation.
 
 The [public ZIP collector smoke](https://github.com/GetDexo/dexo/actions/runs/49990436769) also passed for Chrome and Edge. It used the release ZIPs' scripts with a fixture-only host grant added to a disposable unpacked manifest because automated popup opening cannot grant `activeTab`. It checked that the selected link downloaded exact fixture bytes and an unselected link was absent from the queue. The uploaded ZIPs remain unchanged and do not request persistent host access.
