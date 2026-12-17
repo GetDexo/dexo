@@ -111,7 +111,7 @@ For Chrome or Edge, first load the included unpacked extension and note its exte
 ./dexo-host-install -host "$PWD/dexo-native-host" -edge-id EDGE_EXTENSION_ID
 ```
 
-For Firefox, run `./dexo-host-install -host "$PWD/dexo-native-host" -firefox` after loading the included extension. See [BROWSER.md](BROWSER.md) for the development extension workflow and browser-specific limits. On macOS, these unsigned early builds may require you to explicitly allow them in system security settings. Safari integration is not packaged yet.
+For Firefox, run `./dexo-host-install -host "$PWD/dexo-native-host" -firefox` after loading the included extension. See [BROWSER.md](BROWSER.md) for the development extension workflow and browser-specific limits. On macOS, these unsigned early builds may require you to explicitly allow them in system security settings. A separate unsigned Safari developer package can be built from source; see [SAFARI.md](SAFARI.md). Public Safari distribution still needs Apple signing.
 
 ## Windows
 
