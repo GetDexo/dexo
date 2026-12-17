@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -23,6 +24,60 @@ func receiveStart(t *testing.T, started <-chan string) string {
 	case <-time.After(2 * time.Second):
 		t.Fatal("queued job did not start")
 		return ""
+	}
+}
+
+func TestSchedulerRetriesAfterTransientJobStoreFailure(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := m.AddSite("https://example.com/video", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{}, 1)
+	m.siteRun = func(ctx context.Context, _ site.Config) ([]string, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	goodPath := m.path
+	m.path = filepath.Join(dir, "unavailable", "jobs.json")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("scheduler did not stop")
+		}
+	}()
+	select {
+	case <-done:
+		t.Fatal("scheduler stopped after a transient job-store failure")
+	case <-started:
+		t.Fatal("job started before its running state was saved")
+	case <-time.After(150 * time.Millisecond):
+	}
+	queued, err := m.Get(job.ID)
+	if err != nil || queued.State != Queued {
+		t.Fatalf("job after failed save = %s, %v; want queued", queued.State, err)
+	}
+	m.mu.Lock()
+	m.path = goodPath
+	m.mu.Unlock()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("queued job did not start after storage recovered")
+	}
+	running, err := m.Get(job.ID)
+	if err != nil || running.State != Running {
+		t.Fatalf("job after retry = %s, %v; want running", running.State, err)
 	}
 }
 

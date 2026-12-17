@@ -15,11 +15,13 @@ func (m *Manager) runScheduler(ctx context.Context) {
 	var workers sync.WaitGroup
 	defer workers.Wait()
 	lastHost := ""
+	saveRetry := time.Second
 	for {
 		if ctx.Err() != nil {
 			return
 		}
 		m.mu.Lock()
+		saveFailed := false
 		for ctx.Err() == nil && !m.stopping && len(m.cancel) < m.settings.MaxConcurrent {
 			next, host := m.nextEligibleLockedAt(lastHost, time.Now())
 			if next == nil {
@@ -30,8 +32,8 @@ func (m *Manager) runScheduler(ctx context.Context) {
 			next.UpdatedAt = time.Now().UTC()
 			if err := m.saveLocked(); err != nil {
 				*next = old
-				m.mu.Unlock()
-				return
+				saveFailed = true
+				break
 			}
 			job := cloneJob(*next)
 			jobCtx, stop := context.WithCancel(ctx)
@@ -47,6 +49,21 @@ func (m *Manager) runScheduler(ctx context.Context) {
 		// Running workers and settings changes signal wake separately.
 		due, hasDue := m.nextDueLocked(time.Now())
 		m.mu.Unlock()
+		if saveFailed {
+			// A transient storage failure must not permanently stop the queue.
+			// Keep the job queued until its running state can be saved, and avoid
+			// spinning against a full disk or unavailable state directory.
+			timer := time.NewTimer(saveRetry)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+			saveRetry = min(saveRetry*2, 8*time.Second)
+			continue
+		}
+		saveRetry = time.Second
 		var timer *time.Timer
 		var timerC <-chan time.Time
 		if hasDue {
