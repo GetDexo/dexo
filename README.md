@@ -4,7 +4,7 @@ Dexo is a free, open-source cross-platform download manager built in Go and lice
 
 ## Download
 
-The latest public release is [Dexo v0.2.25](https://github.com/GetDexo/dexo/releases/tag/v0.2.25), with portable archives for Windows, macOS, and Linux on amd64 and arm64, plus unsigned Chrome, Edge, and Firefox development packages. Verify your desktop archive against the release's `SHA256SUMS` and browser packages against `EXTENSION_SHA256SUMS`, then follow the [installation guide](docs/INSTALL.md). The macOS and Windows builds are currently unsigned; browser extensions are still awaiting store publication.
+The latest public release is [Dexo v0.2.26](https://github.com/GetDexo/dexo/releases/tag/v0.2.26), with portable archives for Windows, macOS, and Linux on amd64 and arm64, plus unsigned Chrome, Edge, and Firefox development packages. Verify your desktop archive against the release's `SHA256SUMS` and browser packages against `EXTENSION_SHA256SUMS`, then follow the [installation guide](docs/INSTALL.md). The macOS and Windows builds are currently unsigned; browser extensions are still awaiting store publication.
 
 Windows users can use the pinned [Scoop manifest](packaging/scoop/README.md) for a verified CLI and desktop shortcut installation.
 macOS and Linux users can install through the [Dexo Homebrew tap](packaging/homebrew/README.md), which verifies the public release archive before installation.
