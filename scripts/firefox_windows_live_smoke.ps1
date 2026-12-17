@@ -19,9 +19,32 @@ $packageDir = Join-Path $env:RUNNER_TEMP 'dexo-firefox-public-xpi'
 if (Test-Path $packageDir) { throw "Refusing to reuse: $packageDir" }
 New-Item -ItemType Directory -Path $packageDir | Out-Null
 try {
-    gh release download $Tag -R GetDexo/dexo -D $packageDir -p 'dexo-firefox.xpi' -p 'EXTENSION_SHA256SUMS'
-    if ($LASTEXITCODE -ne 0) { throw 'Could not download the public Firefox package' }
+    Write-Host "[firefox-smoke] Downloading $Tag extension assets"
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = (Get-Command gh -ErrorAction Stop).Source
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    foreach ($argument in @('release', 'download', $Tag, '-R', 'GetDexo/dexo', '-D', $packageDir, '-p', 'dexo-firefox.xpi', '-p', 'EXTENSION_SHA256SUMS')) {
+        [void]$start.ArgumentList.Add($argument)
+    }
+    $download = [System.Diagnostics.Process]::Start($start)
+    try {
+        $stdout = $download.StandardOutput.ReadToEndAsync()
+        $stderr = $download.StandardError.ReadToEndAsync()
+        if (!$download.WaitForExit(120000)) {
+            $download.Kill($true)
+            throw 'Public Firefox XPI download exceeded 120 seconds'
+        }
+        $download.WaitForExit()
+        if ($download.ExitCode -ne 0) {
+            throw "Could not download the public Firefox package: $($stderr.GetAwaiter().GetResult()) $($stdout.GetAwaiter().GetResult())"
+        }
+    } finally {
+        $download.Dispose()
+    }
 
+    Write-Host '[firefox-smoke] Verifying public XPI checksum'
     $xpi = Join-Path $packageDir 'dexo-firefox.xpi'
     $checksums = Get-Content -Raw (Join-Path $packageDir 'EXTENSION_SHA256SUMS')
     $match = [regex]::Match($checksums, '(?m)^([0-9a-f]{64})  dexo-firefox\.xpi\r?$')
@@ -35,8 +58,11 @@ try {
     $env:DEXO_EXTENSION_ARCHIVE = $xpi
     $smokeArgs = @('scripts/firefox_live_smoke.mjs')
     if ($PermissionHandoff) { $smokeArgs += '--test-download-handoff' }
+    Write-Host '[firefox-smoke] Starting isolated Firefox/native-host smoke'
     node @smokeArgs
     if ($LASTEXITCODE -ne 0) { throw 'Real Firefox native handoff smoke failed' }
+    Write-Host '[firefox-smoke] Firefox/native-host smoke passed'
 } finally {
+    Write-Host '[firefox-smoke] Removing disposable package directory'
     Remove-Item $packageDir -Recurse -Force -ErrorAction Stop
 }

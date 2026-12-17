@@ -59,6 +59,7 @@ function run(binary, args, env, timeout = 120000) {
 
 await assertDexoPortFree();
 await Promise.all([access(firefox), access(geckodriver), ...(extensionArchive ? [access(extensionArchive)] : [])]);
+console.log("[firefox-live] Browser and driver present; preparing disposable profile and binaries");
 const temp = await mkdtemp(path.join(os.tmpdir(), "dexo-firefox-live-"));
 const home = path.join(temp, "home");
 const state = path.join(temp, "state");
@@ -80,6 +81,7 @@ try {
   for (const [name, packagePath] of [["dxo", "./cmd/dxo"], ["dexo-native-host", "./cmd/dexo-native-host"], ["dexo-host-install", "./cmd/dexo-host-install"]]) {
     run("go", ["build", "-o", executable(name), packagePath], env);
   }
+  console.log("[firefox-live] Dexo binaries built");
   if (!testFirstRun) {
     run(executable("dexo-host-install"), ["-host", executable("dexo-native-host"), "-firefox"], env);
     hostRegistered = true;
@@ -87,6 +89,7 @@ try {
   if (!extensionArchive) run("python3", ["scripts/package_extensions.py", "--output", temp], env);
   const xpi = extensionArchive || path.join(temp, "dexo-firefox.xpi");
   const xpiSHA256 = createHash("sha256").update(await readFile(xpi)).digest("hex");
+  console.log(`[firefox-live] XPI ready, SHA-256 ${xpiSHA256}`);
   const body = Buffer.from("Dexo real Firefox native handoff\n");
   const browserBody = Buffer.alloc(512 * 1024);
   for (let index = 0; index < browserBody.length; index++) browserBody[index] = index % 251;
@@ -115,12 +118,13 @@ try {
     const response = await fetch("http://127.0.0.1:39009/v1/jobs", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(500) });
     return response.ok;
   });
+  console.log("[firefox-live] Isolated Dexo service responding");
 
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   driver = spawn(geckodriver, ["--host", "127.0.0.1", "--port", String(port), "--profile-root", profiles, "--allow-system-access", "--log", "debug"],
     { env, stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
-  driver.stderr.on("data", (chunk) => { driverLog += chunk.toString(); });
+  driver.stderr.on("data", (chunk) => { driverLog = (driverLog + chunk.toString()).slice(-64000); });
   async function command(method, endpoint, payload) {
     const response = await fetch(base + endpoint, { method, headers: { "Content-Type": "application/json" },
       body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(15000) });
@@ -135,11 +139,13 @@ try {
       "toolkit.telemetry.enabled": false,
     } },
   } } });
+  console.log(`[firefox-live] Firefox WebDriver session started (${session.capabilities.browserVersion})`);
   sessionID = session.sessionId;
   const prefix = `/session/${sessionID}`;
   if (captureStoreAsset) await command("POST", prefix + "/window/rect", { width: 1280, height: 800 });
   const addonID = await command("POST", prefix + "/moz/addon/install", { path: xpi, temporary: true });
   assert.equal(addonID, "bridge@getdexo.net");
+  console.log("[firefox-live] Temporary extension installed");
 
   // Get this disposable profile's random moz-extension origin from Firefox.
   await command("POST", prefix + "/moz/context", { context: "chrome" });
@@ -172,6 +178,7 @@ try {
     return /^Queued file job [0-9a-f]{12}/.test(text) ? text : "";
   });
   const id = message.match(/[0-9a-f]{12}/)[0];
+  console.log(`[firefox-live] Popup queued fixture job ${id}`);
   await until("popup submit focus restored", async () => (await command("POST", prefix + "/execute/sync", {
     script: "return document.activeElement === document.querySelector('#link-form button[type=submit]');", args: [],
   })) === true);
@@ -184,6 +191,7 @@ try {
   const downloaded = files.find((name) => name.startsWith("firefox-real-dexo-") && name.endsWith(".bin"));
   assert.ok(downloaded, `missing downloaded file in ${files.join(", ")}`);
   assert.deepEqual(await readFile(path.join(home, "Downloads", downloaded)), body);
+  console.log("[firefox-live] Popup fixture completed with exact bytes");
   if (testDownloadHandoff) {
     const popupWindow = await command("GET", prefix + "/window");
     const toggle = await command("POST", prefix + "/element", { using: "css selector", value: "#auto-handoff" });
@@ -252,9 +260,11 @@ try {
   }
   console.log(`Real Firefox ${session.capabilities.browserVersion}: popup → registered native host → shared Dexo queue → verified file (${id}); XPI SHA-256 ${xpiSHA256}`);
 } catch (error) {
+  console.error(`[firefox-live] Smoke failed before cleanup: ${error.message}`);
   error.message += driverLog ? `\nGeckodriver: ${driverLog.slice(-10000)}` : "";
   throw error;
 } finally {
+  console.log("[firefox-live] Cleaning up disposable browser, host, and files");
   if (sessionID && driver) {
     try { await fetch(`http://127.0.0.1:${driver.spawnargs[driver.spawnargs.indexOf("--port") + 1]}/session/${sessionID}`, { method: "DELETE", signal: AbortSignal.timeout(3000) }); } catch { /* Browser may have exited. */ }
   }
@@ -262,7 +272,19 @@ try {
     if (!processHandle?.pid) continue;
     try { process.platform === "win32" ? processHandle.kill() : process.kill(-processHandle.pid, "SIGTERM"); } catch { /* Exited. */ }
   }
-  if (fixture) await new Promise((resolve) => fixture.close(resolve));
+  if (fixture?.listening) await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      fixture.closeAllConnections();
+      fixture.unref();
+      reject(new Error("Disposable HTTP fixture did not close within 5 seconds"));
+    }, 5000);
+    fixture.close((error) => {
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    });
+    fixture.closeAllConnections();
+  });
   await delay(200);
   let uninstallError;
   if (hostRegistered) {
