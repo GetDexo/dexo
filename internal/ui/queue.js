@@ -8,7 +8,13 @@ const DexoQueue = (() => {
         .some((value) => String(value || "").toLocaleLowerCase().includes(term));
     });
   }
-  return { filter };
+  function inspectDetails(job) {
+    return [
+      ...(job.bandwidth_limit > 0 ? [["Speed limit", `${Number(job.bandwidth_limit).toLocaleString()} bytes/s`]] : []),
+      ...(job.selected_files || []).map((path) => ["Selected torrent file", path]),
+    ];
+  }
+  return { filter, inspectDetails };
 })();
 
 if (typeof module !== "undefined") module.exports = DexoQueue;

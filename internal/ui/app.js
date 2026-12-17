@@ -196,6 +196,7 @@ function jobCard(job) {
     ...(job.metadata_only ? [["Job mode", "Metadata JSON only"]] : []),
     ...(job.cookies_from_browser ? [["Signed-in browser", job.cookies_from_browser]] : []),
     ...(job.proxy_url ? [["HTTP proxy", job.proxy_url]] : []),
+    ...DexoQueue.inspectDetails(job),
   ]) {
     const line = textElement("p", "", `${label}: ${value}`);
     if (label === "Updated") line.dataset.jobUpdated = "";

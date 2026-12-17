@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { filter } = require("./queue.js");
+const { filter, inspectDetails } = require("./queue.js");
 
 const jobs = [
   { id: "a1", output: "/Downloads/Report.pdf", url: "https://example.com/report", category: "Work", state: "completed", type: "file" },
@@ -22,4 +22,13 @@ test("combines search with category and uncategorized filters", () => {
   assert.deepEqual(filter(jobs, "category:Work", "example.com").map(job => job.id), ["a1"]);
   assert.deepEqual(filter(jobs, "uncategorized", "SONG").map(job => job.id), ["b2"]);
   assert.deepEqual(filter(jobs, "uncategorized", "report"), []);
+});
+
+test("inspect details show the speed cap and exact torrent selection", () => {
+  assert.deepEqual(inspectDetails({ bandwidth_limit: 2048, selected_files: ["album/track 1.flac", "album/cover.jpg"] }), [
+    ["Speed limit", `${(2048).toLocaleString()} bytes/s`],
+    ["Selected torrent file", "album/track 1.flac"],
+    ["Selected torrent file", "album/cover.jpg"],
+  ]);
+  assert.deepEqual(inspectDetails({ bandwidth_limit: 0 }), []);
 });
