@@ -67,7 +67,7 @@ function setConnected(connected) {
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, connected);
   document.getElementById("category-filter").disabled = !connected;
   document.getElementById("show-all").disabled = !connected;
-  updateAuthFields();
+  updateType();
 }
 
 async function api(path, options = {}) {
@@ -330,6 +330,13 @@ function updateType() {
   document.getElementById("proxy-field").classList.toggle("hidden", site || torrent || remote);
   document.getElementById("mirrors-field").classList.toggle("hidden", site || metalink || torrent || remote);
   form.elements.mirrors.disabled = !DexoMirrors.available(form.elements.type.value, token);
+  // Hidden controls still participate in native constraint validation. An
+  // invalid value left in another download type must not block submission of
+  // this type with an invisible, unfocusable browser error.
+  form.elements.parts.disabled = !token || site || torrent || remote;
+  form.elements.sha256.disabled = !token || site || metalink || torrent || remote;
+  form.elements.limitBps.disabled = !token || site || torrent || remote;
+  form.elements.proxyUrl.disabled = !token || site || torrent || remote;
   form.elements.parts.required = !site && !torrent && !remote;
   updateAuthFields();
 }

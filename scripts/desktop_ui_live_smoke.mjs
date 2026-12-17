@@ -149,6 +149,35 @@ try {
   page = await DevTools.connect(target.webSocketDebuggerUrl);
   await until("authenticated Dexo UI", async () => page.evaluate(`document.querySelector("#auth-message")?.classList.contains("hidden") && sessionStorage.getItem("dexoToken") === ${JSON.stringify(token)} && !location.hash`));
 
+  // A user may enter an invalid file-only value, then switch download type.
+  // Hidden controls must leave native validation so the new form can submit.
+  const typeValidation = await page.evaluate(`(() => {
+    const form = document.querySelector("#add-form");
+    const fields = form.elements;
+    fields.url.value = "https://example.com/video";
+    fields.output.value = "/tmp";
+    fields.sha256.value = "invalid";
+    fields.proxyUrl.value = "not a url";
+    fields.parts.value = "0";
+    fields.limitBps.value = "-1";
+    const fileInvalid = !form.checkValidity();
+    fields.type.value = "site";
+    fields.type.dispatchEvent(new Event("change"));
+    const siteValid = form.checkValidity();
+    const hiddenDisabled = [fields.sha256, fields.proxyUrl, fields.parts, fields.limitBps].every(field => field.disabled);
+    fields.type.value = "file";
+    fields.type.dispatchEvent(new Event("change"));
+    const fileInvalidAgain = !form.checkValidity();
+    fields.url.value = "";
+    fields.output.value = "";
+    fields.sha256.value = "";
+    fields.proxyUrl.value = "";
+    fields.parts.value = "4";
+    fields.limitBps.value = "0";
+    return { fileInvalid, siteValid, hiddenDisabled, fileInvalidAgain };
+  })()`);
+  assert.deepEqual(typeValidation, { fileInvalid: true, siteValid: true, hiddenDisabled: true, fileInvalidAgain: true });
+
   // Exercise the rendered update control without depending on GitHub's live
   // availability. The service endpoint has its own authenticated Go tests.
   await page.evaluate(`(() => {
