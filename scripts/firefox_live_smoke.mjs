@@ -124,9 +124,9 @@ try {
   driver = spawn(geckodriver, ["--host", "127.0.0.1", "--port", String(port), "--profile-root", profiles, "--allow-system-access", "--log", "debug"],
     { env, stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
   driver.stderr.on("data", (chunk) => { driverLog = (driverLog + chunk.toString()).slice(-64000); });
-  async function command(method, endpoint, payload) {
+  async function command(method, endpoint, payload, timeout = 15000) {
     const response = await fetch(base + endpoint, { method, headers: { "Content-Type": "application/json" },
-      body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(15000) });
+      body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(timeout) });
     const result = await response.json();
     if (!response.ok || result.value?.error) throw new Error(`${method} ${endpoint}: ${JSON.stringify(result.value)}`);
     return result.value;
@@ -137,7 +137,7 @@ try {
       "browser.shell.checkDefaultBrowser": false, "datareporting.policy.dataSubmissionEnabled": false,
       "toolkit.telemetry.enabled": false,
     } },
-  } } });
+  } } }, 90000);
   console.log(`[firefox-live] Firefox WebDriver session started (${session.capabilities.browserVersion})`);
   sessionID = session.sessionId;
   const prefix = `/session/${sessionID}`;
@@ -269,7 +269,15 @@ try {
   }
   for (const processHandle of [driver, service]) {
     if (!processHandle?.pid) continue;
-    try { process.platform === "win32" ? processHandle.kill() : process.kill(-processHandle.pid, "SIGTERM"); } catch { /* Exited. */ }
+    try {
+      if (process.platform === "win32") {
+        // geckodriver starts Firefox as a child. Killing only the driver
+        // leaves Firefox holding the disposable profile open on Windows.
+        const result = spawnSync("taskkill", ["/PID", String(processHandle.pid), "/T", "/F"],
+          { stdio: "ignore", timeout: 15000 });
+        if (result.error || result.status !== 0) processHandle.kill();
+      } else process.kill(-processHandle.pid, "SIGTERM");
+    } catch { /* Exited. */ }
   }
   if (fixture?.listening) await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -290,9 +298,8 @@ try {
     try { run(executable("dexo-host-install"), ["-uninstall", "-firefox"], env); }
     catch (error) { uninstallError = error; }
   }
-  // macOS marks a newly created ~/Downloads with an ACL that denies deletion.
-  // This is the disposable home, so clear that ACL before removing the fixture.
-  if (process.platform === "darwin") spawnSync("chmod", ["-N", path.join(home, "Downloads")], { stdio: "ignore" });
+  // macOS can add inherited ACLs to disposable Downloads and Documents.
+  if (process.platform === "darwin") spawnSync("chmod", ["-RN", home], { stdio: "ignore" });
   await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   if (uninstallError) throw uninstallError;
 }
