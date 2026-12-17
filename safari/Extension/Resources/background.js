@@ -5,14 +5,29 @@ browser.runtime.onInstalled.addListener(() => {
   browser.contextMenus.create({ id: MENU_ID, title: "Download link with Dexo", contexts: ["link"] });
 });
 
+function validQueueURL(value, torrent) {
+  if (typeof value !== "string" || /[ \t\r\n]/.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    if (torrent) {
+      return parsed.protocol === "magnet:"
+        && parsed.searchParams.getAll("xt").some((xt) => /^urn:btih:(?:[a-f0-9]{40}|[a-z2-7]{32})$/i.test(xt));
+    }
+    const authority = value.match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i)?.[1];
+    return Boolean(authority && !authority.includes("@") && parsed.hostname)
+      && ["http:", "https:", "ftp:", "ftps:", "ftpes:"].includes(parsed.protocol)
+      && !parsed.hash && (!["ftp:", "ftps:", "ftpes:"].includes(parsed.protocol) || !parsed.search);
+  } catch { return false; }
+}
+
 async function enqueue(tabId, url) {
   const target = tabId == null ? {} : { tabId };
   let response;
   let error;
-  const torrent = /^magnet:\?/i.test(url || "");
+  const torrent = /^magnet:/i.test(url || "");
   const kind = torrent ? "torrent" : "file";
   try {
-    if (!torrent && !/^(?:https?|ftp|ftps|ftpes):\/\//i.test(url || "")) throw new Error("Only HTTP(S), FTP(S), FTPES, and magnet links are supported");
+    if (!validQueueURL(url, torrent)) throw new Error(torrent ? "A valid magnet link is required" : "A valid HTTP(S) or FTP(S) link is required");
     response = await browser.runtime.sendNativeMessage(HOST, { type: torrent ? "enqueue_torrent" : "enqueue", url });
     if (!response?.ok || !/^[0-9a-f]{12}$/.test(response.job_id || "") || !["queued", "running"].includes(response.state)) {
       throw new Error(response?.error || "Dexo did not confirm a queued job.");

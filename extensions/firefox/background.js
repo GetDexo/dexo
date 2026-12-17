@@ -30,10 +30,26 @@ async function showResult(tabId, response, error, kind) {
   }
 }
 
+function validQueueURL(value, type) {
+  if (typeof value !== "string" || /[ \t\r\n]/.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    if (type === "enqueue_torrent") {
+      return parsed.protocol === "magnet:"
+        && parsed.searchParams.getAll("xt").some((xt) => /^urn:btih:(?:[a-f0-9]{40}|[a-z2-7]{32})$/i.test(xt));
+    }
+    const authority = value.match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i)?.[1];
+    if (!authority || authority.includes("@") || !parsed.hostname) return false;
+    if (type === "enqueue_site") return ["http:", "https:"].includes(parsed.protocol);
+    return ["http:", "https:", "ftp:", "ftps:", "ftpes:"].includes(parsed.protocol)
+      && !parsed.hash && (!["ftp:", "ftps:", "ftpes:"].includes(parsed.protocol) || !parsed.search);
+  } catch { return false; }
+}
+
 async function enqueue(tabId, url, type) {
   const kind = type === "enqueue_site" ? "site media" : type === "enqueue_torrent" ? "torrent" : "file";
-  if (type === "enqueue_torrent" ? !/^magnet:\?/i.test(url || "") : !/^(?:https?|ftp|ftps|ftpes):\/\//i.test(url || "")) {
-    await showResult(tabId, null, type === "enqueue_torrent" ? "A magnet link is required" : "Only HTTP(S) and FTP(S) links are supported", kind);
+  if (!validQueueURL(url, type)) {
+    await showResult(tabId, null, type === "enqueue_torrent" ? "A valid magnet link is required" : "A valid HTTP(S) or FTP(S) link is required", kind);
     return;
   }
   try {
@@ -51,12 +67,8 @@ browser.contextMenus.onClicked.addListener((info, tab) => {
 
 function handoffURL(item) {
   if (!Number.isInteger(item.id) || item.incognito || item.byExtensionId || item.state !== "in_progress" || (item.danger && item.danger !== "safe")) return null;
-  try {
-    const raw = item.finalUrl || item.url;
-    const parsed = new URL(raw);
-    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
-    return raw;
-  } catch { return null; }
+  const raw = item.finalUrl || item.url;
+  return validQueueURL(raw, "enqueue_site") && !new URL(raw).hash ? raw : null;
 }
 
 async function handoffDownload(item) {

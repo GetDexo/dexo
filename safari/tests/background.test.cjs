@@ -26,7 +26,7 @@ test("Safari context menu sends a magnet to the shared torrent queue", async () 
     },
     storage: { local: { async get() { return { recentJobs: [] }; }, async set(value) { jobs.push(...value.recentJobs); } } },
   };
-  vm.runInNewContext(source, { browser });
+  vm.runInNewContext(source, { browser, URL });
   const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
   onClicked({ menuItemId: "dexo-download-link", linkUrl: magnet }, { id: 3 });
   await new Promise((resolve) => setImmediate(resolve));
@@ -51,7 +51,7 @@ test("Safari context menu keeps HTTP file handoff and rejects unsupported links"
     action: { async setBadgeText(value) { badges.push(value.text); }, async setBadgeBackgroundColor() {}, async setTitle() {} },
     storage: { local: { async get() { return { recentJobs: [] }; }, async set() {} } },
   };
-  vm.runInNewContext(source, { browser });
+  vm.runInNewContext(source, { browser, URL });
   onClicked({ menuItemId: "dexo-download-link", linkUrl: "https://example.com/file.bin" }, { id: 3 });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(messages[0].type, "enqueue");
@@ -66,6 +66,15 @@ test("Safari context menu keeps HTTP file handoff and rejects unsupported links"
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(messages.length, 4);
   assert.equal(badges.at(-1), "ERR");
+  for (const url of [
+    "https://u:p@example.com/file", "https://@example.com/file", "http:////example.com/file",
+    "https://example.com/file#part", "ftp://example.com/file?token=x", "magnet:?xt=urn:btih:xyz",
+  ]) {
+    onClicked({ menuItemId: "dexo-download-link", linkUrl: url }, { id: 3 });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(messages.length, 4, url);
+    assert.equal(badges.at(-1), "ERR", url);
+  }
 });
 
 for (const reply of [{ ok: true, state: "queued" }, { ok: false, error: "service unavailable" }]) {
@@ -82,7 +91,7 @@ for (const reply of [{ ok: true, state: "queued" }, { ok: false, error: "service
       },
       storage: { local: { async get() { return { recentJobs: [] }; }, async set() { stored = true; } } },
     };
-    vm.runInNewContext(source, { browser });
+    vm.runInNewContext(source, { browser, URL });
     onClicked({ menuItemId: "dexo-download-link", linkUrl: "https://example.com/archive.zip" }, { id: 1 });
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(badges.at(-1), "ERR");

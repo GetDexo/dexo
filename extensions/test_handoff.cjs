@@ -101,10 +101,16 @@ for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefo
 
   test(`${name}: context-menu rejects unsupported links before native messaging`, async () => {
     const app = fixture({ enabled: false });
-    app.menuClick({ menuItemId: "dexo-download-link", linkUrl: "file:///private/data" });
-    await tick();
-    assert.equal(app.calls.native.length, 0);
-    assert.equal(app.calls.badges.at(-1), "ERR");
+    for (const url of [
+      "file:///private/data", "https://u:p@example.com/file", "https://@example.com/file",
+      "http:////example.com/file", "https://example.com/file#part", "ftp://example.com/file?token=x",
+      "magnet:?xt=urn:btih:xyz",
+    ]) {
+      app.menuClick({ menuItemId: "dexo-download-link", linkUrl: url });
+      await tick();
+      assert.equal(app.calls.native.length, 0, url);
+      assert.equal(app.calls.badges.at(-1), "ERR", url);
+    }
   });
 
   test(`${name}: saved appearance restores toolbar art and follows explicit changes`, async () => {
@@ -172,7 +178,11 @@ for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefo
 
   test(`${name}: skips private, credential, and unsupported downloads`, async () => {
     const app = fixture();
-    for (const candidate of [{ ...item, incognito: true }, { ...item, url: "https://u:p@example.com/file" }, { ...item, url: "blob:https://example.com/file" }]) app.onCreated(candidate);
+    for (const candidate of [
+      { ...item, incognito: true },
+      ...["https://u:p@example.com/file", "https://@example.com/file", "http:////example.com/file",
+        "https://example.com/file#part", "blob:https://example.com/file"].map((url) => ({ ...item, url })),
+    ]) app.onCreated(candidate);
     await tick();
     assert.equal(app.calls.native.length, 0);
     assert.equal(app.calls.canceled.length, 0);
