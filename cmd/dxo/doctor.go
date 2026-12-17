@@ -118,19 +118,43 @@ func runDoctor(ctx context.Context, dir string, out io.Writer, env doctorEnv) er
 func doctorDeno(ctx context.Context, env doctorEnv) string {
 	path, err := env.lookPath("deno")
 	if err != nil {
+		if node := doctorNode(ctx, env); node != "" {
+			return "Deno missing; " + node
+		}
 		return "Deno missing (recommended for YouTube); install Deno 2.3+ and ensure yt-dlp-ejs scripts are available; other sites do not require it"
 	}
 	if env.denoVersion == nil {
+		if node := doctorNode(ctx, env); node != "" {
+			return "Deno version could not be checked; " + node
+		}
 		return "Deno found but version could not be checked; YouTube also needs yt-dlp-ejs scripts"
 	}
 	v, err := env.denoVersion(ctx, path)
 	if err != nil || !safeVersion(v) {
+		if node := doctorNode(ctx, env); node != "" {
+			return "Deno version could not be checked; " + node
+		}
 		return "Deno found but version could not be checked; YouTube needs Deno 2.3+ or another configured supported runtime, plus yt-dlp-ejs scripts"
 	}
 	if !denoSupported(v) {
+		if node := doctorNode(ctx, env); node != "" {
+			return "Deno " + v + " is too old for YouTube; " + node
+		}
 		return "Deno " + v + " is too old for YouTube; install Deno 2.3+ or configure another supported runtime in yt-dlp"
 	}
 	return "Deno " + v + " found for YouTube; yt-dlp-ejs scripts are also required (not checked)"
+}
+
+func doctorNode(ctx context.Context, env doctorEnv) string {
+	path, err := env.lookPath("node")
+	if err != nil || env.version == nil {
+		return ""
+	}
+	version, err := env.version(ctx, path)
+	if err != nil || !site.SupportedNodeVersion(version) {
+		return ""
+	}
+	return "Node " + version + " found and enabled as an alternative; yt-dlp-ejs scripts are also required (not checked)"
 }
 
 func parseDenoVersion(output string) (string, error) {

@@ -77,6 +77,29 @@ func TestDoctorDenoGuidance(t *testing.T) {
 	}
 }
 
+func TestDoctorReportsNodeAlternative(t *testing.T) {
+	env, _ := doctorTestEnv(t, "linux")
+	env.lookPath = func(name string) (string, error) {
+		if name == "node" {
+			return "/fake/node", nil
+		}
+		return "", os.ErrNotExist
+	}
+	env.version = func(context.Context, string) (string, error) { return "v22.1.0", nil }
+	if got := doctorDeno(context.Background(), env); !strings.Contains(got, "Node v22.1.0 found and enabled as an alternative") || !strings.Contains(got, "yt-dlp-ejs scripts are also required") {
+		t.Fatal(got)
+	}
+	env.lookPath = func(string) (string, error) { return "/fake/tool", nil }
+	env.denoVersion = func(context.Context, string) (string, error) { return "2.2.9", nil }
+	if got := doctorDeno(context.Background(), env); !strings.Contains(got, "Deno 2.2.9 is too old") || !strings.Contains(got, "Node v22.1.0 found") {
+		t.Fatal(got)
+	}
+	env.version = func(context.Context, string) (string, error) { return "v20.0.0", nil }
+	if got := doctorDeno(context.Background(), env); strings.Contains(got, "Node v20") {
+		t.Fatal(got)
+	}
+}
+
 func TestParseDenoVersion(t *testing.T) {
 	for _, tc := range []struct {
 		output, version string

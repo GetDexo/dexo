@@ -69,12 +69,16 @@ func TestSiteRunFindsLocalToolsWithMinimalPath(t *testing.T) {
 	if err := os.WriteFile(file, []byte("site fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range []string{"ffmpeg", "ffprobe", "deno"} {
-		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+	for _, tool := range []string{"ffmpeg", "ffprobe", "deno", "node"} {
+		content := "#!/bin/sh\nexit 0\n"
+		if tool == "node" {
+			content = "#!/bin/sh\nprintf 'v22.3.0\\n'\n"
+		}
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte(content), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	script := "#!/bin/sh\ncommand -v ffmpeg >/dev/null || exit 91\ncommand -v ffprobe >/dev/null || exit 92\ncommand -v deno >/dev/null || exit 93\nprintf 'DEXO_FILE\\t%s\\n' \"$DEXO_SITE_OUTPUT\"\n"
+	script := "#!/bin/sh\ncommand -v ffmpeg >/dev/null || exit 91\ncommand -v ffprobe >/dev/null || exit 92\ncommand -v deno >/dev/null || exit 93\ncommand -v node >/dev/null || exit 94\nprintf 'DEXO_FILE\\t%s\\n' \"$DEXO_SITE_OUTPUT\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -209,7 +209,8 @@ func ListFormats(ctx context.Context, rawURL string, cookieBrowser ...string) (s
 		return "", errors.New("yt-dlp is not installed or was not found in PATH or common install locations; install it from https://github.com/yt-dlp/yt-dlp")
 	}
 	args := appendBrowserCookies([]string{"--ignore-config", "--no-playlist", "--list-formats"}, browser)
-	cmd := exec.CommandContext(ctx, path, append(args, "--", rawURL)...)
+	args = withNodeRuntime(ctx, append(args, "--", rawURL))
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = toolEnv(path)
 	stdout := &boundedOutput{max: 128 << 10}
 	stderr := &boundedOutput{max: 4096}
@@ -265,6 +266,7 @@ func RunWithResult(ctx context.Context, c Config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	args = withNodeRuntime(ctx, args)
 	if c.MetadataOnly {
 		return runMetadata(ctx, c, args)
 	}
