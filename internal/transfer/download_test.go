@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -20,6 +21,32 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func response(status int, headers http.Header, body []byte) *http.Response {
 	return &http.Response{StatusCode: status, Status: http.StatusText(status), Header: headers, Body: io.NopCloser(bytes.NewReader(body))}
+}
+
+func TestCanceledFullStreamIsNotPublished(t *testing.T) {
+	want := bytes.Repeat([]byte("last-byte-cancel"), 256)
+	var requests atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if requests.Add(1) == 1 {
+			return response(http.StatusOK, nil, nil), nil // Range-free probe.
+		}
+		time.Sleep(120 * time.Millisecond) // Allow the progress callback to fire.
+		return response(http.StatusOK, nil, want), nil
+	})}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	output := filepath.Join(t.TempDir(), "canceled.bin")
+	err := Download(ctx, Config{URL: "https://example.com/file", Output: output, Parts: 4, Client: client, OnProgress: func(p Progress) {
+		if p.Done == int64(len(want)) {
+			cancel()
+		}
+	}})
+	if err != context.Canceled {
+		t.Fatalf("download error = %v, want cancellation", err)
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("canceled output published: %v", err)
+	}
 }
 
 func TestParallelJoinsRanges(t *testing.T) {

@@ -107,6 +107,9 @@ func downloadResumable(ctx context.Context, cfg Config, client *http.Client, met
 	if err := file.Close(); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// Linking publishes a complete file without overwriting a new destination.
 	if err := os.Link(cfg.ResumePath, cfg.Output); err != nil {
 		return fmt.Errorf("publish download: %w", err)

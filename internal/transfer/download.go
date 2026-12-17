@@ -153,6 +153,10 @@ func Download(ctx context.Context, cfg Config) error {
 		tracker.set(0, tracker.total())
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		tracker.set(0, tracker.total())
+		return err
+	}
 	// Both paths are in the same directory. Link publishes the complete inode
 	// without replacing a destination created while the transfer was running.
 	if err := os.Link(tmp.Name(), cfg.Output); err != nil {
