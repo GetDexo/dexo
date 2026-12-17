@@ -44,7 +44,7 @@ swiftc -parse-as-library -typecheck safari/App/DexoSafariApp.swift
 
 Run `dxo ui` to start Dexo, open the containing app, choose Dexo's `token` file (usually `~/Library/Application Support/dexo/token`), then enable **Dexo Download Manager** under Safari Settings → Extensions. With a custom `DEXO_HOME`, choose its `token` file instead. The app checks the service before saving the token in the App Group. A stopped service can be restarted separately and checked with **Reconnect**. Published distribution still requires Apple signing and browser testing on supported macOS releases.
 
-Safari source also supports **Collect page links**: after an explicit popup click it reads current-page anchor URLs and labels, shows a selectable list, and sends only checked links to the local Dexo queue (up to 50 per action). This path still needs verification in a signed installed Safari extension.
+Safari source also supports **Collect page links**: after an explicit popup click it reads current-page anchor URLs and labels, shows a selectable list, and sends only checked links to the local Dexo queue (up to 50 per action). The shipped-popup source test covers the 200-link display cap, invalid and duplicate filtering, the 50-selection limit, selected-only submission, changed-page refusal, and retry after a native-host failure. It passed with the other eight Safari JavaScript tests. This path still needs verification in a signed installed Safari extension with the browser's real `activeTab` grant.
 
 ## Current boundaries
 
