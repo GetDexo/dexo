@@ -197,6 +197,7 @@ async function addSelectedLinks() {
       reply = await native({ type: "enqueue", url: link.url });
     } catch (error) {
       failed += selected.length - queued - failed;
+      showConnectionSetup();
       break;
     }
     if (!reply?.ok || !reply.job_id) { failed++; continue; }
