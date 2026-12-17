@@ -33,10 +33,8 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                  payload: ["type": "torrent", "url": rawURL, "dir": config.directory])
         case "enqueue", "enqueue_site":
             guard let rawURL = message["url"] as? String,
-                  let url = URL(string: rawURL),
-                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                  url.host != nil, url.user == nil, url.password == nil else {
-                respond(context, ["ok": false, "error": "A plain HTTP or HTTPS URL is required."])
+                  let (url, jobType) = DexoBridgeProtocol.validatedJobURL(rawURL, site: type == "enqueue_site") else {
+                respond(context, ["ok": false, "error": "A supported URL without credentials is required."])
                 return
             }
             let payload: [String: Any]
@@ -45,7 +43,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             } else {
                 let name = safeFilename(for: url)
                 let output = (config.directory as NSString).appendingPathComponent(name)
-                payload = ["type": "file", "url": rawURL, "output": output, "parts": 4]
+                payload = ["type": jobType, "url": rawURL, "output": output, "parts": jobType == "file" ? 4 : 1]
             }
             send(context, method: "POST", path: "/v1/jobs", token: config.token, payload: payload)
         case "status":
@@ -114,6 +112,19 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 }
 
 enum DexoBridgeProtocol {
+    static func validatedJobURL(_ source: String, site: Bool) -> (URL, String)? {
+        guard let url = URL(string: source), let components = URLComponents(string: source),
+              let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil,
+              components.fragment == nil else { return nil }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "http" || scheme == "https" { return (url, site ? "site" : "file") }
+        guard !site, ["ftp", "ftps", "ftpes"].contains(scheme),
+              components.query == nil, !components.path.isEmpty, components.path != "/",
+              !components.path.hasSuffix("/") else { return nil }
+        return (url, scheme)
+    }
+
     static func validMagnet(_ source: String) -> Bool {
         guard source.hasPrefix("magnet:?"),
               let parts = URLComponents(string: source),

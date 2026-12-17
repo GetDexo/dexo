@@ -12,6 +12,16 @@ struct BridgeProtocolTests {
         precondition(!DexoBridgeProtocol.validMagnet("magnet:?xt=urn:btih:bad"))
         precondition(!DexoBridgeProtocol.validMagnet("https://example.com/file"))
         precondition(!DexoBridgeProtocol.validMagnet("magnet:?dn=missing-hash"))
+        precondition(DexoBridgeProtocol.validatedJobURL("https://example.com/file", site: false)?.1 == "file")
+        precondition(DexoBridgeProtocol.validatedJobURL("https://example.com/watch?v=1", site: true)?.1 == "site")
+        for scheme in ["ftp", "ftps", "ftpes"] {
+            precondition(DexoBridgeProtocol.validatedJobURL("\(scheme)://example.com/archive.zip", site: false)?.1 == scheme)
+            precondition(DexoBridgeProtocol.validatedJobURL("\(scheme)://example.com/archive.zip", site: true) == nil)
+        }
+        for bad in ["ftp://user:secret@example.com/a", "ftps://example.com/dir/",
+                    "ftpes://example.com/a?q=1", "ftp://example.com/a#part"] {
+            precondition(DexoBridgeProtocol.validatedJobURL(bad, site: false) == nil, "accepted \(bad)")
+        }
         precondition(DexoBridgeProtocol.pingReply(status: 200)["ok"] as? Bool == true)
         precondition(DexoBridgeProtocol.pingReply(status: 401)["ok"] as? Bool == false)
         precondition((DexoBridgeProtocol.pingReply(status: 401)["error"] as? String)?.contains("Reconnect") == true)

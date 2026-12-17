@@ -86,6 +86,19 @@ for (const [name, fixture] of [["Chromium", chromiumFixture], ["Firefox", firefo
     assert.deepEqual(app.calls.canceled, []);
   });
 
+  test(`${name}: explicit FTP links enter the shared file queue`, async () => {
+    for (const scheme of ["ftp", "ftps", "ftpes"]) {
+      const app = fixture({ enabled: false });
+      const url = `${scheme}://example.com/pub/archive.zip`;
+      app.menuClick({ menuItemId: "dexo-download-link", linkUrl: url });
+      await tick();
+      assert.equal(app.calls.native.length, 1);
+      assert.equal(app.calls.native[0].type, "enqueue");
+      assert.equal(app.calls.native[0].url, url);
+      assert.deepEqual(app.calls.canceled, []);
+    }
+  });
+
   test(`${name}: context-menu rejects unsupported links before native messaging`, async () => {
     const app = fixture({ enabled: false });
     app.menuClick({ menuItemId: "dexo-download-link", linkUrl: "file:///private/data" });

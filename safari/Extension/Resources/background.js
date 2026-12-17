@@ -12,7 +12,7 @@ async function enqueue(tabId, url) {
   const torrent = /^magnet:\?/i.test(url || "");
   const kind = torrent ? "torrent" : "file";
   try {
-    if (!torrent && !/^https?:\/\//i.test(url || "")) throw new Error("Only HTTP, HTTPS, and magnet links are supported");
+    if (!torrent && !/^(?:https?|ftp|ftps|ftpes):\/\//i.test(url || "")) throw new Error("Only HTTP(S), FTP(S), FTPES, and magnet links are supported");
     response = await browser.runtime.sendNativeMessage(HOST, { type: torrent ? "enqueue_torrent" : "enqueue", url });
     if (!response?.ok || !/^[0-9a-f]{12}$/.test(response.job_id || "") || !["queued", "running"].includes(response.state)) {
       throw new Error(response?.error || "Dexo did not confirm a queued job.");

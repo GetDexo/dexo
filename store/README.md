@@ -12,7 +12,7 @@ before submission. No store submission or signing has occurred.
 
 **Full description (Chrome, Edge, Firefox):**
 
-> Send a selected HTTP(S) link to Dexo as a file download, or a magnet link
+> Send a selected HTTP(S) or anonymous FTP(S) link to Dexo as a file download, or a magnet link
 > as a torrent job. Paste either link into the toolbar popup, or queue the
 > current page as a media job. The popup also shows the
 > latest jobs submitted from this browser. Dexo runs locally on your computer;

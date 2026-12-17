@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GetDexo/dexo/internal/ftp"
 	"github.com/GetDexo/dexo/internal/manager"
 	"github.com/GetDexo/dexo/internal/site"
 	"github.com/GetDexo/dexo/internal/torrentadapter"
@@ -120,8 +121,22 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 		} else {
 			var err error
 			u, err = url.Parse(message.URL)
-			if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-				return Reply{Error: "a plain HTTP or HTTPS URL is required"}
+			if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.Fragment != "" {
+				return Reply{Error: "a supported file or page URL without credentials is required"}
+			}
+			if message.Type == "enqueue_site" && u.Scheme != "https" && u.Scheme != "http" {
+				return Reply{Error: "a plain HTTP or HTTPS page URL is required"}
+			}
+			if message.Type == "enqueue" {
+				switch u.Scheme {
+				case "http", "https":
+				case "ftp", "ftps", "ftpes":
+					if _, err := ftp.ValidateURL(message.URL); err != nil {
+						return Reply{Error: err.Error()}
+					}
+				default:
+					return Reply{Error: "an HTTP(S), FTP(S), or FTPES file URL is required"}
+				}
 			}
 		}
 		dir := cfg.DownloadDir
@@ -151,7 +166,11 @@ func Handle(ctx context.Context, cfg Config, message Message) Reply {
 			if err != nil {
 				return Reply{Error: err.Error()}
 			}
-			payload = map[string]any{"type": "file", "url": message.URL, "output": filepath.Join(dir, name), "parts": 4}
+			jobType, parts := "file", 4
+			if u.Scheme == "ftp" || u.Scheme == "ftps" || u.Scheme == "ftpes" {
+				jobType, parts = u.Scheme, 1
+			}
+			payload = map[string]any{"type": jobType, "url": message.URL, "output": filepath.Join(dir, name), "parts": parts}
 		}
 		var job struct {
 			ID     string `json:"id"`

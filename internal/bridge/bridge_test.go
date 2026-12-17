@@ -85,6 +85,41 @@ func TestEnqueueUsesLocalServiceAndSafeOutput(t *testing.T) {
 	}
 }
 
+func TestEnqueueFTPLinksUseExistingProtocolJobs(t *testing.T) {
+	for _, scheme := range []string{"ftp", "ftps", "ftpes"} {
+		t.Run(scheme, func(t *testing.T) {
+			url := scheme + "://example.com/pub/archive.tar.gz"
+			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				var body struct {
+					Type   string `json:"type"`
+					URL    string `json:"url"`
+					Output string `json:"output"`
+					Parts  int    `json:"parts"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Fatal(err)
+				}
+				if body.Type != scheme || body.URL != url || body.Parts != 1 || !strings.HasPrefix(filepath.Base(body.Output), "archive.tar-dexo-") || !strings.HasSuffix(body.Output, ".gz") {
+					t.Errorf("FTP queue body = %+v", body)
+				}
+				return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(`{"id":"abcdef123456","state":"queued"}`)), Header: make(http.Header)}, nil
+			})}
+			reply := Handle(context.Background(), Config{StateDir: t.TempDir(), DownloadDir: t.TempDir(), Client: client}, Message{Type: "enqueue", URL: url})
+			if !reply.OK || reply.JobID != "abcdef123456" {
+				t.Fatalf("FTP reply = %+v", reply)
+			}
+		})
+	}
+	for _, bad := range []string{"ftp://user:secret@example.com/a", "ftps://example.com/dir/", "ftpes://example.com/a?q=1", "ftp://example.com/a#part"} {
+		if got := Handle(context.Background(), Config{}, Message{Type: "enqueue", URL: bad}); got.OK {
+			t.Fatalf("accepted invalid FTP URL %q", bad)
+		}
+	}
+	if got := Handle(context.Background(), Config{}, Message{Type: "enqueue_site", URL: "ftp://example.com/a"}); got.OK {
+		t.Fatal("accepted FTP link as a site-media job")
+	}
+}
+
 func TestEnqueueSiteUsesSharedSiteQueue(t *testing.T) {
 	state := t.TempDir()
 	downloads := filepath.Join(t.TempDir(), "Downloads")

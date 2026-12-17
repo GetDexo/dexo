@@ -55,9 +55,16 @@ test("Safari context menu keeps HTTP file handoff and rejects unsupported links"
   onClicked({ menuItemId: "dexo-download-link", linkUrl: "https://example.com/file.bin" }, { id: 3 });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(messages[0].type, "enqueue");
+  for (const scheme of ["ftp", "ftps", "ftpes"]) {
+    const url = `${scheme}://example.com/pub/file.bin`;
+    onClicked({ menuItemId: "dexo-download-link", linkUrl: url }, { id: 3 });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(messages.at(-1).type, "enqueue");
+    assert.equal(messages.at(-1).url, url);
+  }
   onClicked({ menuItemId: "dexo-download-link", linkUrl: "file:///private/data" }, { id: 3 });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(messages.length, 1);
+  assert.equal(messages.length, 4);
   assert.equal(badges.at(-1), "ERR");
 });
 

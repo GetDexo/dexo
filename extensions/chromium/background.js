@@ -31,8 +31,8 @@ function showResult(tabId, response, error, kind) {
 
 function enqueue(tabId, url, type) {
   const kind = type === "enqueue_site" ? "site media" : type === "enqueue_torrent" ? "torrent" : "file";
-  if (type === "enqueue_torrent" ? !/^magnet:\?/i.test(url || "") : !/^https?:\/\//i.test(url || "")) {
-    showResult(tabId, null, type === "enqueue_torrent" ? "A magnet link is required" : "Only HTTP and HTTPS links are supported", kind);
+  if (type === "enqueue_torrent" ? !/^magnet:\?/i.test(url || "") : !/^(?:https?|ftp|ftps|ftpes):\/\//i.test(url || "")) {
+    showResult(tabId, null, type === "enqueue_torrent" ? "A magnet link is required" : "Only HTTP(S) and FTP(S) links are supported", kind);
     return;
   }
   chrome.runtime.sendNativeMessage(HOST, { type, url }, (response) => {
