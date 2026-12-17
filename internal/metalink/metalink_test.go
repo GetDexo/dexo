@@ -1,6 +1,8 @@
 package metalink
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -30,6 +32,39 @@ func TestParseFilesAndMirrors(t *testing.T) {
 	}
 	if doc.Files[1].Size == nil || *doc.Files[1].Size != 0 || doc.Files[1].SHA256 != "" {
 		t.Fatalf("empty = %+v", doc.Files[1])
+	}
+}
+
+func TestParseSHA256Pieces(t *testing.T) {
+	first, last := sha256.Sum256([]byte("abc")), sha256.Sum256([]byte("de"))
+	input := prefix + `<file name="x"><size>5</size><pieces length="3" type="sha-256"><hash>` + hex.EncodeToString(first[:]) + `</hash><hash>` + hex.EncodeToString(last[:]) + `</hash></pieces><url>https://example.com/x</url></file>` + suffix
+	doc, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pieces := doc.Files[0].Pieces
+	if pieces == nil || pieces.Length != 3 || len(pieces.Hashes) != 2 || pieces.Hashes[1] != hex.EncodeToString(last[:]) {
+		t.Fatalf("pieces = %+v", pieces)
+	}
+	for name, change := range map[string]string{
+		"zero length":  `length="0"`,
+		"missing hash": `<hash>` + hex.EncodeToString(first[:]) + `</hash><hash>` + hex.EncodeToString(last[:]) + `</hash>`,
+		"typed hash":   `<hash type="sha-256">` + hex.EncodeToString(first[:]) + `</hash>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			broken := input
+			switch name {
+			case "zero length":
+				broken = strings.Replace(broken, `length="3"`, change, 1)
+			case "missing hash":
+				broken = strings.Replace(broken, change, "", 1)
+			case "typed hash":
+				broken = strings.Replace(broken, `<hash>`+hex.EncodeToString(first[:])+`</hash>`, change, 1)
+			}
+			if _, err := Parse(strings.NewReader(broken)); err == nil {
+				t.Fatal("accepted invalid SHA-256 pieces")
+			}
+		})
 	}
 }
 

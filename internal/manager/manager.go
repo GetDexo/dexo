@@ -425,6 +425,11 @@ func cloneJob(j Job) Job {
 				files[i].Size = &size
 			}
 			files[i].Mirrors = append([]metalink.Mirror(nil), files[i].Mirrors...)
+			if files[i].Pieces != nil {
+				pieces := *files[i].Pieces
+				pieces.Hashes = append([]string(nil), pieces.Hashes...)
+				files[i].Pieces = &pieces
+			}
 		}
 		j.Metalink = files
 	}

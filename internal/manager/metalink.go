@@ -91,8 +91,8 @@ func (m *Manager) addMetalinkWithProxyAt(ctx context.Context, rawURL, dir string
 		return Job{}, err
 	}
 	for _, file := range doc.Files {
-		if file.Size == nil && file.SHA256 == "" {
-			return Job{}, fmt.Errorf("Metalink file %q needs a size or SHA-256 hash for safe verification", file.Name)
+		if file.Size == nil && file.SHA256 == "" && file.Pieces == nil {
+			return Job{}, fmt.Errorf("Metalink file %q needs a size, SHA-256 hash, or SHA-256 pieces for safe verification", file.Name)
 		}
 		output := filepath.Join(dir, filepath.FromSlash(file.Name))
 		if _, err := os.Lstat(output); err == nil {
@@ -171,7 +171,7 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 				err := transfer.Download(ctx, transfer.Config{
 					URL: mirror.URL, Output: output, Parts: j.Parts, Client: client,
 					ResumePath: metalinkPartialPath(j, index), ExpectedSHA256: file.SHA256,
-					ExpectedSize: file.Size, Limiter: limiter, GlobalLimiter: m.globalLimiter, OnProgress: func(p transfer.Progress) {
+					ExpectedSize: file.Size, ExpectedPieces: file.Pieces, Limiter: limiter, GlobalLimiter: m.globalLimiter, OnProgress: func(p transfer.Progress) {
 						m.mu.Lock()
 						if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
 							current.BytesDone = completed + p.Done
@@ -244,6 +244,9 @@ func verifyMetalinkExisting(path string, file metalink.File) error {
 		if hex.EncodeToString(h.Sum(nil)) != file.SHA256 {
 			return errors.New("SHA-256 mismatch")
 		}
+	}
+	if err := file.Pieces.Verify(f); err != nil {
+		return err
 	}
 	return nil
 }

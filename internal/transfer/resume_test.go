@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/GetDexo/dexo/internal/piecehash"
 )
 
 func TestResumeReusesVerifiedPart(t *testing.T) {
@@ -176,6 +178,30 @@ func TestResumableChecksumMismatchClearsPartial(t *testing.T) {
 	cfg := Config{URL: "https://example.com/file", Output: filepath.Join(dir, "out.bin"), Parts: 2, Client: client, ResumePath: filepath.Join(dir, ".partial"), ExpectedSHA256: strings.Repeat("0", 64)}
 	if err := Download(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
 		t.Fatalf("checksum error = %v", err)
+	}
+	for _, path := range []string{cfg.Output, cfg.ResumePath, cfg.ResumePath + ".json"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected file %s: %v", path, err)
+		}
+	}
+}
+
+func TestResumablePieceMismatchClearsPartial(t *testing.T) {
+	want := []byte("abcXX")
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Range") == "bytes=0-0" {
+			return response(206, http.Header{"Etag": {`"v1"`}, "Content-Range": {fmt.Sprintf("bytes 0-0/%d", len(want))}}, want[:1]), nil
+		}
+		start, end := requestedBounds(t, r.Header.Get("Range"))
+		return response(206, http.Header{"Etag": {`"v1"`}, "Content-Range": {fmt.Sprintf("bytes %d-%d/%d", start, end, len(want))}}, want[start:end+1]), nil
+	})}
+	dir := t.TempDir()
+	cfg := Config{URL: "https://example.com/file", Output: filepath.Join(dir, "out.bin"), Parts: 2, Client: client, ResumePath: filepath.Join(dir, ".partial"), ExpectedPieces: &piecehash.SHA256{Length: 3, Hashes: []string{
+		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", // abc
+		strings.Repeat("0", 64), // deliberately wrong for XX
+	}}}
+	if err := Download(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "piece 1 mismatch") {
+		t.Fatalf("piece error = %v", err)
 	}
 	for _, path := range []string{cfg.Output, cfg.ResumePath, cfg.ResumePath + ".json"} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

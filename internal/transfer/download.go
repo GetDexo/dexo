@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/GetDexo/dexo/internal/piecehash"
 )
 
 type Config struct {
@@ -23,6 +25,7 @@ type Config struct {
 	ResumePath     string // durable partial file path; empty keeps one-shot behavior
 	ExpectedSHA256 string
 	ExpectedSize   *int64            // exact manifest size; nil when unspecified
+	ExpectedPieces *piecehash.SHA256 // optional ordered SHA-256 piece hashes
 	BandwidthLimit int64             // bytes per second; zero is unlimited
 	Limiter        *BandwidthLimiter // optional shared limiter across Metalink files
 	GlobalLimiter  *BandwidthLimiter // shared across all HTTP jobs
@@ -53,6 +56,9 @@ func Download(ctx context.Context, cfg Config) error {
 	cfg.ExpectedSHA256 = expected
 	if cfg.ExpectedSize != nil && *cfg.ExpectedSize < 0 {
 		return errors.New("expected size must be non-negative")
+	}
+	if err := cfg.ExpectedPieces.Validate(cfg.ExpectedSize); err != nil {
+		return err
 	}
 	if cfg.Limiter != nil && cfg.BandwidthLimit != 0 {
 		return errors.New("set either bandwidth limit or a shared limiter")
@@ -136,6 +142,10 @@ func Download(ctx context.Context, cfg Config) error {
 		return err
 	}
 	if err := verifySize(tmp, cfg.ExpectedSize); err != nil {
+		tracker.set(0, tracker.total())
+		return err
+	}
+	if err := cfg.ExpectedPieces.Verify(tmp); err != nil {
 		tracker.set(0, tracker.total())
 		return err
 	}

@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/GetDexo/dexo/internal/piecehash"
 )
 
 const (
@@ -30,10 +32,11 @@ type Document struct{ Files []File }
 // Size is nil when the Metalink does not specify a size. SHA256 is the
 // lowercase hex hash of the complete file, or empty when absent.
 type File struct {
-	Name    string   `json:"name"`
-	Size    *int64   `json:"size,omitempty"`
-	SHA256  string   `json:"sha256,omitempty"`
-	Mirrors []Mirror `json:"mirrors"`
+	Name    string            `json:"name"`
+	Size    *int64            `json:"size,omitempty"`
+	SHA256  string            `json:"sha256,omitempty"`
+	Pieces  *piecehash.SHA256 `json:"pieces,omitempty"`
+	Mirrors []Mirror          `json:"mirrors"`
 }
 
 type Mirror struct {
@@ -47,10 +50,16 @@ type xmlDocument struct {
 	Files   []xmlFile `xml:"urn:ietf:params:xml:ns:metalink file"`
 }
 type xmlFile struct {
-	Name   string    `xml:"name,attr"`
-	Sizes  []string  `xml:"urn:ietf:params:xml:ns:metalink size"`
+	Name   string      `xml:"name,attr"`
+	Sizes  []string    `xml:"urn:ietf:params:xml:ns:metalink size"`
+	Hashes []xmlHash   `xml:"urn:ietf:params:xml:ns:metalink hash"`
+	Pieces []xmlPieces `xml:"urn:ietf:params:xml:ns:metalink pieces"`
+	URLs   []xmlURL    `xml:"urn:ietf:params:xml:ns:metalink url"`
+}
+type xmlPieces struct {
+	Type   string    `xml:"type,attr"`
+	Length string    `xml:"length,attr"`
 	Hashes []xmlHash `xml:"urn:ietf:params:xml:ns:metalink hash"`
-	URLs   []xmlURL  `xml:"urn:ietf:params:xml:ns:metalink url"`
 }
 type xmlHash struct {
 	Type  string `xml:"type,attr"`
@@ -160,6 +169,32 @@ func parseFile(raw xmlFile) (File, error) {
 			return File{}, errors.New("invalid SHA-256 hash")
 		}
 		file.SHA256 = h.Value
+	}
+	for _, group := range raw.Pieces {
+		if group.Type != "sha-256" {
+			continue
+		}
+		if file.Pieces != nil {
+			return File{}, errors.New("multiple SHA-256 piece groups")
+		}
+		if group.Length == "" || strings.TrimSpace(group.Length) != group.Length {
+			return File{}, errors.New("invalid SHA-256 piece length")
+		}
+		length, err := strconv.ParseInt(group.Length, 10, 64)
+		if err != nil || length <= 0 {
+			return File{}, errors.New("invalid SHA-256 piece length")
+		}
+		pieces := &piecehash.SHA256{Length: length, Hashes: make([]string, 0, len(group.Hashes))}
+		for _, h := range group.Hashes {
+			if h.Type != "" {
+				return File{}, errors.New("SHA-256 piece hash must not have a type attribute")
+			}
+			pieces.Hashes = append(pieces.Hashes, h.Value)
+		}
+		if err := pieces.Validate(file.Size); err != nil {
+			return File{}, err
+		}
+		file.Pieces = pieces
 	}
 	if len(raw.URLs) > maxMirrors {
 		return File{}, errors.New("too many mirrors")

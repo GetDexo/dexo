@@ -13,6 +13,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/GetDexo/dexo/internal/metalink"
+	"github.com/GetDexo/dexo/internal/piecehash"
 )
 
 func metalinkResponse(status int, body string) *http.Response {
@@ -84,6 +87,74 @@ func TestMetalinkMirrorFallbackAndPersistentSnapshot(t *testing.T) {
 	}
 }
 
+func TestMetalinkPieceHashesRejectCorruptMirrorAndSurviveRestart(t *testing.T) {
+	dir := t.TempDir()
+	first, last := sha256.Sum256([]byte("abc")), sha256.Sum256([]byte("de"))
+	manifest := fmt.Sprintf(`<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="piece.bin"><pieces length="3" type="sha-256"><hash>%s</hash><hash>%s</hash></pieces><url priority="1">https://bad.example/file</url><url priority="2">https://good.example/file</url></file></metalink>`, hex.EncodeToString(first[:]), hex.EncodeToString(last[:]))
+	var badCalls, goodCalls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Host {
+		case "manifest.example":
+			return metalinkResponse(200, manifest), nil
+		case "bad.example":
+			badCalls.Add(1)
+			return metalinkResponse(200, "abcXX"), nil
+		case "good.example":
+			goodCalls.Add(1)
+			return metalinkResponse(200, "abcde"), nil
+		}
+		return metalinkResponse(404, ""), nil
+	})}
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = client
+	job, err := m.AddMetalink(context.Background(), "https://manifest.example/file.meta4", dir, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Metalink[0].Pieces.Hashes[0] = strings.Repeat("0", 64)
+	stored, err := m.Get(job.ID)
+	if err != nil || stored.Metalink[0].Pieces.Hashes[0] != hex.EncodeToString(first[:]) {
+		t.Fatalf("caller mutated piece snapshot: %+v, %v", stored.Metalink, err)
+	}
+	m, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.client = client
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitForState(t, m, job.ID, Completed)
+	if badCalls.Load() == 0 || goodCalls.Load() == 0 {
+		t.Fatalf("mirror calls: bad=%d good=%d", badCalls.Load(), goodCalls.Load())
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "piece.bin"))
+	if err != nil || string(got) != "abcde" {
+		t.Fatalf("output %q, %v", got, err)
+	}
+}
+
+func TestMetalinkExistingFileChecksPieces(t *testing.T) {
+	first, last := sha256.Sum256([]byte("abc")), sha256.Sum256([]byte("de"))
+	file := metalink.File{Pieces: &piecehash.SHA256{Length: 3, Hashes: []string{hex.EncodeToString(first[:]), hex.EncodeToString(last[:])}}}
+	path := filepath.Join(t.TempDir(), "existing.bin")
+	if err := os.WriteFile(path, []byte("abcXX"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyMetalinkExisting(path, file); err == nil || !strings.Contains(err.Error(), "piece 1 mismatch") {
+		t.Fatalf("corrupt existing file = %v", err)
+	}
+	if err := os.WriteFile(path, []byte("abcde"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyMetalinkExisting(path, file); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMetalinkSizeMismatchDoesNotPublish(t *testing.T) {
 	dir := t.TempDir()
 	manifest := `<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="file.bin"><size>9</size><url>https://mirror.example/file</url></file></metalink>`
@@ -123,7 +194,7 @@ func TestMetalinkRequiresVerificationMetadataAndRejectsSymlinkParent(t *testing.
 		t.Fatal(err)
 	}
 	m.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) { return metalinkResponse(200, manifest), nil })}
-	if _, err := m.AddMetalink(context.Background(), "https://manifest.example/file.meta4", dir, 1); err == nil || !strings.Contains(err.Error(), "size or SHA-256") {
+	if _, err := m.AddMetalink(context.Background(), "https://manifest.example/file.meta4", dir, 1); err == nil || !strings.Contains(err.Error(), "needs a size") {
 		t.Fatalf("accepted unverified manifest: %v", err)
 	}
 	manifest = strings.Replace(manifest, `<url>`, `<size>4</size><url>`, 1)
