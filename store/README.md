@@ -103,6 +103,8 @@ Chrome and Edge require these privacy answers to match the public policy.
   small, public test file. A failed native host connection leaves the browser
   download intact.
 
+The public [v0.2.31 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.31) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. Public-package browser smokes are running. These checks do not establish store signing or marketplace installation.
+
 The public [v0.2.30 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.30) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. The exact public packages passed [Chrome/Edge native handoff and selected-link collection](https://github.com/GetDexo/dexo/actions/runs/50004379861), optional Downloads permission checks in [Chrome](https://github.com/GetDexo/dexo/actions/runs/50004395467), [Edge](https://github.com/GetDexo/dexo/actions/runs/50004400701), and [Firefox](https://github.com/GetDexo/dexo/actions/runs/50004385026), plus [Firefox first-run recovery](https://github.com/GetDexo/dexo/actions/runs/50004390316). These checks do not establish store signing or marketplace installation.
 
 The public [v0.2.29 Chrome, Edge, and Firefox packages](https://github.com/GetDexo/dexo/releases/tag/v0.2.29) matched `EXTENSION_SHA256SUMS` after independent download and passed source-reproducibility store preflight. The exact public packages passed [Chrome/Edge native handoff and selected-link collection](https://github.com/GetDexo/dexo/actions/runs/50001162688), optional Downloads permission checks in [Chrome](https://github.com/GetDexo/dexo/actions/runs/50001175765), [Edge](https://github.com/GetDexo/dexo/actions/runs/50001180021), and [Firefox](https://github.com/GetDexo/dexo/actions/runs/50001167023), plus [Firefox first-run recovery](https://github.com/GetDexo/dexo/actions/runs/50001171398). These checks do not establish store signing or marketplace installation. The older runs below remain historical evidence.
@@ -154,7 +156,7 @@ changes.
   app. App Store Connect requires Mac screenshots at supported sizes, such as
   1280×800 or 1440×900.
 
-## First-upload files (v0.2.30)
+## First-upload files (v0.2.31)
 
 Upload each **exact** public release asset to its corresponding publisher
 account. The two Chromium archives have the same bytes by design, but keep
@@ -162,13 +164,13 @@ separate store listings and record their different store-assigned IDs.
 
 | Store | Release asset | SHA-256 |
 | --- | --- | --- |
-| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.30/dexo-chrome.zip) | `96280e89544bae809712a62148a4931c3277cf1fca5a51ed5778245333beb205` |
-| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.30/dexo-edge.zip) | `96280e89544bae809712a62148a4931c3277cf1fca5a51ed5778245333beb205` |
-| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.30/dexo-firefox.xpi) | `960557a1dbb0e36f4b9539ee929d95651c3d886115562a73eb64be8144aa8aaa` |
+| Chrome | [dexo-chrome.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.31/dexo-chrome.zip) | `0c1a5d397512f010e59fc4a8763e629ef76d0d179e420fe63a11cf0d4c52a2ad` |
+| Edge | [dexo-edge.zip](https://github.com/GetDexo/dexo/releases/download/v0.2.31/dexo-edge.zip) | `0c1a5d397512f010e59fc4a8763e629ef76d0d179e420fe63a11cf0d4c52a2ad` |
+| Firefox | [dexo-firefox.xpi](https://github.com/GetDexo/dexo/releases/download/v0.2.31/dexo-firefox.xpi) | `5c60b1bd60f6d0ee8aea46e32e1a502850a9f2256a3f6b3c23dad3020b7784cf` |
 
 These are unsigned source packages. Use each store's signed result for public
 installation. Verify the download against the release's
-[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.30/EXTENSION_SHA256SUMS)
+[`EXTENSION_SHA256SUMS`](https://github.com/GetDexo/dexo/releases/download/v0.2.31/EXTENSION_SHA256SUMS)
 before submission.
 
 ## Build artifacts

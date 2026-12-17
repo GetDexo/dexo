@@ -1,6 +1,6 @@
 # Scoop installation on Windows
 
-This manifest installs the published **v0.2.30** portable ZIP for either x64 or ARM64 Windows. Scoop verifies the ZIP's SHA-256 before extracting it, adds `dxo` and `dexo-host-install` to your PATH, and creates a **Dexo** Start Menu shortcut for the desktop launcher. The release binaries are currently unsigned.
+This manifest installs the published **v0.2.31** portable ZIP for either x64 or ARM64 Windows. Scoop verifies the ZIP's SHA-256 before extracting it, adds `dxo` and `dexo-host-install` to your PATH, and creates a **Dexo** Start Menu shortcut for the desktop launcher. The release binaries are currently unsigned.
 
 Install [Scoop](https://scoop.sh/) first. In PowerShell, install the manifest from this repository:
 
@@ -11,7 +11,7 @@ dxo doctor
 dxo ui
 ```
 
-The URL works after this manifest is merged into `main`. While working from a clone, use `scoop install .\packaging\scoop\dexo.json` from the repository root. This manifest is pinned to v0.2.30; it does not create a Scoop bucket or automatically track later releases.
+The URL works after this manifest is merged into `main`. While working from a clone, use `scoop install .\packaging\scoop\dexo.json` from the repository root. This manifest is pinned to v0.2.31; it does not create a Scoop bucket or automatically track later releases.
 
 ## Browser integration
 
