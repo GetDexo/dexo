@@ -1,7 +1,7 @@
 # Homebrew installation (macOS and Linux)
 
 This repository contains a version-pinned Homebrew formula for the public
-v0.2.18 release. It selects the macOS/Linux ARM64 or AMD64 archive for your
+v0.2.19 release. It selects the macOS/Linux ARM64 or AMD64 archive for your
 machine and verifies its SHA-256 before installing. The Dexo repository can
 serve as a Homebrew tap; this is **not** a Homebrew/core formula.
 
@@ -34,7 +34,7 @@ the release XPI is a developer artifact. `brew --prefix dexo` points to
 Homebrew's stable `opt` symlink, so the host path survives formula upgrades.
 
 Use `brew update && brew upgrade GetDexo/dexo/dexo` when a newer formula is
-committed to the Dexo repository. The formula remains pinned to v0.2.18
+committed to the Dexo repository. The formula remains pinned to v0.2.19
 until updated; Homebrew does not automatically follow GitHub releases. Do not run
 the bundled `dexo-install` helper against a Homebrew-managed copy. Dexo's
 `dxo update install` also manages helper installations, not a Homebrew keg;
