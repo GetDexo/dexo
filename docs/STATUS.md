@@ -1,6 +1,8 @@
 # Dexo build status
 
-This tracks the current source and the public [v0.2.27 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.27). A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
+This tracks the current v0.2.28 source and the public [v0.2.27 release](https://github.com/GetDexo/dexo/releases/tag/v0.2.27). A feature is done only when its CLI and UI paths use the same job service and have been checked on Windows, macOS, and Linux where applicable.
+
+The v0.2.28 source keeps queued work alive across a transient job-store save failure: it rolls back the unsaved running transition and retries with capped backoff after storage recovers. Chrome, Edge, and Firefox explicit browser handoff now accepts only a native reply with a valid job ID and queued or running state. Focused scheduler race tests, browser handoff tests, and the Firefox native-host integration smoke passed locally; the v0.2.28 release artifacts and public-package smokes have not yet been published.
 
 v0.2.24 includes read-only Deno 2.3+ diagnostics for YouTube and lets yt-dlp subprocesses discover Deno in common local tool directories. [Tag CI](https://github.com/GetDexo/dexo/actions/runs/49975109265) passed Windows, macOS, and Linux tests, race checks, and all six cross-builds. The diagnostic cannot confirm yt-dlp-ejs scripts, authenticated access, or whether YouTube allows a request from the user's IP.
 
