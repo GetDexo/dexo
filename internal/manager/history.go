@@ -80,6 +80,7 @@ func (m *Manager) cleanupHistoryMetadata(j Job) {
 		if err != nil || !stateInfo.IsDir() {
 			return
 		}
+		torrentadapter.ReleaseHistoryOwnership(filepath.Dir(m.path), j.ID, j.Output)
 		removeOwnedTorrentSelection(j, state)
 		removeRegular(filepath.Join(state, j.ID+".torrent"))
 		removeRegular(filepath.Join(state, j.ID+".db"))

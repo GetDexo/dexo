@@ -52,6 +52,11 @@ func TestResumeRejectsChangedMagnetInfoHash(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
+	// A resumed Rain session normally has its output root. This fixture only
+	// created the database, so provide a legacy unmarked root explicitly.
+	if err := os.Mkdir(filepath.Join(output, "mismatch"), 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err = Run(context.Background(), Config{
 		ID: "mismatch", Source: "magnet:?xt=urn:btih:" + strings.Repeat("0", 40),
@@ -111,14 +116,121 @@ func TestCleanupIsJobScoped(t *testing.T) {
 		}
 	}
 	Cleanup(state, "job1", out)
-	for _, p := range []string{SnapshotPath(state, "job1"), databasePath(state, "job1"), filepath.Join(out, "job1")} {
+	for _, p := range []string{SnapshotPath(state, "job1"), databasePath(state, "job1")} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("left %s: %v", p, err)
 		}
 	}
-	for _, p := range []string{SnapshotPath(state, "job2"), filepath.Join(out, "job2")} {
+	for _, p := range []string{SnapshotPath(state, "job2"), filepath.Join(out, "job1"), filepath.Join(out, "job2")} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("removed %s: %v", p, err)
+		}
+	}
+}
+
+func TestCleanupPreservesReplacedOutputDespiteDatabase(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(output, "job1")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := createOwnership(state, root, "job1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(databasePath(state, "job1"), []byte("Rain started"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(root, root+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(root, "keep.txt")
+	if err := os.WriteFile(marker, []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	Cleanup(state, "job1", output)
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "foreign" {
+		t.Fatalf("cleanup removed replaced output: %q, %v", data, err)
+	}
+	if _, err := os.Stat(databasePath(state, "job1")); !os.IsNotExist(err) {
+		t.Fatalf("cleanup kept Rain database: %v", err)
+	}
+}
+
+func TestCleanupPreservesOutputWithSymlinkedOwnerMarker(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(output, "job1")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := createOwnership(state, root, "job1"); err != nil {
+		t.Fatal(err)
+	}
+	marker := ownerOutputPath(root, "job1")
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(ownerStatePath(state, "job1"), marker); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	file := filepath.Join(root, "keep.txt")
+	if err := os.WriteFile(file, []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	Cleanup(state, "job1", output)
+	if data, err := os.ReadFile(file); err != nil || string(data) != "foreign" {
+		t.Fatalf("cleanup followed symlinked marker: %q, %v", data, err)
+	}
+}
+
+func TestUnselectedResumeRejectsSymlinkedOutput(t *testing.T) {
+	state, output, foreign := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(databasePath(state, "job1"), []byte("Rain started"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(foreign, filepath.Join(output, "job1")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	_, err := Run(context.Background(), Config{ID: "job1", Source: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", Dir: output, StateDir: state})
+	if err == nil || !strings.Contains(err.Error(), "private real output directory") {
+		t.Fatalf("unselected resume with linked output = %v", err)
+	}
+}
+
+func TestReleaseHistoryOwnershipKeepsOutput(t *testing.T) {
+	state, output := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "torrent"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(output, "job1")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := createOwnership(state, root, "job1"); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "partial.bin")
+	if err := os.WriteFile(file, []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ReleaseHistoryOwnership(state, "job1", output)
+	if data, err := os.ReadFile(file); err != nil || string(data) != "partial" {
+		t.Fatalf("history deletion removed output: %q, %v", data, err)
+	}
+	for _, marker := range []string{ownerStatePath(state, "job1"), ownerOutputPath(root, "job1")} {
+		if _, err := os.Lstat(marker); !os.IsNotExist(err) {
+			t.Fatalf("history deletion kept ownership marker %s: %v", marker, err)
 		}
 	}
 }

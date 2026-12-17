@@ -236,6 +236,11 @@ func TestSelectiveLocalTorrentExactBytes(t *testing.T) {
 	if _, err := os.Stat(scratchPath(cfg.StateDir, cfg.ID)); !os.IsNotExist(err) {
 		t.Fatalf("scratch survived completion: %v", err)
 	}
+	for _, marker := range []string{ownerStatePath(cfg.StateDir, cfg.ID), ownerOutputPath(filepath.Join(cfg.Dir, cfg.ID), cfg.ID)} {
+		if _, err := os.Lstat(marker); !os.IsNotExist(err) {
+			t.Fatalf("ownership marker survived completion %s: %v", marker, err)
+		}
+	}
 	if sent := uploaded(); sent > 3*(16<<10) {
 		t.Fatalf("seeder uploaded %d bytes; selection needs only three pieces", sent)
 	}
@@ -357,10 +362,13 @@ func TestSelectiveResumeAndCancelCleanup(t *testing.T) {
 		t.Fatalf("resumed bytes differ: %v", err)
 	}
 	Cleanup(cfg.StateDir, cfg.ID, cfg.Dir)
-	for _, file := range []string{databasePath(cfg.StateDir, cfg.ID), selectionPath(cfg.StateDir, cfg.ID), scratchPath(cfg.StateDir, cfg.ID), filepath.Join(cfg.Dir, cfg.ID)} {
+	for _, file := range []string{databasePath(cfg.StateDir, cfg.ID), selectionPath(cfg.StateDir, cfg.ID), scratchPath(cfg.StateDir, cfg.ID)} {
 		if _, err := os.Stat(file); !os.IsNotExist(err) {
-			t.Fatalf("cancel cleanup kept %s: %v", file, err)
+			t.Fatalf("metadata cleanup kept %s: %v", file, err)
 		}
+	}
+	if data, err := os.ReadFile(files[0]); err != nil || !bytes.Equal(data, want) {
+		t.Fatalf("metadata cleanup removed completed output: %v", err)
 	}
 }
 

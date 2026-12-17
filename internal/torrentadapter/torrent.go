@@ -78,18 +78,19 @@ func selectionPath(stateDir, id string) string {
 }
 
 func Cleanup(stateDir, id, dir string) {
-	// The queue can be canceled before Rain ever starts. In that case a
-	// same-named output directory is not ours to remove. A session database
-	// is created only after the torrent worker has started.
-	dbInfo, dbErr := os.Lstat(databasePath(stateDir, id))
-	started := dbErr == nil && dbInfo.Mode().IsRegular()
+	// A database only proves Rain started; the output path can have been
+	// replaced during a pause or after a process restart. Legacy jobs without
+	// markers keep their output rather than risk removing unrelated files.
+	root := filepath.Join(dir, id)
+	owned, _, _ := ownership(stateDir, root, id)
 	_ = os.Remove(SnapshotPath(stateDir, id))
 	_ = os.Remove(databasePath(stateDir, id))
 	_ = os.Remove(selectionPath(stateDir, id))
 	_ = os.RemoveAll(scratchPath(stateDir, id))
-	if started {
-		_ = os.RemoveAll(filepath.Join(dir, id))
+	if owned {
+		_ = os.RemoveAll(root)
 	}
+	_ = os.Remove(ownerStatePath(stateDir, id))
 }
 
 func inspectSelectionSnapshot(path string) (torrent.InspectedMeta, error) {
@@ -124,9 +125,12 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if err := os.MkdirAll(filepath.Join(cfg.StateDir, "torrent"), 0700); err != nil {
 		return nil, err
 	}
-	_, dbErr := os.Stat(databasePath(cfg.StateDir, cfg.ID))
+	dbInfo, dbErr := os.Lstat(databasePath(cfg.StateDir, cfg.ID))
 	if dbErr != nil && !os.IsNotExist(dbErr) {
 		return nil, dbErr
+	}
+	if dbErr == nil && !dbInfo.Mode().IsRegular() {
+		return nil, errors.New("torrent resume database must be a regular file")
 	}
 	_, selectionErr := os.Stat(selectionPath(cfg.StateDir, cfg.ID))
 	if selectionErr != nil && !os.IsNotExist(selectionErr) {
@@ -135,39 +139,48 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if cfg.SelectedFiles == nil && selectionErr == nil {
 		return nil, errors.New("torrent resume requires its original file selection")
 	}
-	if cfg.SelectedFiles != nil {
-		// The selected torrent owns a private job root. A preexisting directory
-		// on first run could contain unrelated user data or link targets.
-		absolute, err := filepath.Abs(cfg.Dir)
-		if err != nil {
-			return nil, err
+	// Canonicalize the parent for both selected and full torrents. A changed
+	// symlink must not redirect a resumed job to an unrelated output tree.
+	absolute, err := filepath.Abs(cfg.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(absolute, 0700); err != nil {
+		return nil, err
+	}
+	canonical, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Dir = canonical
+	jobRoot := filepath.Join(canonical, cfg.ID)
+	if st, err := os.Lstat(jobRoot); err == nil {
+		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || (cfg.SelectedFiles != nil && runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0) {
+			return nil, errors.New("torrent resume requires its private real output directory")
 		}
-		if err := os.MkdirAll(absolute, 0700); err != nil {
-			return nil, err
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	} else if dbErr == nil {
+		return nil, errors.New("torrent resume output directory is missing")
+	}
+	owned, marked, err := ownership(cfg.StateDir, jobRoot, cfg.ID)
+	if err != nil {
+		return nil, err
+	}
+	if dbErr != nil && !owned {
+		if marked {
+			return nil, errors.New("torrent output ownership is incomplete")
 		}
-		canonical, err := filepath.EvalSymlinks(absolute)
-		if err != nil {
-			return nil, err
-		}
-		cfg.Dir = canonical
-		jobRoot := filepath.Join(canonical, cfg.ID)
-		if dbErr != nil {
-			if err := os.Mkdir(jobRoot, 0700); err != nil {
-				return nil, fmt.Errorf("create private torrent output: %w", err)
-			}
-		} else {
-			st, err := os.Lstat(jobRoot)
-			if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || (runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0) {
-				return nil, errors.New("selected torrent resume requires its private real output directory")
-			}
-		}
-	} else if dbErr != nil {
 		// Claim the job root atomically before Rain can write into it. A
-		// preexisting directory may be user data, even if its name matches a
-		// freshly assigned job ID.
-		if err := os.Mkdir(filepath.Join(cfg.Dir, cfg.ID), 0700); err != nil {
+		// preexisting directory may be user data, even with this job ID.
+		if err := os.Mkdir(jobRoot, 0700); err != nil {
 			return nil, fmt.Errorf("create private torrent output: %w", err)
 		}
+		if err := createOwnership(cfg.StateDir, jobRoot, cfg.ID); err != nil {
+			_ = os.Remove(jobRoot)
+			return nil, fmt.Errorf("mark private torrent output: %w", err)
+		}
+		owned = true
 	}
 	c := torrent.DefaultConfig
 	c.Database = databasePath(cfg.StateDir, cfg.ID)
@@ -196,6 +209,13 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	defer func() {
 		if err := s.Close(); runErr == nil && err != nil {
 			runErr = err
+		}
+		if runErr == nil && owned {
+			// Only a fully closed successful session may clear the markers.
+			// A failed or paused job still needs them to resume or cancel.
+			if err := clearOwnership(cfg.StateDir, jobRoot, cfg.ID); err != nil {
+				runErr = fmt.Errorf("clear torrent output ownership: %w", err)
+			}
 		}
 		if cfg.SelectedFiles != nil && runErr == nil {
 			_ = os.RemoveAll(scratchPath(cfg.StateDir, cfg.ID))
@@ -346,6 +366,9 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 		// A closed completion channel means every piece was hash verified.
 		if cfg.OnProgress != nil {
 			cfg.OnProgress(total, total)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		return out, nil
 	}

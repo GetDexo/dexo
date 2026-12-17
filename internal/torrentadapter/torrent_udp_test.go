@@ -53,6 +53,11 @@ func TestMagnetDownloadsThroughUDPTracker(t *testing.T) {
 	if !bytes.Equal(got, middle) {
 		t.Fatal("downloaded bytes differ from the seeder's verified torrent payload")
 	}
+	for _, marker := range []string{ownerStatePath(state, "udp-job"), ownerOutputPath(filepath.Join(output, "udp-job"), "udp-job")} {
+		if _, err := os.Lstat(marker); !os.IsNotExist(err) {
+			t.Fatalf("completed full torrent kept ownership marker %s: %v", marker, err)
+		}
+	}
 }
 
 func seederPortFromHTTPTracker(t *testing.T, meta []byte) uint16 {
