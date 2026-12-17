@@ -180,6 +180,9 @@ try {
   if (!extensionArchive) {
     manifest.permissions.push("downloads");
     manifest.optional_permissions = manifest.optional_permissions.filter((permission) => permission !== "downloads");
+    // Source-only smoke grants the local fixture origin to exercise the
+    // scripting path without a toolbar gesture in a headless CDP session.
+    manifest.host_permissions = ["http://127.0.0.1/*"];
     await writeFile(manifestPath, JSON.stringify(manifest));
   } else {
     assert.ok(manifest.optional_permissions?.includes("downloads"));
@@ -192,7 +195,7 @@ try {
   fixture = createServer((request, response) => {
     if (request.url === "/page") {
       response.writeHead(200, { "Content-Type": "text/html" });
-      response.end('<a id="fixture" href="/browser.bin">Download browser fixture</a>');
+      response.end('<a id="fixture" href="/browser.bin">Download browser fixture</a><a id="bulk" href="/fixture.bin?bulk=1">Bulk fixture</a><a id="skip" href="/fixture.bin?bulk=2">Do not queue</a>');
       return;
     }
     if (request.url === "/browser.bin") response.setHeader("Content-Disposition", 'attachment; filename="browser-fixture.bin"');
@@ -338,6 +341,26 @@ try {
   console.log(`Native host queued Dexo job ${job.id}; Dexo downloaded the local HTTP fixture and popup refreshed its completed status.`);
   if (!extensionArchive) assert.equal(await popup.evaluate('document.querySelector("#connection-setup").hidden'), true);
 
+  if (!extensionArchive && !captureStoreAssets) {
+    const pageTarget = await root.call("Target.createTarget", { url: `http://127.0.0.1:${fixture.address().port}/page` });
+    await root.call("Target.activateTarget", { targetId: pageTarget.targetId });
+    await popup.evaluate('document.querySelector("#collect-links").click()');
+    await until("collected page links", async () => popup.evaluate('document.querySelectorAll("#collected-links input").length === 3'));
+    assert.equal(await popup.evaluate('document.querySelector("#links-panel").hidden'), false);
+    await popup.evaluate(`(() => {
+      document.querySelectorAll("#collected-links input")[1].click();
+      document.querySelector("#add-selected-links").click();
+    })()`);
+    const bulkURL = `${fixtureURL}?bulk=1`;
+    const bulkJob = await until("selected page link queued", async () => {
+      const { recentJobs } = await popup.evaluate('(async () => await chrome.storage.local.get({recentJobs:[]}))()');
+      return recentJobs?.find((entry) => entry.url === bulkURL);
+    });
+    assert.match(bulkJob.id, /^[0-9a-f]{12}$/);
+    assert.equal(await popup.evaluate(`(async () => (await chrome.storage.local.get({recentJobs:[]})).recentJobs.some(entry => entry.url === ${JSON.stringify(`${fixtureURL}?bulk=2`)}))()`), false);
+    console.log(`Explicit page-link collection queued only selected fixture ${bulkJob.id}.`);
+  }
+
   if (!captureStoreAssets) {
     const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Dexo";
     await popup.evaluate(`(() => {
@@ -399,6 +422,17 @@ try {
       assert.equal(await popup.evaluate('document.scrollingElement.scrollTop'), 0);
       await captureScreenshot(popup, path.join(assets, filename));
     }
+    const linksTarget = await root.call("Target.createTarget", { url: `http://127.0.0.1:${fixture.address().port}/page` });
+    await root.call("Target.activateTarget", { targetId: linksTarget.targetId });
+    await popup.evaluate('document.querySelector("#collect-links").click()');
+    await until("store screenshot page links", async () => popup.evaluate('document.querySelectorAll("#collected-links input").length === 3'));
+    await popup.evaluate(`(() => {
+      document.querySelectorAll("#collected-links input")[1].click();
+      document.activeElement?.blur();
+      window.scrollTo(0, 0);
+      document.scrollingElement.scrollTop = 0;
+    })()`);
+    await captureScreenshot(popup, path.join(assets, "chrome-collect-links-1280x800.png"));
     if (captureQueue) {
       popup.close(); popup = null;
       root.close(); root = null;

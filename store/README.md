@@ -14,15 +14,18 @@ before submission. No store submission or signing has occurred.
 
 > Send a selected HTTP(S) or anonymous FTP(S) link to Dexo as a file download, or a magnet link
 > as a torrent job. Paste either link into the toolbar popup, or queue the
-> current page as a media job. The popup also shows the
-> latest jobs submitted from this browser. Dexo runs locally on your computer;
+> current page as a media job. You can also collect links from the current
+> page, review them, and queue up to 50 selected links at a time. The popup
+> shows the latest jobs submitted from this browser. Dexo runs locally on your computer;
 > install the Dexo desktop app or CLI and its native messaging host first.
 >
 > Browser download handoff is optional and off by default. If you enable it,
 > the extension asks for the Downloads permission and offers browser download
 > URLs to Dexo. It cancels the browser copy only after Dexo confirms the job
 > was queued. The extension does not read cookies, request headers, passwords,
-> or page contents. Site downloads depend on yt-dlp and supported sites.
+> or full page contents. Page-link collection reads link URLs and labels only
+> after you click Collect page links; it sends only the links you select.
+> Site downloads depend on yt-dlp and supported sites.
 >
 > Dexo is free and open source under Apache-2.0. It has no account, analytics,
 > advertising, or telemetry.
@@ -63,9 +66,10 @@ by each dashboard before submission:
   or data sale. Do not mark this as “no data collected” merely because the
   destination is local: Mozilla's policy counts native messaging as data
   transmission outside the add-on.
-- **Required permissions:** `activeTab` reads the current page URL after the
-  popup action; `contextMenus` offers the selected-link action;
-  `nativeMessaging` sends that URL to the installed local host; `storage`
+- **Required permissions:** `activeTab` accesses the current page after a
+  popup action; `scripting` reads its link URLs and labels only when you click
+  Collect page links; `contextMenus` offers the selected-link action;
+  `nativeMessaging` sends selected URLs to the installed local host; `storage`
   remembers the opt-in switch, appearance choice, and recent submissions.
 - **Optional `downloads` permission:** Observe only new downloads after the
   user enables handoff, and cancel the browser copy only when Dexo confirms
@@ -86,10 +90,11 @@ Chrome and Edge require these privacy answers to match the public policy.
   Fetching a remote URL necessarily sends a request to that destination. The
   extension itself has no Dexo cloud account or analytics endpoint. No sale or
   advertising use of URL data.
-- `activeTab`: obtain the current tab URL after the user clicks the popup.
-  `contextMenus`: explicit right-click link action. `nativeMessaging`: send
-  the URL to the installed local host. `storage`: opt-in setting and recent
-  submissions. Optional `downloads`: only after the user enables automatic
+- `activeTab`: obtain the current tab URL and temporary access to its links
+  after the user clicks the popup. `scripting`: inspect current-page link URLs
+  and labels only after Collect page links is clicked. `contextMenus`:
+  explicit right-click link action. `nativeMessaging`: send only selected URLs
+  to the installed local host. `storage`: opt-in setting and recent submissions. Optional `downloads`: only after the user enables automatic
   browser download handoff. No `cookies`, `webRequest`, or broad host access.
 - Reviewer setup: install Dexo and the native host using
   [browser setup](../docs/BROWSER.md), open the popup, submit an HTTP(S) test
@@ -122,6 +127,8 @@ changes.
   captures of the current editorial popup in explicit dark and light themes.
   The capture ran after three jobs submitted through the extension completed
   against a local fixture; the popup's recent-job list is below the viewport.
+  `assets/chrome-collect-links-1280x800.png` shows real page-link collection
+  in Chrome with one link selected before any native handoff.
   `assets/chrome-dexo-queue-1280x800.png` is a real capture of the
   authenticated Dexo queue after three local HTTP fixture jobs completed. The
   queue image is cropped from a full-page screenshot. Neither image contains

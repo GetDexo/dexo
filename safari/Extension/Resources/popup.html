@@ -15,7 +15,7 @@
     <section class="intro" aria-labelledby="popup-title">
       <p class="eyebrow">BROWSER HANDOFF / 01</p>
       <h1 id="popup-title">Download with Dexo.</h1>
-      <p>Send a page or file to your local queue. Nothing is captured until you choose to send it.</p>
+      <p>Send a page or file to your local queue. Collected links stay in this browser until you choose to send them.</p>
     </section>
     <section id="connection-setup" class="task setup" aria-labelledby="setup-title" hidden>
       <p class="eyebrow">SETUP / SAFARI BRIDGE</p>
@@ -29,6 +29,18 @@
       <h2 id="page-title">Find media</h2>
       <p class="hint">Queue this page as a site job. Requires yt-dlp and a supported site.</p>
       <button id="page" class="primary" type="button">Find media on this page <span aria-hidden="true">↗</span></button>
+    </section>
+    <section class="task" aria-labelledby="links-title">
+      <p class="eyebrow">PAGE LINKS</p>
+      <h2 id="links-title">Collect links</h2>
+      <p class="hint">Inspect links on this page, choose the files you want, then send only your selection to Dexo.</p>
+      <button id="collect-links" class="quiet" type="button">Collect page links</button>
+      <div id="links-panel" hidden>
+        <p id="links-count" class="hint"></p>
+        <ul id="collected-links" class="collected-links" aria-label="Links found on this page"></ul>
+        <button id="add-selected-links" class="primary" type="button" disabled>Add selected links <span aria-hidden="true">↗</span></button>
+      </div>
+      <p id="links-status" class="message" role="status" aria-live="polite"></p>
     </section>
     <section class="task" aria-labelledby="file-title">
       <p class="eyebrow">FILE OR TORRENT</p>

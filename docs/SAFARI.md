@@ -44,6 +44,8 @@ swiftc -parse-as-library -typecheck safari/App/DexoSafariApp.swift
 
 Run `dxo ui` to start Dexo, open the containing app, choose Dexo's `token` file (usually `~/Library/Application Support/dexo/token`), then enable **Dexo Download Manager** under Safari Settings → Extensions. With a custom `DEXO_HOME`, choose its `token` file instead. The app checks the service before saving the token in the App Group. A stopped service can be restarted separately and checked with **Reconnect**. Published distribution still requires Apple signing and browser testing on supported macOS releases.
 
+Safari source also supports **Collect page links**: after an explicit popup click it reads current-page anchor URLs and labels, shows a selectable list, and sends only checked links to the local Dexo queue (up to 50 per action). This path still needs verification in a signed installed Safari extension.
+
 ## Current boundaries
 
 - CI and a local Xcode 27.3 build have compiled the unsigned containing app and extension. `scripts/package_safari_dev.sh v0.2.21` also archived and unpacked a universal Release app with one installable product, a matching extension manifest version, and the first-run setup panel. Swift bridge checks and a loopback auth-ping test pass. The app has not been signed, installed, or smoke-tested inside Safari. The project is generated with XcodeGen; source checks validate Swift, JSON, and JavaScript behavior. The current local keychain has zero valid code-signing identities. An attempted ad-hoc signed Xcode build failed because both targets require provisioning profiles; an Apple developer team, profiles, and real Safari runtime verification remain necessary for distribution.

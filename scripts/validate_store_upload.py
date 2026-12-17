@@ -21,12 +21,13 @@ from package_extensions import ROOT, TARGETS, extension_version, package
 SCREENSHOTS = {
     "chrome-extension-popup-1280x800.png": (1280, 800),
     "chrome-extension-popup-light-1280x800.png": (1280, 800),
+    "chrome-collect-links-1280x800.png": (1280, 800),
     "chrome-dexo-queue-1280x800.png": (1280, 800),
     "firefox-extension-popup-1280x800.png": (1280, 800),
     "dexo-300.png": (300, 300),
     "dexo-300-dark.png": (300, 300),
 }
-REQUIRED_PERMISSIONS = {"activeTab", "contextMenus", "nativeMessaging", "storage"}
+REQUIRED_PERMISSIONS = {"activeTab", "contextMenus", "nativeMessaging", "scripting", "storage"}
 
 
 class PopupResources(HTMLParser):

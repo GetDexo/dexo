@@ -7,6 +7,13 @@ const recentStatus = document.querySelector("#recent-status");
 const pageButton = document.querySelector("#page");
 const linkForm = document.querySelector("#link-form");
 const urlInput = document.querySelector("#url");
+const collectButton = document.querySelector("#collect-links");
+const linksPanel = document.querySelector("#links-panel");
+const linksCount = document.querySelector("#links-count");
+const collectedList = document.querySelector("#collected-links");
+const addSelectedButton = document.querySelector("#add-selected-links");
+const linksStatus = document.querySelector("#links-status");
+let collectedLinks = [];
 const handoffToggle = document.querySelector("#auto-handoff");
 const handoffMessage = document.querySelector("#handoff-message");
 const connectionSetup = document.querySelector("#connection-setup");
@@ -64,6 +71,125 @@ function storageSet(value) {
 function activeTab() {
   if (isFirefox) return api.tabs.query({ active: true, currentWindow: true }).then((tabs) => tabs[0]);
   return new Promise((resolve) => api.tabs.query({ active: true, currentWindow: true }, (tabs) => resolve(tabs[0])));
+}
+
+// This function is copied into the current page only after the user clicks
+// Collect page links. It cannot read popup state or call the native bridge.
+function collectPageLinks() {
+  const found = [];
+  const seen = new Set();
+  for (const anchor of document.querySelectorAll("a[href]")) {
+    try {
+      const raw = anchor.getAttribute("href");
+      const url = new URL(raw, document.baseURI);
+      if (!["http:", "https:", "ftp:", "ftps:", "ftpes:"].includes(url.protocol)) continue;
+      const authority = raw.match(/^(?:[a-z][a-z0-9+.-]*:)?\/\/([^/?#]*)/i)?.[1] || "";
+      if (url.username || url.password || authority.includes("@")) continue;
+      if (["ftp:", "ftps:", "ftpes:"].includes(url.protocol) && url.search) continue;
+      url.hash = "";
+      if (seen.has(url.href)) continue;
+      seen.add(url.href);
+      const label = (anchor.textContent || anchor.getAttribute("aria-label") || anchor.getAttribute("download") || "").trim().slice(0, 100);
+      found.push({ url: url.href, label });
+      if (found.length === 200) break;
+    } catch { /* Skip malformed links. */ }
+  }
+  return found;
+}
+
+function executeLinkCollector(tabId) {
+  const request = { target: { tabId }, func: collectPageLinks };
+  if (isFirefox) return api.scripting.executeScript(request);
+  return new Promise((resolve, reject) => api.scripting.executeScript(request, (results) => {
+    const error = api.runtime.lastError;
+    if (error) reject(new Error(error.message));
+    else resolve(results);
+  }));
+}
+
+function renderCollectedLinks() {
+  collectedList.replaceChildren();
+  for (const [index, entry] of collectedLinks.entries()) {
+    const row = document.createElement("li");
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = Boolean(entry.selected);
+    checkbox.addEventListener("change", () => {
+      entry.selected = checkbox.checked;
+      addSelectedButton.disabled = !collectedLinks.some((link) => link.selected);
+    });
+    const details = document.createElement("span");
+    details.textContent = entry.label || entry.url;
+    const url = document.createElement("small");
+    url.textContent = entry.url;
+    details.append(url);
+    label.append(checkbox, details);
+    row.append(label);
+    collectedList.append(row);
+  }
+  linksPanel.hidden = !collectedLinks.length;
+  linksCount.textContent = `${collectedLinks.length} distinct link${collectedLinks.length === 1 ? "" : "s"} found. Select up to 50 at a time.`;
+  addSelectedButton.disabled = !collectedLinks.some((link) => link.selected);
+}
+
+async function collectLinks() {
+  collectButton.disabled = true;
+  linksStatus.textContent = "Inspecting links on this page…";
+  linksStatus.classList.remove("error");
+  try {
+    const tab = await activeTab();
+    if (!Number.isInteger(tab?.id)) throw new Error("No web page is available in this tab.");
+    const results = await executeLinkCollector(tab.id);
+    const list = results?.[0]?.result;
+    if (!Array.isArray(list)) throw new Error("The browser could not inspect this page.");
+    collectedLinks = list.filter((entry) => entry && typeof entry.url === "string" && validURL(entry.url, "enqueue")).slice(0, 200);
+    renderCollectedLinks();
+    linksStatus.textContent = collectedLinks.length ? "Choose links to add to Dexo." : "No downloadable HTTP or FTP links were found on this page.";
+  } catch (error) {
+    collectedLinks = [];
+    renderCollectedLinks();
+    linksStatus.textContent = `Could not inspect this page: ${error.message}`;
+    linksStatus.classList.add("error");
+  } finally { collectButton.disabled = false; }
+}
+
+async function addSelectedLinks() {
+  const selected = collectedLinks.filter((link) => link.selected);
+  if (!selected.length) return;
+  if (selected.length > 50) {
+    linksStatus.textContent = "Choose at most 50 links at a time.";
+    linksStatus.classList.add("error");
+    return;
+  }
+  addSelectedButton.disabled = true;
+  collectButton.disabled = true;
+  linksStatus.classList.remove("error");
+  linksStatus.textContent = `Queueing ${selected.length} selected link${selected.length === 1 ? "" : "s"}…`;
+  let queued = 0;
+  let failed = 0;
+  for (const link of selected) {
+    if (!validURL(link.url, "enqueue")) { failed++; continue; }
+    try {
+      const reply = await native({ type: "enqueue", url: link.url });
+      if (!reply?.ok || !reply.job_id) { failed++; continue; }
+      const { recentJobs = [] } = await storageGet();
+      await storageSet({ recentJobs: [{ id: reply.job_id, kind: "File", url: link.url, state: reply.state || "queued" }, ...recentJobs.filter((entry) => entry.id !== reply.job_id)].slice(0, 10) });
+      link.selected = false;
+      queued++;
+      linksStatus.textContent = `Queued ${queued} of ${selected.length} selected links…`;
+    } catch (error) {
+      failed += selected.length - queued - failed;
+      showConnectionSetup();
+      break;
+    }
+  }
+  renderCollectedLinks();
+  linksStatus.textContent = `Queued ${queued} link${queued === 1 ? "" : "s"}${failed ? `; ${failed} not queued. Keep those selected and retry.` : "."}`;
+  linksStatus.classList.toggle("error", Boolean(failed));
+  try { if (queued) await refresh(); }
+  catch { /* The submissions are saved even if status refresh fails. */ }
+  collectButton.disabled = false;
 }
 
 function permissionRequest() {
@@ -181,6 +307,8 @@ async function submit(url, type, button) {
   }
 }
 
+collectButton.addEventListener("click", collectLinks);
+addSelectedButton.addEventListener("click", addSelectedLinks);
 pageButton.addEventListener("click", async () => {
   const tab = await activeTab();
   if (!tab?.url) return notice("No page URL is available in this tab.", true);

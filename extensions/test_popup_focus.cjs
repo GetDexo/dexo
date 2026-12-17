@@ -4,23 +4,27 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-function popupFixture(source, firefox = false, initialPingAvailable = true, tabURL = "https://example.com/") {
+function popupFixture(source, firefox = false, initialPingAvailable = true, tabURL = "https://example.com/", pageLinks = []) {
   const listeners = new Map();
   const nativeRequests = [];
   const state = { recentJobs: [], autoHandoff: false };
   const body = {};
-  const document = { body, activeElement: body, createElement: () => ({ append() {} }) };
+  const document = { body, activeElement: body, createElement: (tag) => element(tag) };
   const element = (id) => {
     let disabled = false;
     const attributes = new Map();
+    const children = [];
+    const handlers = new Map();
     return {
+      children,
       id,
-      classList: { toggle() {} },
+      classList: { toggle() {}, add() {}, remove() {} },
       setAttribute(name, value) { attributes.set(name, value); },
       removeAttribute(name) { attributes.delete(name); },
       getAttribute(name) { return attributes.get(name) ?? null; },
-      addEventListener(type, listener) { listeners.set(`${id}:${type}`, listener); },
-      append() {}, replaceChildren() {},
+      addEventListener(type, listener) { listeners.set(`${id}:${type}`, listener); handlers.set(type, listener); },
+      dispatch(type) { return handlers.get(type)?.(); },
+      append(...nodes) { children.push(...nodes); }, replaceChildren(...nodes) { children.splice(0, children.length, ...nodes); },
       focus() { document.activeElement = this; },
       get disabled() { return disabled; },
       set disabled(value) {
@@ -29,7 +33,7 @@ function popupFixture(source, firefox = false, initialPingAvailable = true, tabU
       },
     };
   };
-  const nodes = new Map(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#auto-handoff", "#handoff-message", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id-row", "#extension-id"]
+  const nodes = new Map(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#refresh", "#auto-handoff", "#handoff-message", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id-row", "#extension-id"]
     .map((selector) => [selector, element(selector.slice(1))]));
   nodes.get("#connection-setup").hidden = true;
   const button = element("submit");
@@ -75,14 +79,21 @@ function popupFixture(source, firefox = false, initialPingAvailable = true, tabU
     remove(_query, callback) { if (firefox) return Promise.resolve(true); callback(true); },
   };
   runtime.sendNativeMessage = sendNativeMessage;
-  const api = { runtime, storage: { local: storage }, permissions, tabs: { query(_query, callback) {
-    const tabs = [{ url: tabURL }];
+  const scriptRequests = [];
+  const scripting = { executeScript(request, callback) {
+    scriptRequests.push(request);
+    const results = [{ result: pageLinks }];
+    if (firefox) return Promise.resolve(results);
+    callback(results);
+  } };
+  const api = { runtime, storage: { local: storage }, permissions, scripting, tabs: { query(_query, callback) {
+    const tabs = [{ id: 7, url: tabURL }];
     return firefox ? Promise.resolve(tabs) : callback(tabs);
   } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, source), "utf8"), {
     document, URL, ...(firefox ? { browser: api } : { chrome: api }),
   });
-  return { document, nodes, button, listeners, nativeRequests, reply: (value) => resolveNative(value), setPingAvailable: (value) => { pingAvailable = value; } };
+  return { document, nodes, button, listeners, nativeRequests, scriptRequests, reply: (value) => resolveNative(value), setPingAvailable: (value) => { pingAvailable = value; } };
 }
 
 for (const [name, source, firefox] of [
@@ -105,6 +116,89 @@ for (const [name, source, firefox] of [
     assert.equal(popup.document.activeElement, popup.nodes.get("#page"));
   });
 }
+
+for (const [name, source, firefox] of [
+  ["Chromium", "chromium/popup.js", false],
+  ["Firefox", "firefox/popup.js", true],
+  ["Safari", "../safari/Extension/Resources/popup.js", false],
+]) {
+  test(`${name} collects links only on request and queues only a checked selection`, async () => {
+    const first = "https://example.com/report.pdf";
+    const second = "https://example.com/archive.zip";
+    const popup = popupFixture(source, firefox, true, "https://example.com/", [
+      { url: first, label: "Report" }, { url: second, label: "Archive" },
+    ]);
+    assert.equal(popup.scriptRequests.length, 0);
+    assert.equal(popup.nativeRequests.length, 0);
+    await popup.listeners.get("collect-links:click")();
+    assert.equal(popup.scriptRequests.length, 1);
+    assert.equal(popup.scriptRequests[0].target.tabId, 7);
+    assert.equal(popup.nativeRequests.length, 0);
+    const rows = popup.nodes.get("#collected-links").children;
+    assert.equal(rows.length, 2);
+    const checkbox = rows[1].children[0].children[0];
+    checkbox.checked = true;
+    checkbox.dispatch("change");
+    assert.equal(popup.nodes.get("#add-selected-links").disabled, false);
+    const submit = popup.listeners.get("add-selected-links:click")();
+    await new Promise(setImmediate);
+    assert.deepEqual(JSON.parse(JSON.stringify(popup.nativeRequests)), [{ type: "enqueue", url: second }]);
+    popup.reply({ ok: true, job_id: "abc123abc123", state: "queued" });
+    await submit;
+    assert.match(popup.nodes.get("#links-status").textContent, /Queued 1 link/);
+  });
+
+  test(`${name} rejects invalid collected URLs before displaying them`, async () => {
+    const popup = popupFixture(source, firefox, true, "https://example.com/", [
+      { url: "https://user:secret@example.com/private.zip", label: "Private" },
+      { url: "javascript:alert(1)", label: "Script" },
+      { url: "https://example.com/ok.zip", label: "Safe" },
+    ]);
+    await popup.listeners.get("collect-links:click")();
+    assert.equal(popup.nodes.get("#collected-links").children.length, 1);
+    assert.equal(popup.nativeRequests.length, 0);
+  });
+
+  test(`${name} limits a single bulk action to 50 selected links`, async () => {
+    const links = Array.from({ length: 51 }, (_, index) => ({
+      url: `https://example.com/file-${index}.zip`, label: `File ${index}`,
+    }));
+    const popup = popupFixture(source, firefox, true, "https://example.com/", links);
+    await popup.listeners.get("collect-links:click")();
+    for (const row of popup.nodes.get("#collected-links").children) {
+      const checkbox = row.children[0].children[0];
+      checkbox.checked = true;
+      checkbox.dispatch("change");
+    }
+    await popup.listeners.get("add-selected-links:click")();
+    assert.equal(popup.nativeRequests.length, 0);
+    assert.match(popup.nodes.get("#links-status").textContent, /at most 50/);
+  });
+}
+
+test("injected page collector deduplicates safe file links and strips fragments", async () => {
+  const popup = popupFixture("chromium/popup.js");
+  await popup.listeners.get("collect-links:click")();
+  const collector = popup.scriptRequests[0].func;
+  const anchor = (href, label) => ({
+    getAttribute(name) { return name === "href" ? href : null; },
+    textContent: label,
+  });
+  const document = {
+    baseURI: "https://example.com/folder/page.html",
+    querySelectorAll() { return [
+      anchor("../a.zip#part", "Archive"), anchor("../a.zip#other", "Duplicate"),
+      anchor("https://@example.com/unsafe.zip", "Userinfo"),
+      anchor("javascript:alert(1)", "Script"), anchor("ftp://example.com/file.tar", "FTP"),
+      anchor("ftp://example.com/file.tar?key=secret", "FTP query"),
+    ]; },
+  };
+  const found = vm.runInNewContext(`(${collector.toString()})()`, { document, URL });
+  assert.deepEqual(JSON.parse(JSON.stringify(found)), [
+    { url: "https://example.com/a.zip", label: "Archive" },
+    { url: "ftp://example.com/file.tar", label: "FTP" },
+  ]);
+});
 
 test("Safari popup accepts anonymous FTP family links and rejects URL secrets", async () => {
   for (const scheme of ["ftp", "ftps", "ftpes"]) {

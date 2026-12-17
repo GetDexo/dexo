@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, "../Extension/Resources/popu
 function element() {
   const attributes = new Map();
   return {
-    listeners: {}, children: [], classList: { toggle() {} }, value: "", disabled: false, hidden: true,
+    listeners: {}, children: [], classList: { toggle() {}, add() {}, remove() {} }, value: "", disabled: false, hidden: true,
     setAttribute(name, value) { attributes.set(name, value); },
     removeAttribute(name) { attributes.delete(name); },
     getAttribute(name) { return attributes.get(name) ?? null; },
@@ -22,7 +22,7 @@ function element() {
 }
 
 test("Safari popup sends explicit site and file requests and refreshes status", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   const calls = [];
   let recentJobs = [];
@@ -57,7 +57,7 @@ test("Safari popup sends explicit site and file requests and refreshes status", 
 });
 
 test("Safari popup accepts a pasted magnet and labels its queued job", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   const requests = [];
   let recentJobs = [];
@@ -88,7 +88,7 @@ test("Safari popup accepts a pasted magnet and labels its queued job", async () 
 });
 
 test("Safari popup rejects an unconfirmed native queue reply", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   let recentJobs = [];
   const browser = {
@@ -108,7 +108,7 @@ test("Safari popup rejects an unconfirmed native queue reply", async () => {
 });
 
 test("Safari popup explains first-run setup and recovers after reconnect", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#collect-links", "#links-panel", "#links-count", "#collected-links", "#add-selected-links", "#links-status", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   let connected = false;
   let recentJobs = [];
