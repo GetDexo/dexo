@@ -3,6 +3,9 @@ PackageIdentifier: GetDexo.Dexo
 PackageVersion: 0.2.34
 InstallerType: nullsoft
 Scope: user
+InstallerSwitches:
+  Silent: /S
+  SilentWithProgress: /S
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/GetDexo/dexo/releases/download/v0.2.34/dexo-v0.2.34-windows-amd64-setup-unsigned.exe

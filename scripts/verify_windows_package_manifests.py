@@ -40,6 +40,8 @@ def verify(release: Path, version: str) -> None:
         raise ValueError("WinGet installer digest differs")
     if "InstallerType: nullsoft\n" not in installer_manifest or "Scope: user\n" not in installer_manifest:
         raise ValueError("WinGet installer type or scope differs")
+    if "InstallerSwitches:\n  Silent: /S\n  SilentWithProgress: /S\n" not in installer_manifest:
+        raise ValueError("WinGet silent install switches differ")
     if f"DisplayVersion: {version}\n" not in installer_manifest:
         raise ValueError("WinGet Apps and Features version differs")
 
