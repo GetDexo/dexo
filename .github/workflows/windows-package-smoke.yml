@@ -60,10 +60,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Chocolatey uninstall failed.' }
           if (Test-Path -LiteralPath $cli) { throw 'Chocolatey uninstall left the Dexo CLI behind.' }
       - name: Install and remove WinGet local manifest
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $manifest = 'packaging/winget/manifests/g/GetDexo/Dexo/0.2.34'
+          winget --version
           winget settings --enable LocalManifestFiles
           if ($LASTEXITCODE -ne 0) { throw 'WinGet local manifests could not be enabled.' }
           winget install --manifest $manifest --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
