@@ -23,23 +23,42 @@ import (
 )
 
 func localSelectionSeeder(t *testing.T) (meta []byte, middle []byte, uploaded func() int64) {
+	return localSelectionSeederWithPadding(t, false)
+}
+
+func localSelectionSeederWithPadding(t *testing.T, padded bool) (meta []byte, middle []byte, uploaded func() int64) {
 	t.Helper()
 	const pieceLength = 16 << 10
 	a := bytes.Repeat([]byte("a"), 40<<10)
 	middle = bytes.Repeat([]byte("b"), 32<<10)
 	c := bytes.Repeat([]byte("c"), 40<<10)
-	payload := append(append(append([]byte{}, a...), middle...), c...)
+	var pad []byte
+	if padded {
+		a = a[:24<<10]
+		pad = make([]byte, 8<<10)
+	}
+	payload := append(append(append(append([]byte{}, a...), pad...), middle...), c...)
 	var hashes []byte
 	for off := 0; off < len(payload); off += pieceLength {
-		hash := sha1.Sum(payload[off : off+pieceLength])
+		end := off + pieceLength
+		if end > len(payload) {
+			end = len(payload)
+		}
+		hash := sha1.Sum(payload[off:end])
 		hashes = append(hashes, hash[:]...)
+	}
+	type fixtureFile struct {
+		Length int64    `bencode:"length"`
+		Path   []string `bencode:"path"`
+		Attr   string   `bencode:"attr,omitempty"`
+	}
+	files := []fixtureFile{{int64(len(a)), []string{"first.bin"}, ""}, {int64(len(middle)), []string{"middle.bin"}, ""}, {int64(len(c)), []string{"last.bin"}, ""}}
+	if padded {
+		files = append(files[:1], append([]fixtureFile{{int64(len(pad)), []string{".pad", "0"}, "p"}}, files[1:]...)...)
 	}
 	info, err := bencode.EncodeBytes(map[string]any{
 		"name": "bundle", "piece length": pieceLength, "pieces": hashes,
-		"files": []struct {
-			Length int64    `bencode:"length"`
-			Path   []string `bencode:"path"`
-		}{{int64(len(a)), []string{"first.bin"}}, {int64(len(middle)), []string{"middle.bin"}}, {int64(len(c)), []string{"last.bin"}}},
+		"files": files,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -222,6 +241,56 @@ func TestSelectiveLocalTorrentExactBytes(t *testing.T) {
 	}
 }
 
+func TestSelectiveTorrentWithPaddingPreviewAndResume(t *testing.T) {
+	meta, want, uploaded := localSelectionSeederWithPadding(t, true)
+	preview, err := PreviewBytes(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.Files) != 3 || preview.Files[1].Path != "bundle/middle.bin" {
+		t.Fatalf("padding file leaked into preview: %+v", preview.Files)
+	}
+	cfg := selectionConfig(t, meta)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	first, cancelFirst := context.WithCancel(ctx)
+	cfg.DownloadKBps = 16
+	cfg.OnProgress = func(done, total int64) {
+		if total != int64(len(want)) || done < 0 || done > total {
+			t.Errorf("padding selection progress = %d/%d", done, total)
+		}
+		if done > 0 && done < total {
+			cancelFirst()
+		}
+	}
+	if _, err := Run(first, cfg); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first run: %v", err)
+	}
+	cfg.DownloadKBps = 0
+	files, err := Run(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || filepath.Base(files[0]) != "middle.bin" {
+		t.Fatalf("selected files: %v", files)
+	}
+	got, err := os.ReadFile(files[0])
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("resumed selected bytes differ: %v", err)
+	}
+	for _, name := range []string{"first.bin", "last.bin"} {
+		if _, err := os.Stat(filepath.Join(cfg.Dir, cfg.ID, "bundle", name)); !os.IsNotExist(err) {
+			t.Fatalf("unselected %s is visible: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(cfg.Dir, cfg.ID, "bundle", ".pad")); !os.IsNotExist(err) {
+		t.Fatalf("padding directory is visible: %v", err)
+	}
+	if sent := uploaded(); sent > 3*(16<<10) {
+		t.Fatalf("padding selection fetched unrelated pieces: %d bytes", sent)
+	}
+}
+
 func TestPreviewLocalIsBoundedAndMatchesSelectionPaths(t *testing.T) {
 	meta, middle, _ := localSelectionSeeder(t)
 	path := filepath.Join(t.TempDir(), "sample.torrent")
@@ -321,22 +390,30 @@ func TestSelectiveCancelRemovesPartialState(t *testing.T) {
 }
 
 func TestSelectiveRejectsPreexistingSymlinkOutput(t *testing.T) {
-	meta, _, _ := localSelectionSeeder(t)
-	cfg := selectionConfig(t, meta)
-	outside := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(cfg.Dir, cfg.ID), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(outside, filepath.Join(cfg.Dir, cfg.ID, "bundle")); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := Run(ctx, cfg); err == nil {
-		t.Fatal("selected path through symlink was accepted")
-	}
-	entries, err := os.ReadDir(outside)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("outside destination changed: %v, %v", entries, err)
+	for _, padded := range []bool{false, true} {
+		name := "ordinary"
+		if padded {
+			name = "with padding"
+		}
+		t.Run(name, func(t *testing.T) {
+			meta, _, _ := localSelectionSeederWithPadding(t, padded)
+			cfg := selectionConfig(t, meta)
+			outside := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(cfg.Dir, cfg.ID), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, filepath.Join(cfg.Dir, cfg.ID, "bundle")); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := Run(ctx, cfg); err == nil {
+				t.Fatal("selected path through symlink was accepted")
+			}
+			entries, err := os.ReadDir(outside)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("outside destination changed: %v, %v", entries, err)
+			}
+		})
 	}
 }

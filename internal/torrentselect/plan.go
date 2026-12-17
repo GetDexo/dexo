@@ -1,5 +1,5 @@
 // Package torrentselect plans the pieces required by a fixed set of files in
-// a BitTorrent v1 payload. It is not wired to the Rain downloader yet.
+// a BitTorrent v1 payload.
 package torrentselect
 
 import (
@@ -34,8 +34,18 @@ type Plan struct {
 // piece plan. nil selectedPaths means all files; an explicit empty slice is
 // invalid, so a caller cannot accidentally turn a subset into "all files".
 func Build(files []File, pieceLength int64, selectedPaths []string) (Plan, error) {
+	return BuildWithPadding(files, nil, pieceLength, selectedPaths)
+}
+
+// BuildWithPadding retains padding files in the v1 byte layout, but never
+// exposes them as selectable files. The padding slice is parallel to files;
+// nil means that no file is padding.
+func BuildWithPadding(files []File, padding []bool, pieceLength int64, selectedPaths []string) (Plan, error) {
 	if len(files) == 0 || pieceLength <= 0 {
 		return Plan{}, errors.New("torrent files and positive piece length are required")
+	}
+	if padding != nil && len(padding) != len(files) {
+		return Plan{}, errors.New("torrent padding layout does not match files")
 	}
 	if selectedPaths != nil && len(selectedPaths) == 0 {
 		return Plan{}, errors.New("selected file list is empty")
@@ -57,7 +67,9 @@ func Build(files []File, pieceLength int64, selectedPaths []string) (Plan, error
 		if previous, exists := caseFolded[folded]; exists {
 			return Plan{}, fmt.Errorf("torrent file %q collides with %q on case-insensitive filesystems", file.Path, previous)
 		}
-		lookup[file.Path] = i
+		if padding == nil || !padding[i] {
+			lookup[file.Path] = i
+		}
 		caseFolded[folded] = file.Path
 		total += file.Length
 	}
@@ -71,7 +83,7 @@ func Build(files []File, pieceLength int64, selectedPaths []string) (Plan, error
 	plan := Plan{Files: append([]File(nil), files...), Selected: make([]bool, len(files)), Wanted: make([]bool, int(count)), TotalBytes: total, PieceLength: pieceLength}
 	if selectedPaths == nil {
 		for i := range plan.Selected {
-			plan.Selected[i] = true
+			plan.Selected[i] = padding == nil || !padding[i]
 		}
 	} else {
 		for _, name := range selectedPaths {
@@ -84,6 +96,13 @@ func Build(files []File, pieceLength int64, selectedPaths []string) (Plan, error
 			}
 			plan.Selected[i] = true
 		}
+	}
+	var anySelected bool
+	for _, selected := range plan.Selected {
+		anySelected = anySelected || selected
+	}
+	if !anySelected {
+		return Plan{}, errors.New("torrent has no selectable files")
 	}
 	var offset int64
 	for i, file := range files {

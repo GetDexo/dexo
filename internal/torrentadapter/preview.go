@@ -53,14 +53,17 @@ func previewFromReader(r io.Reader) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
-	files := make([]torrentselect.File, len(meta.Files))
+	layout := make([]torrentselect.File, len(meta.Files))
+	padding := make([]bool, len(meta.Files))
+	files := make([]torrentselect.File, 0, len(meta.Files))
 	for i, file := range meta.Files {
-		if file.Padding {
-			return Preview{}, errors.New("selective preview does not support padding files")
+		entry := torrentselect.File{Path: filepath.ToSlash(file.Path), Length: file.Length}
+		layout[i], padding[i] = entry, file.Padding
+		if !file.Padding {
+			files = append(files, entry)
 		}
-		files[i] = torrentselect.File{Path: filepath.ToSlash(file.Path), Length: file.Length}
 	}
-	if _, err := torrentselect.Build(files, int64(meta.PieceLength), nil); err != nil {
+	if _, err := torrentselect.BuildWithPadding(layout, padding, int64(meta.PieceLength), nil); err != nil {
 		return Preview{}, err
 	}
 	return Preview{InfoHash: meta.InfoHash.String(), PieceLength: meta.PieceLength, Files: files}, nil

@@ -29,6 +29,34 @@ func TestSharedBoundaryPieces(t *testing.T) {
 	}
 }
 
+func TestPaddingPreservesPieceOffsetsWithoutBeingSelectable(t *testing.T) {
+	files := []File{{"bundle/first.bin", 3}, {"bundle/.pad/1", 1}, {"bundle/last.bin", 4}}
+	padding := []bool{false, true, false}
+	plan, err := BuildWithPadding(files, padding, 4, []string{"bundle/last.bin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(plan.Selected, []bool{false, false, true}) || !reflect.DeepEqual(plan.Wanted, []bool{false, true}) || plan.SelectedBytes != 4 || plan.WantedBytes != 4 || plan.TotalBytes != 8 {
+		t.Fatalf("wrong padding-aware plan: %+v", plan)
+	}
+	full, err := BuildWithPadding(files, padding, 4, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(full.Selected, []bool{true, false, true}) || !reflect.DeepEqual(full.Wanted, []bool{true, true}) {
+		t.Fatalf("full selection included padding: %+v", full)
+	}
+	if _, err := BuildWithPadding(files, padding, 4, []string{"bundle/.pad/1"}); err == nil || !strings.Contains(err.Error(), "absent") {
+		t.Fatalf("selected padding file: %v", err)
+	}
+	if _, err := BuildWithPadding(files, []bool{false}, 4, nil); err == nil || !strings.Contains(err.Error(), "padding layout") {
+		t.Fatalf("accepted mismatched padding flags: %v", err)
+	}
+	if _, err := BuildWithPadding([]File{{"bundle/.pad/0", 4}}, []bool{true}, 4, nil); err == nil || !strings.Contains(err.Error(), "no selectable") {
+		t.Fatalf("accepted padding-only torrent: %v", err)
+	}
+}
+
 func TestNilMeansFullTorrentButExplicitEmptyIsRejected(t *testing.T) {
 	files := []File{{"a", 3}, {"b", 4}, {"c", 3}}
 	full, err := Build(files, 4, nil)

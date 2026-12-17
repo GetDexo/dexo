@@ -85,6 +85,22 @@ func Cleanup(stateDir, id, dir string) {
 	_ = os.RemoveAll(filepath.Join(dir, id))
 }
 
+func inspectSelectionSnapshot(path string) (torrent.InspectedMeta, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return torrent.InspectedMeta{}, fmt.Errorf("open torrent selection snapshot: %w", err)
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return torrent.InspectedMeta{}, err
+	}
+	if !st.Mode().IsRegular() || st.Size() == 0 || st.Size() > MaxTorrentFile {
+		return torrent.InspectedMeta{}, errors.New("torrent selection snapshot must be a nonempty regular file within the metadata size limit")
+	}
+	return torrent.InspectMetaInfo(f)
+}
+
 func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -204,21 +220,48 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 		return nil, err
 	}
 	var selection *torrentselect.Plan
+	var selectedFilePaths map[string]bool
 	if cfg.SelectedFiles != nil {
+		meta, err := inspectSelectionSnapshot(SnapshotPath(cfg.StateDir, cfg.ID))
+		if err != nil {
+			return nil, err
+		}
+		if meta.InfoHash.String() != t.InfoHash().String() {
+			return nil, errors.New("torrent selection snapshot does not match resume info hash")
+		}
 		fs, err := t.Files()
 		if err != nil {
 			return nil, err
 		}
-		if len(fs) != t.Stats().FileCount {
-			return nil, errors.New("experimental selection does not yet support torrents with padding files")
+		if len(meta.Files) != t.Stats().FileCount {
+			return nil, errors.New("torrent selection snapshot has a different file layout")
 		}
-		files := make([]torrentselect.File, len(fs))
-		for i, file := range fs {
-			files[i] = torrentselect.File{Path: filepath.ToSlash(file.Path()), Length: file.Length()}
+		files := make([]torrentselect.File, len(meta.Files))
+		padding := make([]bool, len(meta.Files))
+		var realIndex int
+		for i, file := range meta.Files {
+			files[i] = torrentselect.File{Path: filepath.ToSlash(file.Path), Length: file.Length}
+			padding[i] = file.Padding
+			if file.Padding {
+				continue
+			}
+			if realIndex >= len(fs) || filepath.ToSlash(fs[realIndex].Path()) != files[i].Path || fs[realIndex].Length() != file.Length {
+				return nil, errors.New("torrent selection snapshot has a different file layout")
+			}
+			realIndex++
 		}
-		plan, err := torrentselect.Build(files, int64(t.Stats().PieceLength), cfg.SelectedFiles)
+		if realIndex != len(fs) {
+			return nil, errors.New("torrent selection snapshot has a different file layout")
+		}
+		plan, err := torrentselect.BuildWithPadding(files, padding, int64(meta.PieceLength), cfg.SelectedFiles)
 		if err != nil {
 			return nil, err
+		}
+		selectedFilePaths = make(map[string]bool, len(cfg.SelectedFiles))
+		for i, selected := range plan.Selected {
+			if selected {
+				selectedFilePaths[files[i].Path] = true
+			}
 		}
 		manifest, err := json.Marshal(struct {
 			InfoHash string   `json:"info_hash"`
@@ -274,8 +317,8 @@ func Run(ctx context.Context, cfg Config) (_ []string, runErr error) {
 		}
 		out := make([]string, 0, len(fs))
 		var total int64
-		for i, f := range fs {
-			if selection != nil && !selection.Selected[i] {
+		for _, f := range fs {
+			if selection != nil && !selectedFilePaths[filepath.ToSlash(f.Path())] {
 				continue
 			}
 			total += f.Length()
