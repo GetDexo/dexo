@@ -6,11 +6,11 @@ on:
       from_version:
         description: Exact published old release tag
         required: true
-        default: v0.2.16
+        default: v0.2.17
       to_version:
         description: Exact published target release tag (must be latest)
         required: true
-        default: v0.2.17
+        default: v0.2.18
 
 permissions:
   contents: read

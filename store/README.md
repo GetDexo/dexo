@@ -136,8 +136,8 @@ changes.
 
 ```sh
 python3 -m unittest discover -s scripts -p 'test_package_extensions.py'
-python3 scripts/package_extensions.py --version v0.2.17 --output dist/extensions
-python3 scripts/validate_store_upload.py --version v0.2.17 --output dist/extensions
+python3 scripts/package_extensions.py --version v0.2.18 --output dist/extensions
+python3 scripts/validate_store_upload.py --version v0.2.18 --output dist/extensions
 ```
 
 The build writes deterministic unsigned `dexo-chrome.zip`, `dexo-edge.zip`,
@@ -162,7 +162,7 @@ separate from the desktop archive `SHA256SUMS`. The artifacts make manual
 store uploads and development testing easier, but are not signed or published
 by GitHub. The store publisher must upload and submit each package separately.
 
-The exact public v0.2.17 Firefox XPI passed `web-ext` lint with zero errors and one `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning. Dexo targets desktop Firefox and does not declare `gecko_android`; [Mozilla’s manifest reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings) says that omitting it leaves the extension available only on desktop Firefox. The linter reported manifest version 3, add-on ID `bridge@getdexo.net`, and version `0.2.17`. Review AMO’s response when submitting the package; do not advertise Android compatibility or raise the desktop minimum solely to silence the warning.
+The exact public v0.2.18 Firefox XPI passed `web-ext` lint with zero errors and one `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning. Dexo targets desktop Firefox and does not declare `gecko_android`; [Mozilla’s manifest reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings) says that omitting it leaves the extension available only on desktop Firefox. The linter reported manifest version 3, add-on ID `bridge@getdexo.net`, and version `0.2.18`. Review AMO’s response when submitting the package; do not advertise Android compatibility or raise the desktop minimum solely to silence the warning.
 
 ### Reproduce the Chrome/Edge screenshots
 
