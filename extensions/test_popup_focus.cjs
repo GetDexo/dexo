@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-function popupFixture(source, firefox = false, initialPingAvailable = true) {
+function popupFixture(source, firefox = false, initialPingAvailable = true, tabURL = "https://example.com/") {
   const listeners = new Map();
   const nativeRequests = [];
   const state = { recentJobs: [], autoHandoff: false };
@@ -76,7 +76,7 @@ function popupFixture(source, firefox = false, initialPingAvailable = true) {
   };
   runtime.sendNativeMessage = sendNativeMessage;
   const api = { runtime, storage: { local: storage }, permissions, tabs: { query(_query, callback) {
-    const tabs = [{ url: "https://example.com/" }];
+    const tabs = [{ url: tabURL }];
     return firefox ? Promise.resolve(tabs) : callback(tabs);
   } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, source), "utf8"), {
@@ -132,6 +132,35 @@ for (const [name, source, firefox] of [
   ["Firefox", "firefox/popup.js", true],
   ["Safari", "../safari/Extension/Resources/popup.js", false],
 ]) {
+  test(`${name} popup rejects credential-bearing page URLs before native handoff`, async () => {
+    for (const url of ["https://user:secret@example.com/watch", "https://@example.com/watch"]) {
+      const popup = popupFixture(source, firefox, true, url);
+      await popup.listeners.get("page:click")();
+      assert.equal(popup.nativeRequests.length, 0);
+      assert.match(popup.nodes.get("#message").textContent, /without embedded credentials/);
+    }
+  });
+
+  test(`${name} popup still hands off an ordinary media page`, async () => {
+    const url = "https://example.com/watch#chapter-2";
+    const popup = popupFixture(source, firefox, true, url);
+    const submission = popup.listeners.get("page:click")();
+    await new Promise(setImmediate);
+    assert.equal(popup.nativeRequests.length, 1);
+    assert.equal(popup.nativeRequests[0].type, "enqueue_site");
+    assert.equal(popup.nativeRequests[0].url, url);
+    popup.reply({ ok: true, job_id: "abc123abc123", state: "queued" });
+    await submission;
+  });
+
+  test(`${name} popup rejects empty user-info in a pasted file link`, async () => {
+    const popup = popupFixture(source, firefox);
+    popup.nodes.get("#url").value = "https://@example.com/file.zip";
+    await popup.listeners.get("link-form:submit")({ preventDefault() {} });
+    assert.equal(popup.nativeRequests.length, 0);
+    assert.equal(popup.nodes.get("#url").getAttribute("aria-invalid"), "true");
+  });
+
   test(`${name} popup returns focus to a submitted button`, async () => {
     const popup = popupFixture(source, firefox);
     popup.nodes.get("#url").value = "https://example.com/file.zip";

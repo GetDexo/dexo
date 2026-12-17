@@ -96,10 +96,15 @@ function notice(text, error = false) {
 function validURL(value, type) {
   try {
     const parsed = new URL(value);
+    // URL.username is empty for `https://@host/`, but the service still
+    // rejects that explicit user-info marker. Check the raw authority too.
+    const authority = value.match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i)?.[1] || "";
+    const hasUserInfo = authority.includes("@");
     return type === "enqueue_torrent" ? parsed.protocol === "magnet:" && parsed.searchParams.has("xt")
       : type === "enqueue_site" ? ["http:", "https:"].includes(parsed.protocol)
+          && Boolean(parsed.hostname) && !hasUserInfo && !/[ \t\r\n]/.test(value)
         : ["http:", "https:", "ftp:", "ftps:", "ftpes:"].includes(parsed.protocol)
-          && Boolean(parsed.hostname) && !parsed.username && !parsed.password && !parsed.hash
+          && Boolean(parsed.hostname) && !hasUserInfo && !parsed.hash
           && (!["ftp:", "ftps:", "ftpes:"].includes(parsed.protocol) || !parsed.search);
   } catch { return false; }
 }
@@ -150,7 +155,7 @@ async function refresh() {
 async function submit(url, type, button) {
   if (type === "enqueue" && /^magnet:\?/i.test(url)) type = "enqueue_torrent";
   if (!validURL(url, type)) {
-    notice(type === "enqueue_site" ? "Enter an HTTP or HTTPS page URL." : "Enter an HTTP, HTTPS, FTP, FTPS, FTPES, or magnet URL without embedded credentials. FTP links cannot include a query or fragment.", true);
+    notice(type === "enqueue_site" ? "Enter an HTTP or HTTPS page URL without embedded credentials." : "Enter an HTTP, HTTPS, FTP, FTPS, FTPES, or magnet URL without embedded credentials. FTP links cannot include a query or fragment.", true);
     if (type !== "enqueue_site") {
       urlInput.setAttribute("aria-invalid", "true");
       urlInput.focus();
