@@ -8,6 +8,8 @@ On opening the Chrome, Edge, or Firefox popup, Dexo pings its local native host.
 
 The opt-in [hosted source smoke](https://github.com/GetDexo/dexo/actions/runs/49914584583) passed in real Chrome for Testing and Microsoft Edge on disposable Linux runners. Both browsers showed the setup panel before host registration, cleared it after connection, then completed an explicit fixture job and optional browser-download handoff. The setup panel is included in the public v0.2.14 extension ZIPs.
 
+The public v0.2.26 Firefox XPI passed [first-run setup and host retry](https://github.com/GetDexo/dexo/actions/runs/49983442060) on Windows. The public [Chrome/Edge browser packages](https://github.com/GetDexo/dexo/actions/runs/49983433769) passed native handoff with a disposable host. These checks do not test marketplace installation.
+
 The public v0.2.25 Firefox XPI passed [first-run setup and host retry](https://github.com/GetDexo/dexo/actions/runs/49979690855) on Windows. The public [Chrome/Edge browser packages](https://github.com/GetDexo/dexo/actions/runs/49979682876) also passed native handoff with a disposable host. These checks do not test marketplace installation.
 
 The [public v0.2.24 Firefox XPI first-run smoke](https://github.com/GetDexo/dexo/actions/runs/49976132050) passed in real Firefox on a disposable Windows runner. It checked the XPI checksum, opened the popup without a registered host, checked the setup panel and Firefox add-on ID, installed the native host while Firefox was open, retried the connection, and verified a completed file byte for byte. This still does not test a Mozilla-signed AMO install.
