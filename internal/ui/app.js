@@ -367,7 +367,7 @@ addCard.addEventListener("drop", (event) => {
       return;
     }
     if (dropped.kind === "magnet") form.elements.type.value = "torrent";
-    else if (!["file", "site", "metalink", "torrent"].includes(form.elements.type.value)) form.elements.type.value = "file";
+    else if (!["site", "metalink"].includes(form.elements.type.value)) form.elements.type.value = "file";
     updateType();
     form.elements.url.value = dropped.value;
     form.elements.url.dispatchEvent(new Event("input", { bubbles: true }));

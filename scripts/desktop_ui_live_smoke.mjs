@@ -191,6 +191,8 @@ try {
       focus: document.activeElement?.id, message: document.querySelector("#form-message").textContent };
     const magnetPrevented = drop("magnet:?xt=urn:btih:abc");
     const magnet = { type: form.elements.type.value, url: form.elements.url.value, focus: document.activeElement?.id };
+    drop("https://example.com/after-magnet.zip");
+    const afterMagnet = { type: form.elements.type.value, url: form.elements.url.value };
     const batchPrevented = drop("https://example.com/one\\r\\nhttps://example.com/two");
     const multi = { urls: batch.elements.urls.value, focus: document.activeElement?.id,
       message: document.querySelector("#batch-message").textContent };
@@ -201,15 +203,16 @@ try {
     form.elements.url.value = "";
     form.elements.type.value = "file";
     form.elements.type.dispatchEvent(new Event("change", { bubbles: true }));
-    return { singlePrevented, magnetPrevented, batchPrevented, single, magnet, multi, rejected };
+    return { singlePrevented, magnetPrevented, batchPrevented, single, magnet, afterMagnet, multi, rejected };
   })()`);
   assert.deepEqual(dropped, {
     singlePrevented: true, magnetPrevented: true, batchPrevented: true,
     single: { type: "file", url: fixtureURL, focus: "url", message: "Link added to the form. Review the download type and destination before adding." },
     magnet: { type: "torrent", url: "magnet:?xt=urn:btih:abc", focus: "url" },
+    afterMagnet: { type: "file", url: "https://example.com/after-magnet.zip" },
     multi: { urls: "https://example.com/one\nhttps://example.com/two", focus: "batch-urls",
       message: "Added 2 links to the batch form. Review them and choose an output folder before adding." },
-    rejected: { url: "magnet:?xt=urn:btih:abc", urls: "https://example.com/one\nhttps://example.com/two", error: true },
+    rejected: { url: "https://example.com/after-magnet.zip", urls: "https://example.com/one\nhttps://example.com/two", error: true },
   }, "link drop did not populate and focus the intended form without submitting");
   const afterDrop = await fetch(`${origin}/v1/jobs`, { headers: { Authorization: `Bearer ${token}` } });
   assert.deepEqual(await afterDrop.json(), [], "dragging a link submitted a job without confirmation");
