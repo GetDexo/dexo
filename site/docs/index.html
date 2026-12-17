@@ -28,13 +28,15 @@
   </header>
   <main id="main">
     <section class="page-hero container"><span class="eyebrow">Documentation</span><h1>Get going. <em>Keep control.</em></h1><p>Dexo keeps one persistent download queue on your computer. Use a command when it is faster, or open the local UI to see and manage the same jobs.</p></section>
-    <section class="page-section container" aria-labelledby="quick-title"><div class="reading"><span class="eyebrow">Quick start</span><h2 id="quick-title">Your first download.</h2><pre class="code-block"><code>dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
+    <section class="page-section container" aria-labelledby="quick-title"><div class="reading"><span class="eyebrow">Quick start</span><h2 id="quick-title">Your first download.</h2><pre class="code-block"><code>dxo add https://example.com/archive.zip
+# Optional: choose a custom path instead
+dxo add -o ./archive.zip https://example.com/archive.zip
 dxo ps -a
 dxo inspect JOB_ID
 dxo pause JOB_ID
 dxo resume JOB_ID
 dxo cancel JOB_ID
-dxo ui</code></pre><p>Each new job gets an ID. Use that ID to inspect or change it later. <code>dxo ui</code> opens the local control panel for the same queue.</p><p><a class="text-link" href="https://github.com/GetDexo/dexo/blob/main/README.md">Read the CLI overview <span aria-hidden="true">↗</span></a></p></div></section>
+dxo ui</code></pre><p>Without <code>-o</code>, Dexo saves to Downloads using the server filename and adds a suffix if that name exists. Use <code>-o</code> for a custom path. Each new job gets an ID to inspect or change later. <code>dxo ui</code> opens the local control panel for the same queue.</p><p><a class="text-link" href="https://github.com/GetDexo/dexo/blob/main/README.md">Read the CLI overview <span aria-hidden="true">↗</span></a></p></div></section>
     <section class="page-section container" aria-labelledby="guides-title"><span class="eyebrow">Guides</span><h2 id="guides-title">Go deeper when you need to.</h2><div class="doc-list">
       <div class="doc-item"><strong>Install &amp; update</strong><p>Verify archives, install per user, set up the desktop launcher, and check for releases.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/INSTALL.md">Open guide ↗</a></div>
       <div class="doc-item"><strong>Browser handoff</strong><p>Load unsigned Chrome, Edge, or Firefox builds and register the native host. Store releases are pending.</p><a href="https://github.com/GetDexo/dexo/blob/main/docs/BROWSER.md">Open guide ↗</a></div>
