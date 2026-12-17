@@ -61,7 +61,7 @@ func TestMisbehavingHTTPRangeResponsesStayUnpublished(t *testing.T) {
 		respond         func(http.ResponseWriter, []byte, int, int)
 	}{
 		{
-			name: "range ignored after probe", errorText: "returned 200 OK",
+			name: "range ignored and full GET rejected", errorText: "download returned 400 Bad Request",
 			respond: func(w http.ResponseWriter, data []byte, start, end int) {
 				w.Header().Set("ETag", `"stable"`)
 				w.WriteHeader(http.StatusOK)

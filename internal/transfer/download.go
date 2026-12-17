@@ -36,6 +36,8 @@ type resource struct {
 	finalURL  string
 }
 
+var errRangeIgnored = errors.New("range ignored after probe")
+
 func Download(ctx context.Context, cfg Config) error {
 	u, err := url.Parse(cfg.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.Fragment != "" {
@@ -85,8 +87,15 @@ func Download(ctx context.Context, cfg Config) error {
 	} else {
 		tracker.set(0, 0)
 	}
+	forceSingle := false
 	if cfg.ResumePath != "" && meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
-		return downloadResumable(ctx, cfg, client, meta, tracker)
+		err := downloadResumable(ctx, cfg, client, meta, tracker)
+		if err == nil || !errors.Is(err, errRangeIgnored) {
+			return err
+		}
+		// A changed origin can turn If-Range into a full 200 response. Never
+		// combine the old partial with that response; start a fresh full GET.
+		forceSingle = true
 	}
 	if cfg.ResumePath != "" {
 		_ = os.Remove(cfg.ResumePath)
@@ -98,16 +107,25 @@ func Download(ctx context.Context, cfg Config) error {
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	if meta.size > 1 && meta.validator != "" && cfg.Parts > 1 {
-		if err = parallel(ctx, client, cfg.URL, tmp, meta, cfg.Parts, tracker); err != nil {
-			tracker.set(0, meta.size)
-			return err
+	if meta.size > 1 && meta.validator != "" && cfg.Parts > 1 && !forceSingle {
+		err = parallel(ctx, client, cfg.URL, tmp, meta, cfg.Parts, tracker)
+		if errors.Is(err, errRangeIgnored) {
+			// Discard every ranged byte before requesting one complete response.
+			if err = tmp.Truncate(0); err == nil {
+				_, err = tmp.Seek(0, io.SeekStart)
+			}
+			if err == nil {
+				tracker.set(0, 0)
+				err = single(ctx, client, cfg.URL, tmp, tracker)
+			}
 		}
 	} else {
-		if err = single(ctx, client, cfg.URL, tmp, tracker); err != nil {
-			tracker.set(0, tracker.total())
-			return err
-		}
+		tracker.set(0, 0)
+		err = single(ctx, client, cfg.URL, tmp, tracker)
+	}
+	if err != nil {
+		tracker.set(0, tracker.total())
+		return err
 	}
 	if err := tmp.Sync(); err != nil {
 		tracker.set(0, tracker.total())
@@ -313,6 +331,9 @@ func fetchPartOnce(ctx context.Context, client *http.Client, rawURL string, file
 	defer resp.Body.Close()
 	if err := requireIdentityEncoding(resp); err != nil {
 		return 0, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		return 0, fmt.Errorf("%w: range %d-%d returned %s", errRangeIgnored, start, end, resp.Status)
 	}
 	if resp.StatusCode != http.StatusPartialContent {
 		return 0, fmt.Errorf("range %d-%d returned %s", start, end, resp.Status)
