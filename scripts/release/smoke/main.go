@@ -186,6 +186,42 @@ func smokeInstalledQueue(env []string, cli, home string) error {
 	if err != nil || !bytes.Contains(output, []byte(job.ID)) {
 		return fmt.Errorf("completed job missing from CLI queue: %s: %w", strings.TrimSpace(string(output)), err)
 	}
+	// The same installed CLI should accept a URL without -o. The service owns
+	// destination selection, so this also exercises the UI/API default path.
+	output, err = run(env, cli, "add", "-json", fixture.URL+"/file%3Aname.bin")
+	if err != nil {
+		return fmt.Errorf("add fixture without output: %s: %w", strings.TrimSpace(string(output)), err)
+	}
+	var automatic struct {
+		ID     string `json:"id"`
+		State  string `json:"state"`
+		Error  string `json:"error"`
+		Output string `json:"output"`
+	}
+	if err := json.Unmarshal(output, &automatic); err != nil || automatic.ID == "" {
+		return fmt.Errorf("invalid automatic-output add response %q: %v", output, err)
+	}
+	if filepath.Dir(automatic.Output) != filepath.Join(home, "Downloads") || !strings.HasPrefix(filepath.Base(automatic.Output), "file_name-dexo-") {
+		return fmt.Errorf("unsafe automatic output path: %q", automatic.Output)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for automatic.State != "completed" {
+		if automatic.State == "failed" || automatic.State == "canceled" || time.Now().After(deadline) {
+			return fmt.Errorf("automatic-output fixture ended in %s: %s", automatic.State, automatic.Error)
+		}
+		time.Sleep(100 * time.Millisecond)
+		output, err = run(env, cli, "inspect", automatic.ID)
+		if err != nil {
+			return fmt.Errorf("inspect automatic-output fixture: %s: %w", strings.TrimSpace(string(output)), err)
+		}
+		if err := json.Unmarshal(output, &automatic); err != nil {
+			return fmt.Errorf("decode automatic-output fixture: %w", err)
+		}
+	}
+	data, err = os.ReadFile(automatic.Output)
+	if err != nil || !bytes.Equal(data, payload) {
+		return fmt.Errorf("automatic-output fixture bytes differ: %v", err)
+	}
 
 	client := &http.Client{Timeout: 3 * time.Second}
 	baseURL := "http://127.0.0.1:39009"
