@@ -12,9 +12,13 @@ function popupFixture(source, firefox = false, initialPingAvailable = true) {
   const document = { body, activeElement: body, createElement: () => ({ append() {} }) };
   const element = (id) => {
     let disabled = false;
+    const attributes = new Map();
     return {
       id,
       classList: { toggle() {} },
+      setAttribute(name, value) { attributes.set(name, value); },
+      removeAttribute(name) { attributes.delete(name); },
+      getAttribute(name) { return attributes.get(name) ?? null; },
       addEventListener(type, listener) { listeners.set(`${id}:${type}`, listener); },
       append() {}, replaceChildren() {},
       focus() { document.activeElement = this; },
@@ -25,7 +29,7 @@ function popupFixture(source, firefox = false, initialPingAvailable = true) {
       },
     };
   };
-  const nodes = new Map(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#auto-handoff", "#handoff-message", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id-row", "#extension-id"]
+  const nodes = new Map(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#auto-handoff", "#handoff-message", "#connection-setup", "#connection-status", "#retry-connection", "#extension-id-row", "#extension-id"]
     .map((selector) => [selector, element(selector.slice(1))]));
   nodes.get("#connection-setup").hidden = true;
   const button = element("submit");
@@ -102,6 +106,27 @@ for (const [name, source, firefox] of [
   });
 }
 
+test("Safari popup accepts anonymous FTP family links and rejects URL secrets", async () => {
+  for (const scheme of ["ftp", "ftps", "ftpes"]) {
+    const popup = popupFixture("../safari/Extension/Resources/popup.js");
+    popup.nodes.get("#url").value = `${scheme}://example.com/archive.zip`;
+    const submission = popup.listeners.get("link-form:submit")({ preventDefault() {} });
+    assert.equal(popup.nativeRequests[0]?.type, "enqueue");
+    popup.reply({ ok: true, job_id: "abc123abc123", state: "queued" });
+    await submission;
+  }
+  for (const suffix of ["?token=secret", "#section"]) {
+    const popup = popupFixture("../safari/Extension/Resources/popup.js");
+    popup.nodes.get("#url").value = `ftp://example.com/archive.zip${suffix}`;
+    await popup.listeners.get("link-form:submit")({ preventDefault() {} });
+    assert.equal(popup.nativeRequests.length, 0);
+  }
+  const popup = popupFixture("../safari/Extension/Resources/popup.js");
+  popup.nodes.get("#url").value = "ftp://user:password@example.com/archive.zip";
+  await popup.listeners.get("link-form:submit")({ preventDefault() {} });
+  assert.equal(popup.nativeRequests.length, 0);
+});
+
 for (const [name, source, firefox] of [
   ["Chromium", "chromium/popup.js", false],
   ["Firefox", "firefox/popup.js", true],
@@ -129,6 +154,19 @@ for (const [name, source, firefox] of [
     await submission;
     assert.equal(popup.document.activeElement, other);
   });
+
+  test(`${name} popup focuses an invalid link and clears its error when edited`, async () => {
+    const popup = popupFixture(source, firefox);
+    const url = popup.nodes.get("#url");
+    url.value = "not a URL";
+    popup.button.focus();
+    await popup.listeners.get("link-form:submit")({ preventDefault() {} });
+    assert.equal(popup.document.activeElement, url);
+    assert.equal(url.getAttribute("aria-invalid"), "true");
+    assert.equal(popup.nativeRequests.length, 0);
+    popup.listeners.get("url:input")();
+    assert.equal(url.getAttribute("aria-invalid"), null);
+  });
 }
 
 for (const [name, source, firefox] of [
@@ -146,6 +184,28 @@ for (const [name, source, firefox] of [
     popup.reply({ ok: true, job_id: "abc123abc123", state: "queued" });
     await submission;
     assert.match(popup.nodes.get("#message").textContent, /Queued torrent job/);
+    assert.match(popup.nodes.get("#recent-status").textContent, /Checked 1 recent job status/);
+  });
+
+  test(`${name} popup accepts anonymous FTP family links and rejects URL secrets`, async () => {
+    for (const scheme of ["ftp", "ftps", "ftpes"]) {
+      const popup = popupFixture(source, firefox);
+      popup.nodes.get("#url").value = `${scheme}://example.com/archive.zip`;
+      const submission = popup.listeners.get("link-form:submit")({ preventDefault() {} });
+      assert.equal(popup.nativeRequests[0]?.type, "enqueue");
+      popup.reply({ ok: true, job_id: "abc123abc123", state: "queued" });
+      await submission;
+    }
+    for (const suffix of ["?token=secret", "#section"]) {
+      const popup = popupFixture(source, firefox);
+      popup.nodes.get("#url").value = `ftp://example.com/archive.zip${suffix}`;
+      await popup.listeners.get("link-form:submit")({ preventDefault() {} });
+      assert.equal(popup.nativeRequests.length, 0);
+    }
+    const popup = popupFixture(source, firefox);
+    popup.nodes.get("#url").value = "ftp://user:password@example.com/archive.zip";
+    await popup.listeners.get("link-form:submit")({ preventDefault() {} });
+    assert.equal(popup.nativeRequests.length, 0);
   });
 
   test(`${name} popup returns focus after changing browser handoff`, async () => {

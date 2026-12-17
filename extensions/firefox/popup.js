@@ -3,6 +3,7 @@ const api = globalThis.browser || chrome;
 const isFirefox = Boolean(globalThis.browser);
 const message = document.querySelector("#message");
 const jobs = document.querySelector("#jobs");
+const recentStatus = document.querySelector("#recent-status");
 const pageButton = document.querySelector("#page");
 const linkForm = document.querySelector("#link-form");
 const urlInput = document.querySelector("#url");
@@ -96,7 +97,10 @@ function validURL(value, type) {
   try {
     const parsed = new URL(value);
     return type === "enqueue_torrent" ? parsed.protocol === "magnet:" && parsed.searchParams.has("xt")
-      : ["http:", "https:"].includes(parsed.protocol);
+      : type === "enqueue_site" ? ["http:", "https:"].includes(parsed.protocol)
+        : ["http:", "https:", "ftp:", "ftps:", "ftpes:"].includes(parsed.protocol)
+          && Boolean(parsed.hostname) && !parsed.username && !parsed.password && !parsed.hash
+          && (!["ftp:", "ftps:", "ftpes:"].includes(parsed.protocol) || !parsed.search);
   } catch { return false; }
 }
 
@@ -122,22 +126,38 @@ function render(list) {
 
 async function refresh() {
   const { recentJobs = [] } = await storageGet();
+  let failures = 0;
   const updated = await Promise.all(recentJobs.map(async (job) => {
     try {
       const reply = await native({ type: "status", id: job.id });
-      return reply?.ok ? { ...job, state: reply.state } : job;
-    } catch { return job; }
+      if (reply?.ok && reply.job_id === job.id && ["queued", "running", "paused", "completed", "failed", "canceled"].includes(reply.state)) {
+        return { ...job, state: reply.state };
+      }
+    } catch { /* Keep the last known state when Dexo is unavailable. */ }
+    failures++;
+    return job;
   }));
   const latest = (await storageGet()).recentJobs || [];
   const states = new Map(updated.map((job) => [job.id, job.state]));
   const merged = latest.map((job) => ({ ...job, state: states.get(job.id) || job.state }));
   await storageSet({ recentJobs: merged });
   render(merged);
+  recentStatus.textContent = failures
+    ? `Could not update ${failures} of ${merged.length} recent job statuses. Check the Dexo connection.`
+    : merged.length ? `Checked ${merged.length} recent job status${merged.length === 1 ? "" : "es"}.` : "No recent submissions.";
 }
 
 async function submit(url, type, button) {
   if (type === "enqueue" && /^magnet:\?/i.test(url)) type = "enqueue_torrent";
-  if (!validURL(url, type)) return notice(type === "enqueue_site" ? "Enter an HTTP or HTTPS page URL." : "Enter an HTTP(S) URL or magnet link.", true);
+  if (!validURL(url, type)) {
+    notice(type === "enqueue_site" ? "Enter an HTTP or HTTPS page URL." : "Enter an HTTP, HTTPS, FTP, FTPS, FTPES, or magnet URL without embedded credentials. FTP links cannot include a query or fragment.", true);
+    if (type !== "enqueue_site") {
+      urlInput.setAttribute("aria-invalid", "true");
+      urlInput.focus();
+    }
+    return;
+  }
+  if (type !== "enqueue_site") urlInput.removeAttribute("aria-invalid");
   const restoreFocus = document.activeElement === button;
   button.disabled = true;
   notice("Sending to Dexo…");
@@ -165,6 +185,7 @@ linkForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   await submit(urlInput.value.trim(), "enqueue", linkForm.querySelector("button"));
 });
+urlInput.addEventListener("input", () => urlInput.removeAttribute("aria-invalid"));
 document.querySelector("#refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message, true)));
 handoffToggle.addEventListener("change", async () => {
   const restoreFocus = document.activeElement === handoffToggle;

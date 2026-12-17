@@ -18,6 +18,7 @@ const updateMessage = document.getElementById("update-message");
 const updateRelease = document.getElementById("update-release");
 let checkedUpdateVersion = "";
 let refreshSerial = 0;
+let announceQueueRefresh = false;
 let renderedJobs = "";
 const queuePageSize = 100;
 let queuePage = 0;
@@ -251,6 +252,10 @@ async function refresh() {
       ? `${visible.length} job${visible.length === 1 ? "" : "s"} shown${visible.length ? ", newest first" : ""}`
       : `${visible.length} of ${filtered.length} jobs shown, page ${queuePage + 1} of ${pageCount}, newest first`;
     if (queueCount.textContent !== count) queueCount.textContent = count;
+    if (announceQueueRefresh) {
+      announceQueueRefresh = false;
+      setMessage(listMessage, `Queue refreshed. ${count}.`);
+    }
     // Byte counters and timestamps update often. Keep existing controls in the
     // DOM so a focused action is not replaced and announced on every poll.
     const snapshot = JSON.stringify(visible.map(({ bytes_done, total_bytes, updated_at, ...job }) => job));
@@ -274,7 +279,10 @@ async function refresh() {
       // keyboard focus. Keep focus on the same job's next available control.
       (target || card?.querySelector("[data-job-action]") || card?.querySelector("summary") || jobsNode).focus();
     }
-  } catch (error) { setMessage(listMessage, error.message, true); }
+  } catch (error) {
+    announceQueueRefresh = false;
+    setMessage(listMessage, error.message, true);
+  }
 }
 
 function updateAuthFields() {
@@ -614,7 +622,10 @@ installUpdateButton.addEventListener("click", async () => {
     checkUpdateButton.disabled = !token;
   }
 });
-document.getElementById("refresh").addEventListener("click", refresh);
+document.getElementById("refresh").addEventListener("click", () => {
+  announceQueueRefresh = true;
+  refresh();
+});
 document.getElementById("show-all").addEventListener("change", () => { queuePage = 0; refresh(); });
 document.getElementById("category-filter").addEventListener("change", () => { queuePage = 0; refresh(); });
 queueOlder.addEventListener("click", async () => {

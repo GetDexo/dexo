@@ -7,8 +7,13 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "../Extension/Resources/popup.js"), "utf8");
 
 function element() {
+  const attributes = new Map();
   return {
     listeners: {}, children: [], classList: { toggle() {} }, value: "", disabled: false, hidden: true,
+    setAttribute(name, value) { attributes.set(name, value); },
+    removeAttribute(name) { attributes.delete(name); },
+    getAttribute(name) { return attributes.get(name) ?? null; },
+    focus() {},
     addEventListener(name, listener) { this.listeners[name] = listener; },
     append(...items) { this.children.push(...items); },
     replaceChildren() { this.children = []; },
@@ -17,7 +22,7 @@ function element() {
 }
 
 test("Safari popup sends explicit site and file requests and refreshes status", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   const calls = [];
   let recentJobs = [];
@@ -52,7 +57,7 @@ test("Safari popup sends explicit site and file requests and refreshes status", 
 });
 
 test("Safari popup accepts a pasted magnet and labels its queued job", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   const requests = [];
   let recentJobs = [];
@@ -79,11 +84,11 @@ test("Safari popup accepts a pasted magnet and labels its queued job", async () 
   elements["#url"].value = "file:///private/data";
   await elements["#link-form"].listeners.submit({ preventDefault() {} });
   assert.equal(requests.filter((request) => request.type === "enqueue_torrent").length, 1);
-  assert.match(elements["#message"].textContent, /Enter an HTTP or HTTPS URL/);
+  assert.match(elements["#message"].textContent, /Enter an HTTP, HTTPS, FTP/);
 });
 
 test("Safari popup rejects an unconfirmed native queue reply", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   let recentJobs = [];
   const browser = {
@@ -103,7 +108,7 @@ test("Safari popup rejects an unconfirmed native queue reply", async () => {
 });
 
 test("Safari popup explains first-run setup and recovers after reconnect", async () => {
-  const elements = Object.fromEntries(["#message", "#jobs", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
+  const elements = Object.fromEntries(["#message", "#jobs", "#recent-status", "#page", "#link-form", "#url", "#refresh", "#connection-setup", "#connection-status", "#retry-connection"].map((id) => [id, element()]));
   elements["#link-form"].button = element();
   let connected = false;
   let recentJobs = [];

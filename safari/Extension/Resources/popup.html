@@ -34,16 +34,18 @@
       <p class="eyebrow">FILE OR TORRENT</p>
       <h2 id="file-title">Add a link</h2>
       <form id="link-form">
-        <label for="url">HTTP, HTTPS, or magnet link</label>
-        <input id="url" type="text" placeholder="https://example.com/file.zip or magnet:?xt=…" required autocomplete="url" spellcheck="false">
+        <label for="url">HTTP, HTTPS, FTP, FTPS, FTPES, or magnet link</label>
+        <input id="url" type="text" placeholder="https://example.com/file.zip or magnet:?xt=…" required autocomplete="url" spellcheck="false" aria-describedby="message">
         <button class="primary" type="submit">Add download <span aria-hidden="true">↗</span></button>
       </form>
+      <p class="hint">FTP links use anonymous access. Do not include credentials in a URL.</p>
       <p id="message" class="message" role="status" aria-live="polite"></p>
     </section>
     <section class="task history" aria-labelledby="recent-title">
       <div class="row"><div><p class="eyebrow">YOUR ACTIVITY</p><h2 id="recent-title">Recent submissions</h2></div><button id="refresh" class="quiet" type="button">Refresh</button></div>
       <p class="hint" id="recent-help">Last 10 jobs sent from this browser.</p>
       <ul id="jobs" tabindex="0" aria-label="Recent download submissions" aria-describedby="recent-help"></ul>
+      <p id="recent-status" class="message" role="status" aria-live="polite"></p>
     </section>
     <footer>LOCAL FIRST <span aria-hidden="true">·</span> FREE AND OPEN SOURCE</footer>
   </main>
