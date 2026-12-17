@@ -532,6 +532,8 @@ func removePartial(j Job) {
 func (m *Manager) removeJobPartials(j Job) {
 	if j.Type == "file" {
 		removePartial(j)
+		_ = os.Remove(partialPath(j) + ".multi")
+		_ = os.Remove(partialPath(j) + ".multi.json")
 		for i := range j.Mirrors {
 			removeFileMirrorPartial(j, i+1)
 		}
@@ -544,6 +546,8 @@ func (m *Manager) removeJobPartials(j Job) {
 			path := metalinkPartialPath(j, i)
 			_ = os.Remove(path)
 			_ = os.Remove(path + ".json")
+			_ = os.Remove(path + ".multi")
+			_ = os.Remove(path + ".multi.json")
 		}
 	} else if j.Type == "torrent" {
 		torrentadapter.Cleanup(filepath.Dir(m.path), j.ID, j.Output)

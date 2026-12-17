@@ -118,6 +118,49 @@ func TestFileMirrorsFallbackAfterWrongDigest(t *testing.T) {
 	}
 }
 
+func TestFileMirrorsUseBothOriginsForVerifiedFile(t *testing.T) {
+	data := bytes.Repeat([]byte("dexo-mirror-data"), 4096)
+	var firstCalls, secondCalls atomic.Int32
+	counting := func(etag string, calls *atomic.Int32) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("ETag", etag)
+			var start, end int
+			if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= len(data) {
+				http.Error(w, "bad range", http.StatusRequestedRangeNotSatisfiable)
+				return
+			}
+			if start != 0 || end != 0 {
+				calls.Add(1)
+			}
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(data[start : end+1])
+		}))
+	}
+	first := counting(`"first"`, &firstCalls)
+	defer first.Close()
+	second := counting(`"second"`, &secondCalls)
+	defer second.Close()
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(t.TempDir(), "file.bin")
+	hash := sha256.Sum256(data)
+	job, err := m.AddFileWithMirrors(first.URL, output, 2, hex.EncodeToString(hash[:]), 0, "", "", []string{second.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runMirrorJob(t, m, job.ID)
+	got, err := os.ReadFile(output)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("output mismatch: %v", err)
+	}
+	if firstCalls.Load() == 0 || secondCalls.Load() == 0 {
+		t.Fatalf("verified file did not use both origins: first=%d second=%d", firstCalls.Load(), secondCalls.Load())
+	}
+}
+
 func TestFileMirrorsDoNotFailOverAfterPause(t *testing.T) {
 	started := make(chan struct{})
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

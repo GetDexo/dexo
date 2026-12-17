@@ -137,6 +137,60 @@ func TestMetalinkPieceHashesRejectCorruptMirrorAndSurviveRestart(t *testing.T) {
 	}
 }
 
+func TestMetalinkPieceOnlyJobCombinesAndRepairsMirrors(t *testing.T) {
+	data := []byte("abcdefghijkl")
+	var hashes []string
+	for i := 0; i < len(data); i += 3 {
+		sum := sha256.Sum256(data[i : i+3])
+		hashes = append(hashes, "<hash>"+hex.EncodeToString(sum[:])+"</hash>")
+	}
+	var badCalls, goodCalls atomic.Int32
+	serve := func(tag string, calls *atomic.Int32, corrupt bool) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("ETag", tag)
+			var start, end int
+			if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= len(data) {
+				http.Error(w, "bad range", http.StatusRequestedRangeNotSatisfiable)
+				return
+			}
+			if start != 0 || end != 0 {
+				calls.Add(1)
+			}
+			body := append([]byte(nil), data[start:end+1]...)
+			if corrupt && start == 0 && end != 0 {
+				body[0] ^= 0xff
+			}
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(body)
+		}))
+	}
+	bad := serve(`"bad"`, &badCalls, true)
+	defer bad.Close()
+	good := serve(`"good"`, &goodCalls, false)
+	defer good.Close()
+	doc := fmt.Sprintf(`<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="piece.bin"><pieces length="3" type="sha-256">%s</pieces><url priority="1">%s</url><url priority="2">%s</url></file></metalink>`, strings.Join(hashes, ""), bad.URL, good.URL)
+	manifest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, doc) }))
+	defer manifest.Close()
+	dir := t.TempDir()
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := m.AddMetalink(context.Background(), manifest.URL, dir, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runMirrorJob(t, m, job.ID)
+	got, err := os.ReadFile(filepath.Join(dir, "piece.bin"))
+	if err != nil || string(got) != string(data) {
+		t.Fatalf("Metalink output = %q, %v", got, err)
+	}
+	if badCalls.Load() < 1 || goodCalls.Load() < 2 {
+		t.Fatalf("piece job did not combine and repair: bad=%d good=%d", badCalls.Load(), goodCalls.Load())
+	}
+}
+
 func TestMetalinkExistingFileChecksPieces(t *testing.T) {
 	first, last := sha256.Sum256([]byte("abc")), sha256.Sum256([]byte("de"))
 	file := metalink.File{Pieces: &piecehash.SHA256{Length: 3, Hashes: []string{hex.EncodeToString(first[:]), hex.EncodeToString(last[:])}}}

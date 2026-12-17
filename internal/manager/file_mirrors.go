@@ -62,7 +62,39 @@ func (m *Manager) runFile(ctx context.Context, j Job, client *http.Client) error
 	sources := make([]string, 0, 1+len(j.Mirrors))
 	sources = append(sources, j.URL)
 	sources = append(sources, j.Mirrors...)
+	var multiErr error
+	// The digest authenticates the assembled file across independent origins.
+	// Without it, even identical ETags cannot prove two URLs serve the same bytes.
+	if j.SHA256 != "" && j.SecretRef == "" && len(sources) > 1 && j.Parts > 1 {
+		err := transfer.DownloadMirrors(ctx, transfer.Config{
+			URL: j.URL, Output: j.Output, Parts: j.Parts, Client: client,
+			ResumePath: partialPath(j) + ".multi", ExpectedSHA256: j.SHA256,
+			BandwidthLimit: j.BandwidthLimit, GlobalLimiter: m.globalLimiter,
+			OnProgress: func(p transfer.Progress) {
+				m.mu.Lock()
+				if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
+					current.BytesDone, current.TotalBytes = p.Done, p.Total
+				}
+				m.mu.Unlock()
+			},
+		}, sources)
+		if err == nil {
+			m.removeJobPartials(j)
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !errors.Is(err, transfer.ErrMultiSourceUnavailable) {
+			multiErr = fmt.Errorf("concurrent mirrors: %w", err)
+		}
+		// A digest mismatch or exhausted source set still gets a chance to
+		// complete from one intact source; a pause retains the multi partial.
+	}
 	var failures []error
+	if multiErr != nil {
+		failures = append(failures, multiErr)
+	}
 	for index, source := range sources {
 		if err := ctx.Err(); err != nil {
 			return err

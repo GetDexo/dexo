@@ -164,6 +164,44 @@ func (m *Manager) runMetalink(ctx context.Context, j Job) ([]string, error) {
 			return nil, err
 		} else {
 			var mirrorErrors []error
+			if len(file.Mirrors) > 1 && j.Parts > 1 && (file.SHA256 != "" || file.Pieces != nil) {
+				urls := make([]string, len(file.Mirrors))
+				for i, mirror := range file.Mirrors {
+					urls[i] = mirror.URL
+				}
+				err := transfer.DownloadMirrors(ctx, transfer.Config{
+					URL: urls[0], Output: output, Parts: j.Parts, Client: client,
+					ResumePath:     metalinkPartialPath(j, index) + ".multi",
+					ExpectedSHA256: file.SHA256, ExpectedSize: file.Size, ExpectedPieces: file.Pieces,
+					Limiter: limiter, GlobalLimiter: m.globalLimiter, OnProgress: func(p transfer.Progress) {
+						m.mu.Lock()
+						if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
+							current.BytesDone, current.TotalBytes = completed+p.Done, total
+						}
+						m.mu.Unlock()
+					},
+				}, urls)
+				if err == nil {
+					_ = os.Remove(metalinkPartialPath(j, index) + ".multi")
+					_ = os.Remove(metalinkPartialPath(j, index) + ".multi.json")
+					outputs = append(outputs, output)
+					if file.Size != nil {
+						completed += *file.Size
+					}
+					m.mu.Lock()
+					if current := m.jobs[j.ID]; current != nil && (current.State == Running || current.State == Paused) {
+						current.BytesDone, current.TotalBytes = completed, total
+					}
+					m.mu.Unlock()
+					continue
+				}
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				if !errors.Is(err, transfer.ErrMultiSourceUnavailable) {
+					mirrorErrors = append(mirrorErrors, fmt.Errorf("concurrent mirrors: %w", err))
+				}
+			}
 			for _, mirror := range file.Mirrors {
 				if err := ctx.Err(); err != nil {
 					return nil, err
