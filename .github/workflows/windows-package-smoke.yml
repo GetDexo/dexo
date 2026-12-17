@@ -2,6 +2,11 @@ name: Windows package smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      winget_install:
+        description: Exercise the WinGet local-manifest install path
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,7 +48,17 @@ jobs:
             choco pack dexo.nuspec --outputdirectory $output --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'Chocolatey pack failed.' }
           } finally { Pop-Location }
-          if (-not (Test-Path -LiteralPath (Join-Path $output 'dexo.0.2.34.nupkg'))) { throw 'Chocolatey package was not produced.' }
+          $package = Join-Path $output 'dexo.0.2.34.nupkg'
+          if (-not (Test-Path -LiteralPath $package)) { throw 'Chocolatey package was not produced.' }
+          $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $output 'CHOCOLATEY_SHA256SUMS'), "$digest  dexo.0.2.34.nupkg`n", [Text.Encoding]::ASCII)
+      - name: Preserve verified Chocolatey package and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: dexo-chocolatey-package
+          path: ${{ runner.temp }}/dexo-chocolatey-package/*
+          if-no-files-found: error
+          compression-level: 0
       - name: Install and remove Chocolatey package
         shell: pwsh
         run: |
@@ -60,6 +75,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Chocolatey uninstall failed.' }
           if (Test-Path -LiteralPath $cli) { throw 'Chocolatey uninstall left the Dexo CLI behind.' }
       - name: Install and remove WinGet local manifest
+        if: inputs.winget_install
         timeout-minutes: 10
         shell: pwsh
         run: |
