@@ -37,7 +37,7 @@ Use a Docker-like command surface over the persistent service. The service assig
 
 ```text
 dxo serve
-dxo add -o FILE [-parts N] URL
+dxo add [-o FILE] [-parts N] URL
 dxo ps [-a] [-json]
 dxo inspect JOB_ID
 dxo pause JOB_ID

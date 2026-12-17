@@ -261,7 +261,19 @@ func (m *Manager) addFileWithAuthAt(rawURL, output string, parts int, sha256 str
 		return Job{}, err
 	}
 	if output == "" {
-		return Job{}, errors.New("output is required")
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return Job{}, fmt.Errorf("find Downloads directory: %w", err)
+		}
+		dir := filepath.Join(home, "Downloads")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return Job{}, fmt.Errorf("create Downloads directory: %w", err)
+		}
+		name, err := SuggestedFileName(u)
+		if err != nil {
+			return Job{}, err
+		}
+		output = filepath.Join(dir, name)
 	}
 	output, err = filepath.Abs(output)
 	if err != nil {

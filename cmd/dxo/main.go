@@ -124,7 +124,7 @@ func run(ctx context.Context, args []string) error {
 	case "add":
 		f := flag.NewFlagSet("add", flag.ContinueOnError)
 		jobType := f.String("type", "file", "file, site, metalink, torrent, ftp, ftps, ftpes, or sftp")
-		output := f.String("o", "", "destination file")
+		output := f.String("o", "", "destination file (HTTP file jobs default to Downloads)")
 		directory := f.String("dir", ".", "site, Metalink, or torrent output directory")
 		playlist := f.Bool("playlist", false, "download a site playlist")
 		format := f.String("format", "", "yt-dlp format ID for a site job")
@@ -191,14 +191,14 @@ func run(ctx context.Context, args []string) error {
 			if *format != "" {
 				return errors.New("-format is available for site jobs only")
 			}
-			if *output == "" {
-				return errors.New("add --type file requires -o FILE")
+			if *output != "" {
+				absolute, err := filepath.Abs(*output)
+				if err != nil {
+					return err
+				}
+				payload["output"] = absolute
 			}
-			absolute, err := filepath.Abs(*output)
-			if err != nil {
-				return err
-			}
-			payload["output"], payload["parts"], payload["sha256"], payload["bandwidth_limit"], payload["proxy_url"] = absolute, *parts, *sha256, *limitBPS, *proxyURL
+			payload["parts"], payload["sha256"], payload["bandwidth_limit"], payload["proxy_url"] = *parts, *sha256, *limitBPS, *proxyURL
 			if len(mirrors) > 0 {
 				payload["mirrors"] = mirrors
 			}
@@ -768,4 +768,4 @@ func usage() error {
 	return errors.New(usageText)
 }
 
-const usageText = "usage: dxo add [-type file -o FILE [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | retry ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] URL | formats URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"
+const usageText = "usage: dxo add [-type file [-o FILE] [-parts N] [-sha256 HEX] [-limit-bps N] [-proxy URL] [-mirror URL ...] [-auth-basic] | -type ftps|ftpes -o FILE [-auth-ftps] | -type site [-dir DIR] [-playlist] [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] | -type metalink [-dir DIR] [-parts N] [-limit-bps N] [-proxy URL] | -type torrent [-dir DIR] [-file PATH ...] | -type ftp|sftp -o FILE] [-category NAME] [-not-before RFC3339] [-json] URL | torrent files LOCAL.torrent|MAGNET | batch [-dir DIR] [-parts N] [-category NAME] [-not-before RFC3339] [-json] FILE|- | ps [-a|--all] [-json] | inspect ID | watch ID | pause ID | resume ID | retry ID | cancel ID | rm ID | settings [-max-concurrent N] [-per-host N] [-global-limit-bps N] [-json] | ui [-window] | get -o FILE [-sha256 HEX] [-limit-bps N] [-proxy URL] URL | site [-format ID] [-audio-format FORMAT] [-subtitle-lang LANG] [-subtitle-format FORMAT] [-auto-subs] [-metadata-only] URL | formats URL | serve | shutdown | doctor | update check [-json] | update prepare [-dir DIR] | update install [-dir DIR] [-to DIR] | version"

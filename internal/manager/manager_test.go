@@ -28,6 +28,39 @@ func waitForState(t *testing.T, m *Manager, id string, state State) {
 	t.Fatalf("job state = %s, want %s", job.State, state)
 }
 
+func TestFileWithoutOutputUsesUniqueDownloadsPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	m, err := Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := m.Add("https://example.com/reports/file%3Aname.zip?token=secret", "", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.Add("https://example.com/reports/file%3Aname.zip?token=secret", "", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, "Downloads")
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("Downloads directory: %v, %v", info, err)
+	}
+	for _, job := range []Job{first, second} {
+		if filepath.Dir(job.Output) != dir || !strings.HasPrefix(filepath.Base(job.Output), "file_name-dexo-") || filepath.Ext(job.Output) != ".zip" {
+			t.Fatalf("unsafe or unexpected output path: %q", job.Output)
+		}
+		if strings.Contains(job.Output, "secret") {
+			t.Fatalf("URL query leaked into filename: %q", job.Output)
+		}
+	}
+	if first.Output == second.Output {
+		t.Fatalf("duplicate URL produced same output: %q", first.Output)
+	}
+}
+
 func TestPauseResumeAndPersistence(t *testing.T) {
 	var downloads atomic.Int32
 	started := make(chan struct{})

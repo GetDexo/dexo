@@ -15,6 +15,7 @@ Requires Go 1.23 or newer. CI uses Go 1.27.5; use that version to reproduce CI b
 
 ```sh
 go build -o dxo ./cmd/dxo
+./dxo add https://example.com/archive.zip  # unique filename in Downloads
 ./dxo add -o ./archive.zip -parts 4 https://example.com/archive.zip
 ./dxo add -type site -dir ./downloads 'https://example.com/watch?v=123'
 ./dxo add -type metalink -dir ./downloads https://example.com/release.meta4

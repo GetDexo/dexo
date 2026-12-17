@@ -40,7 +40,7 @@
           <label for="url" id="url-label">Download URL</label>
           <input id="url" name="url" type="url" placeholder="https://example.com/archive.zip" required autocomplete="url">
           <div class="form-row">
-            <div class="grow"><label for="output" id="output-label">Save as</label><input id="output" name="output" type="text" placeholder="/path/to/Downloads/archive.zip" required autocomplete="off" aria-describedby="output-help"><small id="output-help">Enter a full path on this computer. Existing files are protected.</small></div>
+            <div class="grow"><label for="output" id="output-label">Save as</label><input id="output" name="output" type="text" placeholder="Optional: /path/to/Downloads/archive.zip" autocomplete="off" aria-describedby="output-help"><small id="output-help">Leave blank for a unique filename in Downloads, or enter a full path. Existing files are protected.</small></div>
             <div class="parts" id="parts-field"><label for="parts">Connections</label><input id="parts" name="parts" type="number" min="1" max="32" value="4" required></div>
           </div>
           <div id="sha256-field"><label for="sha256">Expected SHA-256 (optional)</label><input id="sha256" name="sha256" type="text" pattern="[A-Fa-f0-9]{64}" placeholder="64-character hex digest" autocomplete="off" aria-describedby="sha256-help"><small id="sha256-help">Dexo verifies the complete file before publishing it.</small></div>
